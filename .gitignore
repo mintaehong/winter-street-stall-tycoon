@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+coverage/
+.test-build/
+.npm-cache/
+.browser-check/
+*.log
+expo-env.d.ts
