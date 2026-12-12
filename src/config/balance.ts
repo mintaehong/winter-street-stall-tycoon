@@ -15,14 +15,14 @@ const batterCost = 100;
 
 export const balance = {
   character: { points: 35, min: 1, max: 10, base: 5, nameLimit: 16 },
-  finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 12_000 },
+  finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 5_000, laterLiving: [7_000, 10_000, 14_000, 18_000], upkeep: [5_000, 8_000, 14_000, 24_000, 40_000], daysPerYear: 60 },
   ingredientMarket: { daysPerWeek: 7, pricePercents: [80, 85, 90, 95, 100, 105, 110, 115, 120] },
   weather: {
     clear: { label: '맑음', chance: 0.55, demand: 1 },
     lightSnow: { label: '약한 눈', chance: 0.3, demand: 0.92 },
     blizzard: { label: '폭설', chance: 0.15, demand: 0.62 },
   },
-  clock: { earliestBase: 12, latestBase: 19, diligenceStep: 2, gameMinutes: 660, realMs: 150_000 },
+  clock: { earliestBase: 12, latestBase: 19, diligenceStep: 2, gameMinutes: 660, realMs: 330_000 },
   fish: {
     ingredients: { batter: batterCost, ...recipeRecord(id => recipes[id].cost - batterCost) }, slotCount: 6, initialStock: 24, purchaseLot: 50,
     shelfLifeDays: { batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },

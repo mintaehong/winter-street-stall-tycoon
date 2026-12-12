@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.test.json",
+  "compilerOptions": { "rootDir": "../..", "outDir": "../../.test-build/economy" },
+  "include": ["*.ts"]
+}

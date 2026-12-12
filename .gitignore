@@ -7,3 +7,4 @@ coverage/
 .browser-check/
 *.log
 expo-env.d.ts
+*/balance/*

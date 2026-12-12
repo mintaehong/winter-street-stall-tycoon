@@ -246,13 +246,13 @@ async function run() {
         assert.ok(await orders.first().getAttribute('aria-label').then(label => label.includes('팥 1 + 슈크림 2')));
       }
       if (day === 2) {
-        await page.clock.fastForward(71_000);
+        await page.clock.fastForward(162_000);
         await page.getByText('재방문', { exact: true }).waitFor();
       }
       await (day === 1 ? orders.last() : orders.first()).click();
       await page.getByText('완성 재고 ' + (batch - 3) + '개', { exact: true }).waitFor();
       if (day === 1) {
-        await page.clock.fastForward(105_000);
+        await page.clock.fastForward(230_000);
         assert.ok(await orders.count() >= 2);
         assert.equal((await firstSlot.boundingBox()).y, initialSlotY);
         const viewport = page.viewportSize();
@@ -263,7 +263,7 @@ async function run() {
         }
       }
       if (day === 2) {
-        await page.clock.fastForward(151_000);
+        await page.clock.fastForward(331_000);
       } else {
         await button('영업 마감').click();
       }
@@ -281,8 +281,12 @@ async function run() {
         await page.getByText('조합 매출', { exact: true }).locator('..').getByText('2,185원', { exact: true }).waitFor();
         await page.getByText('총 할인액', { exact: true }).locator('..').getByText('115원', { exact: true }).waitFor();
       }
-      await page.getByText(day === 1 ? '1,000원' : day === 3 ? '640원' : '600원', { exact: true }).waitFor();
-      await page.getByText('12,000원', { exact: true }).waitFor();
+      const expectSettlementAmount = (label, value) =>
+        page.getByText(label, { exact: true }).locator('..').getByText(value, { exact: true }).waitFor();
+      await expectSettlementAmount('판매 제품 재료 원가', day === 3 ? '640원' : '600원');
+      await expectSettlementAmount('제조 실패 및 폐기 비용', day === 1 ? '400원' : '0원');
+      await expectSettlementAmount('가게 유지비', '5,000원');
+      await expectSettlementAmount('생활비', '5,000원');
       if (day === 1) {
         await page.getByText('태운 붕어빵', { exact: true }).waitFor();
         await page.getByText('품질 미달 폐기', { exact: true }).waitFor();
@@ -310,7 +314,7 @@ async function run() {
         await page.getByText('팥 1 + 슈크림 2 · 5% 할인 · 1묶음 판매', { exact: true }).waitFor();
         await page.getByText('팥 2 + 슈크림 1 · 15% 할인 · 0묶음 판매', { exact: true }).waitFor();
         await page.getByText('총 할인액 115원', { exact: true }).waitFor();
-        await page.getByText('순이익 -10,455원', { exact: true }).waitFor();
+        await page.getByText('순이익 -8,455원', { exact: true }).waitFor();
       }
       await button('닫기').click();
       if (day === 3) {

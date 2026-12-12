@@ -17,8 +17,13 @@ export function Settlement({ result }: { result: Result }) {
       ['조합 매출', won(mixed.revenue)],
       ['총 할인액', won(mixed.discount)],
     ] : []),
-    ['사용한 재료 원가', won(result.ingredientCost)], ['폐기 및 제조 실패', result.waste + '개'],
-    ...(result.expiredIngredientCost ? [['유통기한 만료 원가', won(result.expiredIngredientCost)]] : []),
+    ...(result.soldIngredientCost === undefined ? [['사용한 재료 원가', won(result.ingredientCost)]] : [
+      ['판매 제품 재료 원가', won(result.soldIngredientCost)],
+      ['제조 실패 및 폐기 비용', won(result.ingredientCost - result.soldIngredientCost)],
+    ]),
+    ['폐기 및 제조 실패', result.waste + '개'],
+    ['유통기한 만료 비용', won(result.expiredIngredientCost ?? 0)],
+    ['영업이익', won(result.revenue - result.ingredientCost - (result.expiredIngredientCost ?? 0))],
     ...(waste ? [
       ['태운 붕어빵', waste.burnt + '개'],
       ...(waste.poorQuality === undefined ? [] : [['품질 미달 폐기', waste.poorQuality + '개']]),
@@ -27,7 +32,7 @@ export function Settlement({ result }: { result: Result }) {
     ] : []),
     ['방문 고객', result.visits + '명'], ['구매 고객', result.buyers + '명'], ['이탈 고객', result.lost + '명'],
     ['고객 평균 만족도', result.buyers ? result.satisfaction + '점' : '—'],
-    ['생활비', won(result.living)], ['순이익', won(result.profit)], ['최종 보유 현금', won(result.cash)],
+    ['가게 유지비', won(result.upkeep ?? 0)], ['생활비', won(result.living)], ['순이익', won(result.profit)], ['최종 보유 현금', won(result.cash)],
   ];
   return <>
     <Heading>겨울 {result.day}일 정산</Heading>

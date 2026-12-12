@@ -31,6 +31,8 @@ export type Result = DayStats & {
   returnCandidates?: CustomerType[];
   mixedSales?: MixedSales;
   expiredIngredientCost?: number;
+  soldIngredientCost?: number;
+  upkeep?: number;
   unlockedRecipes?: Flavor[];
 };
 export type Save = {
@@ -67,7 +69,9 @@ export type Customer = {
 export type Shift = {
   elapsed: number; duration: number; cash: number; ingredients: Ingredients; slots: Slot[];
   ingredientLots: IngredientLots;
-  food: FlavorMap<number[]>; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
+  food: FlavorMap<number[]>;
+  foodCosts?: FlavorMap<number[]>;
+  soldIngredientCost?: number; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
   customers: Customer[]; arrivals: number[]; nextArrivalIndex: number;
   returnVisits: Partial<Record<number, CustomerType>>; returnCandidates: CustomerType[];

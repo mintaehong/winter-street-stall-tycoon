@@ -7,7 +7,18 @@ import type { Bundle, Character, CustomerType, FlavorMap, IngredientLots, Ingred
 
 const { fish, finance, clock, customer, weather } = balance;
 const empty = (): Slot => ({ phase: 'empty' });
-const livingCost = (save: Save) => Math.round(finance.living * (1 - titleEffect(save, 'recovery')));
+export const operatingYear = (day: number) => 1 + Math.floor((day - 1) / finance.daysPerYear);
+
+export function dailyExpenses(save: Save) {
+  const yearIndex = Math.min(finance.laterLiving.length, operatingYear(save.day) - 1);
+  const baseLiving = [finance.living, ...finance.laterLiving][yearIndex]!;
+  return { living: Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), upkeep: finance.upkeep[0] };
+}
+
+const requiredExpenses = (save: Save) => {
+  const { living, upkeep } = dailyExpenses(save);
+  return living + upkeep;
+};
 
 export function newGame(character: Character): Save | null {
   if (!validCharacter(character)) return null;
@@ -341,7 +352,7 @@ export function forecastShift(save: Save) {
       + active.reduce((sum, id) => sum + forecastIngredientCost(lots, id, soldByFlavor[id] ?? 0), 0));
     const revenue = Math.round(feasible.revenue * orders);
     return { periods, visitors: Math.round(visitors), sold: quantity, revenue,
-      profit: revenue - ingredientCost - (save.expiredIngredients?.cost ?? 0) - livingCost(save),
+      profit: revenue - ingredientCost - (save.expiredIngredients?.cost ?? 0) - requiredExpenses(save),
       demandByFlavor: wholePortions(expected.counts, expectedOrders, Infinity), soldByFlavor, mixedChance: expected.mixedChance,
       bundleChance: expected.bundleChance, individualChance: 1 - expected.bundleChance,
       discount: Math.round(feasible.discount * orders), ingredientCost };
@@ -359,7 +370,7 @@ export function forecastShift(save: Save) {
     + forecastIngredientCost(lots, 'beans', soldByFlavor.beans)
     + forecastIngredientCost(lots, 'cream', soldByFlavor.cream));
   return { periods, visitors: Math.round(visitors), sold, revenue,
-    profit: revenue - ingredients - (save.expiredIngredients?.cost ?? 0) - livingCost(save),
+    profit: revenue - ingredients - (save.expiredIngredients?.cost ?? 0) - requiredExpenses(save),
     demandByFlavor: byFlavor(demandUnits * fish.orderUnit), soldByFlavor, mixedChance: expected.mixedChance,
     bundleChance: expected.bundleChance, individualChance: 1 - expected.bundleChance, discount, ingredientCost: ingredients };
 }
@@ -388,7 +399,7 @@ export function startShift(save: Save, random = Math.random): Shift {
   }
   const returnVisits: Shift['returnVisits'] = {};
   const previous = save.history.at(-1);
-  if (previous?.day === save.day - 1 && previous.year === save.year) {
+  if (previous?.day === save.day - 1) {
     const { chance, dailyLimit, fromProgress, untilProgress } = customer.returnVisit;
     const candidates = (previous.returnCandidates ?? []).filter(() => random() < Math.min(1, chance * (1 + titleEffect(save, 'angel')))).slice(0, dailyLimit);
     candidates.forEach((type, index) => {
@@ -405,6 +416,7 @@ export function startShift(save: Save, random = Math.random): Shift {
     cash: save.cash, ingredients: { ...save.ingredients }, ingredientLots: stockLots(save),
     slots: Array.from({ length: fish.slotCount }, empty),
     food: recipeCounts(recipeState(save).active, id => save.finishedReserve?.[id] ?? [], []),
+    foodCosts: recipeCounts(recipeState(save).active, id => (save.finishedReserve?.[id] ?? []).map(() => 0), []),
     finishedReserve: save.finishedReserve, orderOffers: offers, orderOffersByType,
     ...(hasMixed ? { mixedSales: { bundles: 0, revenue: 0, discount: 0,
       rate: singleBundle ? 100 - singleBundle.pricePercent : save.schedule.mixedDiscount ?? 0,
@@ -486,6 +498,8 @@ export function operateSlot(save: Save, shift: Shift, index: number, ingredient:
     return replace({ phase: 'empty', feedback }, {
       recipeMetrics: recordRecipe(shift.recipeMetrics, slot.flavor, { made: 1, best: Number(quality >= progression.bestQuality), ingredientCost: slot.cost ?? 0 }),
       food: { ...shift.food, [slot.flavor]: [...(shift.food[slot.flavor] ?? []), quality] },
+      foodCosts: { ...(shift.foodCosts ?? recipeCounts([], () => [], [])),
+        [slot.flavor]: [...(shift.foodCosts?.[slot.flavor] ?? []), slot.cost ?? 0] },
     });
   }
   return shift;
@@ -569,7 +583,11 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
     recipeMetrics = recordRecipe(recipeMetrics, id, { sold: quantity, revenue });
   });
   return {
-    ...shift, recipeMetrics, mixedSales, cash: shift.cash + payment, food: recipeCounts(recipeState(save).active, id => (shift.food[id] ?? []).slice(entry.items[id] ?? 0), []),
+    ...shift, recipeMetrics, mixedSales, cash: shift.cash + payment,
+    soldIngredientCost: (shift.soldIngredientCost ?? 0) + soldIds.reduce((sum, id) =>
+      sum + (shift.foodCosts?.[id] ?? []).slice(0, entry.items[id] ?? 0).reduce((total, cost) => total + cost, 0), 0),
+    foodCosts: recipeCounts(recipeState(save).active, id => (shift.foodCosts?.[id] ?? []).slice(entry.items[id] ?? 0), []),
+    food: recipeCounts(recipeState(save).active, id => (shift.food[id] ?? []).slice(entry.items[id] ?? 0), []),
     returnCandidates: satisfaction >= customer.returnVisit.minimumSatisfaction
       ? [...shift.returnCandidates, entry.type] : shift.returnCandidates,
     customers: shift.customers.filter(item => item.id !== id), stats: {
@@ -581,7 +599,7 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
-export function settle(save: Save, shift: Shift): Save {
+export function settle(save: Save, shift: Shift, expenses: { living: number; upkeep: number } = dailyExpenses(save)): Save {
   if (save.phase !== 'prep') return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
   const active = recipeState(save).active;
@@ -612,16 +630,16 @@ export function settle(save: Save, shift: Shift): Save {
     ...shiftStats, ingredientCost: shiftStats.ingredientCost - refund, lost: shiftStats.lost + shift.customers.length,
     waste: wasteBreakdown.burnt + wasteBreakdown.poorQuality + wasteBreakdown.unsold + wasteBreakdown.unfinished,
   };
-  const living = livingCost(save);
-  const cash = shift.cash + refund - living;
+  const { living, upkeep } = expenses;
+  const cash = shift.cash + refund - living - upkeep;
   const expiredIngredientCost = save.expiredIngredients?.cost ?? 0;
   const result = {
-    ...stats, day: save.day, year: save.year, living, cash, wasteBreakdown,
+    ...stats, day: save.day, year: operatingYear(save.day), living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
     returnCandidates: shift.returnCandidates,
     mixedSales: shift.mixedSales,
     expiredIngredientCost,
     satisfaction: stats.buyers ? Math.round(stats.satisfactionTotal / stats.buyers) : 0,
-    profit: stats.revenue - stats.ingredientCost - expiredIngredientCost - livingCost(save),
+    profit: stats.revenue - stats.ingredientCost - expiredIngredientCost - living - upkeep,
   };
   const previous = careerState(save);
   const allowed = operatingHours(save);
@@ -636,7 +654,7 @@ export function settle(save: Save, shift: Shift): Save {
   for (const id of recipeIds) if (shiftMetrics?.[id]) metrics = recordRecipe(metrics, id, shiftMetrics[id]);
   const finishedReserve = recipeCounts(recipeIds.filter(id => !active.includes(id) && (save.finishedReserve?.[id]?.length ?? 0) > 0),
     id => save.finishedReserve?.[id] ?? [], []);
-  const next: Save = { ...save, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+  const next: Save = { ...save, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
     ingredientValues: undefined, phase: 'settlement', career, finishedReserve,
     history: [...save.history, result], totalRevenue: save.totalRevenue + stats.revenue, totalSold: save.totalSold + stats.sold,
     recipes: { ...recipeProgress, metrics },
@@ -668,7 +686,7 @@ export function nextDay(save: Save, random = Math.random): Save {
     }
   }
   const next: Save = {
-    ...save, day, phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
+    ...save, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
     expiredIngredients: expiredIngredients.cost > 0 ? expiredIngredients : undefined,
   };
   if (ingredientWeek(day) === ingredientWeek(save.day)) return next;

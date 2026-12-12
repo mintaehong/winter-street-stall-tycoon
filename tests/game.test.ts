@@ -107,7 +107,7 @@ test('every new recipe can be stocked, cooked, ordered and sold through the shar
 
 test('title collection survives a fresh character and one equipped effect is applied without stacking', () => {
   const base = makeSave();
-  const winter = { ...base, weather: 'blizzard' as const, cash: titleTargets.recoveredCash + balance.finance.living,
+  const winter = { ...base, weather: 'blizzard' as const, cash: titleTargets.recoveredCash + balance.finance.living + balance.finance.upkeep[0],
     currentStats: { ...base.currentStats, cooking: 10 },
     career: { ...careerState(base), initialStats: { ...base.character.stats, cooking: 1, capital: 1 },
       maxDays: 29, failures: 99, hadLowCash: true } };
@@ -120,10 +120,10 @@ test('title collection survives a fresh character and one equipped effect is app
   const fresh = makeSave();
   assert.deepEqual(recipeState(fresh).unlocked, ['beans', 'cream']);
   const recovery = equipTitle(fresh, award.collection, 'recovery');
-  assert.equal(settle(recovery, startShift(recovery, random)).history.at(-1)?.living, 10800);
+  assert.equal(settle(recovery, startShift(recovery, random)).history.at(-1)?.living, 4500);
   const guarded = equipTitle(recovery, award.collection, 'noSleep');
   assert.equal(operatingHours(guarded).open, operatingHours(base).open - 0.5);
-  assert.equal(settle(guarded, startShift(guarded, random)).history.at(-1)?.living, 12000);
+  assert.equal(settle(guarded, startShift(guarded, random)).history.at(-1)?.living, 5000);
   assert.equal(equipTitle(guarded, award.collection, 'noSleep'), guarded);
   const rich = { ...winter, cash: titleTargets.assets };
   const richAwards = collectTitles(award.collection, rich, '2026-12-10');
@@ -142,7 +142,7 @@ test('title collection survives a fresh character and one equipped effect is app
   working = { ...working, elapsed: cookTiming(failure.currentStats.cooking).burn };
   const refunded = operateSlot(failure, working, 0, 'batter');
   assert.equal(refunded.cash - working.cash, 40);
-  assert.equal(settle(failure, refunded).cash, refunded.cash - 12000);
+  assert.equal(settle(failure, refunded).cash, refunded.cash - 10000);
 });
 
 test('ability allocation, names, opening hours and initial purchase', () => {
@@ -158,9 +158,9 @@ test('ability allocation, names, opening hours and initial purchase', () => {
   assert.deepEqual(hours(10), { open: 8, close: 24 });
   const save = makeSave();
   assert.equal(save.cash, 125_200);
-  assert.equal(startShift(save).duration, 150_000);
+  assert.equal(startShift(save).duration, 330_000);
   const longer = newGame({ ...character, stats: { ...defaultStats, diligence: 10, capital: 1, looks: 4 } })!;
-  assert.equal(startShift(longer).duration, 150_000 * 16 / 11);
+  assert.equal(startShift(longer).duration, 330_000 * 16 / 11);
 });
 
 test('stock purchase and schedule changes respect independent limits', () => {
@@ -206,7 +206,7 @@ test('price affects real visits and the forecast respects time and ingredients',
   assert.ok(forecastShift(save).visitors > forecastShift(expensive).visitors);
   assert.ok(forecastShift({ ...save, schedule: { ...save.schedule, close: 15 } }).visitors < forecastShift(save).visitors);
   assert.deepEqual(forecastShift({ ...save, ingredients: { batter: 5, beans: 4 } }), {
-    periods: forecast.periods, visitors: forecast.visitors, sold: 3, revenue: 2_000, profit: -10_600,
+    periods: forecast.periods, visitors: forecast.visitors, sold: 3, revenue: 2_000, profit: -8_600,
     demandByFlavor: forecast.demandByFlavor, soldByFlavor: { beans: 3, cream: 0 }, mixedChance: 0,
     bundleChance: 0, individualChance: 1, discount: 0, ingredientCost: 600,
   });
@@ -288,7 +288,7 @@ test('orders require complete quantities and cannot be sold twice or after expir
   const expired = tick(save, cooked, entry.deadline - cooked.elapsed, random);
   assert.equal(expired.stats.lost, 1);
   assert.equal(sell(save, expired, entry.id), expired);
-  assert.equal(tick(save, expired, 200_000, random).elapsed, expired.duration);
+  assert.equal(tick(save, expired, expired.duration, random).elapsed, expired.duration);
 });
 
 test('three days with sales, early and timed close, and checkpoint reload', () => {
@@ -307,9 +307,11 @@ test('three days with sales, early and timed close, and checkpoint reload', () =
     const last = result.history.at(-1)!;
     assert.equal(last.day, day);
     assert.equal(last.ingredientCost, 600);
-    assert.equal(last.living, 12_000);
-    assert.equal(last.profit, 2_000 - 600 - 12_000);
-    assert.equal(last.cash, save.cash + 2_000 - 12_000);
+    assert.equal(last.living, 5_000);
+    assert.equal(last.upkeep, 5_000);
+    assert.equal(last.soldIngredientCost, 600);
+    assert.equal(last.profit, 2_000 - 600 - 10_000);
+    assert.equal(last.cash, save.cash + 2_000 - 10_000);
     assert.equal(last.visits, last.buyers + last.lost);
     assert.equal(result.ingredients.beans, save.ingredients.beans - 3);
     assert.equal(settle(result, shift), result);
@@ -334,8 +336,8 @@ test('settlement separates burnt, finished and unfinished items including slots'
   }).history.at(-1)!;
   assert.deepEqual(result.wasteBreakdown, { burnt: 2, poorQuality: 2, unsold: 2, unfinished: 1 });
   assert.equal(result.waste, 7);
-  assert.equal(result.profit, -12_900);
-  assert.equal(result.cash, save.cash - 12_000);
+  assert.equal(result.profit, -10_900);
+  assert.equal(result.cash, save.cash - 10_000);
 });
 
 test('satisfied buyers can return the next day without changing the public forecast', () => {
@@ -435,7 +437,7 @@ test('mixed promotion records paid revenue, discount, and bundle count once', ()
   assert.equal(sell(promo, sold, order.id), sold);
   const closed = settle(promo, sold);
   assert.deepEqual(JSON.parse(JSON.stringify(closed)).history[0].mixedSales, sold.mixedSales);
-  assert.equal(closed.history[0]!.profit, 3990 - 12000);
+  assert.equal(closed.history[0]!.profit, 3990 - 10000);
 });
 
 test('individual prices add by flavor, with discounts restricted to mixed orders', () => {
@@ -567,14 +569,14 @@ test('ingredient prices change each week and previously purchased stock keeps it
   const closed = settle(restored, used);
   assert.equal(used.stats.ingredientCost, 100);
   assert.equal(closed.ingredientLots?.batter[0]?.value, 2300);
-  assert.equal(closed.cash, restored.cash - balance.finance.living);
+  assert.equal(closed.cash, restored.cash - balance.finance.living - balance.finance.upkeep[0]);
   const expired = nextDay(closed, random);
   assert.deepEqual(ingredientPrices(expired), ingredientPrices(after));
   assert.equal(expired.ingredients.batter, 50);
   assert.deepEqual(expired.expiredIngredients, { quantities: { batter: 23, beans: 0, cream: 0 }, cost: 2300 });
   const expiredClosed = settle(expired, startShift(expired, random));
-  assert.equal(expiredClosed.history.at(-1)?.profit, -14300);
-  assert.equal(expiredClosed.cash, closed.cash - balance.finance.living);
+  assert.equal(expiredClosed.history.at(-1)?.profit, -12300);
+  assert.equal(expiredClosed.cash, closed.cash - balance.finance.living - balance.finance.upkeep[0]);
   const weekThree = nextDay({ ...closed, day: 14 }, () => 0.99);
   assert.equal(ingredientWeek(weekThree.day), 3);
   assert.notEqual(ingredientPrices(weekThree).batter, ingredientPrices(after).batter);
@@ -589,4 +591,18 @@ test('the ingredient order commits all tins together or leaves inventory and cas
   const expensive = { ...save, cash: 15999 };
   assert.equal(buyIngredientOrder(expensive, order), expensive);
   assert.equal(buyIngredientOrder(save, { ...order, beans: -1 }), save);
+});
+
+test('annual living changes at day 61 while stall upkeep and historic settlements stay separate', () => {
+  const base = { ...makeSave(), day: 60 };
+  const closed = settle(base, startShift(base, random));
+  assert.equal(closed.history.at(-1)?.living, 5000);
+  const next = nextDay(closed, random);
+  assert.deepEqual([next.day, next.year], [61, 2]);
+  const later = settle({ ...next, year: 1 }, startShift(next, random));
+  assert.equal(later.history.at(-1)?.living, 7000);
+  assert.equal(later.history.at(-1)?.upkeep, 5000);
+  assert.equal(later.year, 2);
+  assert.equal(later.cash, closed.cash - 12000);
+  assert.equal(later.history[0]?.living, 5000);
 });
