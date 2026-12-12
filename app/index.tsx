@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Note, Row, Scene, Screen } from '../src/components/ui';
 import { useGame } from '../src/stores/game';
+import { TitleCollectionPanel } from '../src/features/ProgressionPanel';
 
 export default function Title() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function Title() {
       <Button secondary onPress={() => setPanel(panel === 'collection' ? null : 'collection')}>칭호 도감</Button>
       <Button secondary onPress={() => setPanel(panel === 'settings' ? null : 'settings')}>설정</Button>
     </Row>
-    {panel === 'collection' && <Note>칭호 도감은 개발 예정입니다.</Note>}
+    {panel === 'collection' && <TitleCollectionPanel close={() => setPanel(null)} />}
     {panel === 'settings' && <Note>저장 방식 · 기기 저장{ '\n' }마감과 영업 준비 변경은 자동으로 저장됩니다. 영업 도중 앱을 종료하면 개점 준비부터 이어집니다.</Note>}
     {panel === 'confirm' && <>
       <Note>새 가게 개설을 완료하면 기존 저장을 덮어씁니다.</Note>

@@ -1,0 +1,223 @@
+// Coordinates and layer order supplied in UI-004 guides/layout.json.
+export const designWidth = 390;
+export const contentHeight = 732;
+export const footerHeight = 108;
+
+export const prepArt = {
+  icon_calendar_snow: require('../../assets/pocha/ui004/icon_calendar_snow.png'),
+  icon_chevron: require('../../assets/pocha/ui004/icon_chevron.png'),
+  icon_coin_gold: require('../../assets/pocha/ui004/icon_coin_gold.png'),
+  icon_footer_clock: require('../../assets/pocha/ui004/icon_footer_clock.png'),
+  icon_gear: require('../../assets/pocha/ui004/icon_gear.png'),
+  icon_leftover_box: require('../../assets/pocha/ui004/icon_leftover_box.png'),
+  icon_profit_bag: require('../../assets/pocha/ui004/icon_profit_bag.png'),
+  icon_receipt: require('../../assets/pocha/ui004/icon_receipt.png'),
+  icon_sales_basket: require('../../assets/pocha/ui004/icon_sales_basket.png'),
+  icon_storefront: require('../../assets/pocha/ui004/icon_storefront.png'),
+  icon_visitors: require('../../assets/pocha/ui004/icon_visitors.png'),
+  icon_warning: require('../../assets/pocha/ui004/icon_warning.png'),
+  icon_weather_blizzard: require('../../assets/pocha/ui004/icon_weather_blizzard.png'),
+  icon_weather_clear: require('../../assets/pocha/ui004/icon_weather_clear.png'),
+  icon_weather_light_snow: require('../../assets/pocha/ui004/icon_weather_light_snow.png'),
+  prep_accent_rays: require('../../assets/pocha/ui004/prep_accent_rays.png'),
+  prep_background: require('../../assets/pocha/ui004/prep_background.png'),
+  prep_bundle: require('../../assets/pocha/ui004/prep_bundle.png'),
+  prep_card_paper: require('../../assets/pocha/ui004/prep_card_paper.png'),
+  prep_card_title: require('../../assets/pocha/ui004/prep_card_title.png'),
+  prep_card_warning: require('../../assets/pocha/ui004/prep_card_warning.png'),
+  prep_clock: require('../../assets/pocha/ui004/prep_clock.png'),
+  prep_footer_snow: require('../../assets/pocha/ui004/prep_footer_snow.png'),
+  prep_footer_wood: require('../../assets/pocha/ui004/prep_footer_wood.png'),
+  prep_forecast_frame: require('../../assets/pocha/ui004/prep_forecast_frame.png'),
+  prep_forecast_title_brush: require('../../assets/pocha/ui004/prep_forecast_title_brush.png'),
+  prep_forecast_value_tile: require('../../assets/pocha/ui004/prep_forecast_value_tile.png'),
+  prep_forecast_warning: require('../../assets/pocha/ui004/prep_forecast_warning.png'),
+  prep_hours_sign: require('../../assets/pocha/ui004/prep_hours_sign.png'),
+  prep_hud_cash: require('../../assets/pocha/ui004/prep_hud_cash.png'),
+  prep_hud_date: require('../../assets/pocha/ui004/prep_hud_date.png'),
+  prep_hud_weather: require('../../assets/pocha/ui004/prep_hud_weather.png'),
+  prep_ingredients: require('../../assets/pocha/ui004/prep_ingredients.png'),
+  prep_open_tag: require('../../assets/pocha/ui004/prep_open_tag.png'),
+  prep_price_board: require('../../assets/pocha/ui004/prep_price_board.png'),
+  prep_settings: require('../../assets/pocha/ui004/prep_settings.png'),
+  prep_shelf_back: require('../../assets/pocha/ui004/prep_shelf_back.png'),
+  prep_shelf_bottom: require('../../assets/pocha/ui004/prep_shelf_bottom.png'),
+  prep_shelf_rail: require('../../assets/pocha/ui004/prep_shelf_rail.png'),
+  prep_shelf_title: require('../../assets/pocha/ui004/prep_shelf_title.png'),
+  prep_shelf_top: require('../../assets/pocha/ui004/prep_shelf_top.png'),
+  prep_stall: require('../../assets/pocha/ui004/prep_stall.png'),
+  prep_stall_sign: require('../../assets/pocha/ui004/prep_stall_sign.png'),
+  prep_stall_sign_icon: require('../../assets/pocha/ui004/prep_stall_sign_icon.png'),
+  prep_start_button: require('../../assets/pocha/ui004/prep_start_button.png'),
+  prep_yesterday_frame: require('../../assets/pocha/ui004/prep_yesterday_frame.png'),
+  prep_yesterday_title_ribbon: require('../../assets/pocha/ui004/prep_yesterday_title_ribbon.png'),
+};
+
+export type PrepAsset = keyof typeof prepArt;
+export type Rect = readonly [number, number, number, number];
+type State = 'history' | 'firstDay' | 'shortage';
+export type PrepLayer = { when?: State } & (
+  | { asset: PrepAsset; rect: Rect; weatherIcon?: boolean }
+  | { label?: string; value?: PrepValue; x: number; y: number; size: number; color: string; width?: number;
+      align: 'start' | 'middle' | 'end'; heading?: boolean }
+);
+export type PrepValue = 'shop' | 'date' | 'cash' | 'weather' | 'yesterdayRevenue' | 'yesterdayProfit' | 'yesterdaySold' | 'leftoverLabel' | 'leftovers' | 'makeable' | 'cardWarning' | 'bundles' | 'opening' | 'forecastVisitors' | 'forecastSold' | 'forecastRevenue' | 'forecastProfit' | 'shortage' | 'footerOpening';
+
+export const contentLayers: readonly PrepLayer[] = [
+  { asset: "prep_stall", rect: [16.0, 24.0, 360.0, 184.0] },
+  { asset: "prep_stall_sign", rect: [91.0, 65.0, 208.0, 39.0] },
+  { asset: "prep_stall_sign_icon", rect: [99.0, 71.0, 26.0, 25.0] },
+  { x: 210.0, y: 90.0, size: 22.0, color: "#4A2415", align: "middle", value: "shop", width: 166 },
+  { asset: "prep_hud_date", rect: [8.0, 5.0, 160.0, 30.0] },
+  { asset: "prep_hud_cash", rect: [216.0, 5.0, 132.0, 30.0] },
+  { asset: "prep_hud_weather", rect: [8.0, 37.0, 110.0, 24.0] },
+  { asset: "prep_settings", rect: [351.0, 3.0, 34.0, 34.0] },
+  { asset: "icon_calendar_snow", rect: [10.0, 5.0, 28.0, 28.0] },
+  { asset: "icon_coin_gold", rect: [222.0, 10.0, 21.0, 20.0] },
+  { asset: "icon_weather_light_snow", rect: [13.0, 40.0, 22.0, 18.0], weatherIcon: true },
+  { asset: "icon_gear", rect: [357.0, 9.0, 22.0, 22.0] },
+  { x: 42.0, y: 25.0, size: 13.0, color: "#4A2415", align: "start", value: "date" },
+  { x: 340.0, y: 25.0, size: 15.0, color: "#FFF5E3", align: "end", value: "cash", width: 95 },
+  { x: 39.0, y: 54.0, size: 13.0, color: "#FFF5E3", align: "start", value: "weather" },
+  { asset: "prep_yesterday_frame", rect: [4.0, 196.0, 382.0, 82.0] },
+  { asset: "prep_yesterday_title_ribbon", rect: [10.0, 195.0, 127.0, 29.0] },
+  { asset: "icon_receipt", rect: [15.0, 197.0, 21.0, 24.0] },
+  { x: 39.0, y: 213.0, size: 15.0, color: "#4A2415", align: "start", label: "어제의 장사" },
+  { when: "history", asset: "icon_chevron", rect: [370.0, 233.0, 8.0, 13.0] },
+  { when: "history", asset: "icon_coin_gold", rect: [23.0, 220.0, 20.0, 19.0] },
+  { when: "history", x: 47.0, y: 234.0, size: 12.0, color: "#4A2415", align: "start", label: "매출" },
+  { when: "history", x: 194.0, y: 234.0, size: 14.0, color: "#4A2415", align: "end", value: "yesterdayRevenue", width: 105 },
+  { when: "history", asset: "icon_profit_bag", rect: [23.0, 244.0, 20.0, 19.0] },
+  { when: "history", x: 47.0, y: 258.0, size: 12.0, color: "#4A2415", align: "start", label: "순이익" },
+  { when: "history", x: 194.0, y: 258.0, size: 14.0, color: "#4A2415", align: "end", value: "yesterdayProfit", width: 105 },
+  { when: "history", asset: "icon_sales_basket", rect: [215.0, 220.0, 20.0, 19.0] },
+  { when: "history", x: 239.0, y: 234.0, size: 12.0, color: "#4A2415", align: "start", label: "판매" },
+  { when: "history", x: 358.0, y: 234.0, size: 14.0, color: "#4A2415", align: "end", value: "yesterdaySold", width: 55 },
+  { when: "history", asset: "icon_leftover_box", rect: [215.0, 244.0, 20.0, 19.0] },
+  { when: "history", x: 239.0, y: 258.0, size: 12.0, color: "#4A2415", align: "start", value: "leftoverLabel" },
+  { when: "history", x: 358.0, y: 258.0, size: 14.0, color: "#4A2415", align: "end", value: "leftovers", width: 50 },
+  { asset: "prep_shelf_back", rect: [4.0, 278.0, 382.0, 320.0] },
+  { asset: "prep_shelf_rail", rect: [4.0, 292.0, 13.0, 300.0] },
+  { asset: "prep_shelf_rail", rect: [373.0, 292.0, 13.0, 300.0] },
+  { asset: "prep_shelf_top", rect: [4.0, 278.0, 382.0, 22.0] },
+  { asset: "prep_shelf_title", rect: [99.0, 279.0, 192.0, 31.0] },
+  { asset: "prep_accent_rays", rect: [90.0, 274.0, 21.0, 19.0] },
+  { x: 195.0, y: 299.0, size: 18.0, color: "#FFF5E3", align: "middle", label: "오늘의 장사 준비", heading: true },
+  { asset: "prep_card_paper", rect: [20.0, 317.0, 173.0, 145.0] },
+  { asset: "prep_card_title", rect: [52.0, 310.0, 109.0, 25.0] },
+  { x: 106.0, y: 328.0, size: 17.0, color: "#4A2415", align: "middle", label: "재료 관리" },
+  { asset: "icon_chevron", rect: [173.0, 389.5, 9.0, 13.0] },
+  { asset: "prep_card_paper", rect: [197.0, 317.0, 173.0, 145.0] },
+  { asset: "prep_card_title", rect: [229.0, 310.0, 109.0, 25.0] },
+  { x: 283.0, y: 328.0, size: 17.0, color: "#4A2415", align: "middle", label: "판매 가격" },
+  { asset: "icon_chevron", rect: [350.0, 389.5, 9.0, 13.0] },
+  { asset: "prep_card_paper", rect: [20.0, 468.0, 173.0, 120.0] },
+  { asset: "prep_card_title", rect: [52.0, 461.0, 109.0, 25.0] },
+  { x: 106.0, y: 479.0, size: 17.0, color: "#4A2415", align: "middle", label: "묶음 판매" },
+  { asset: "icon_chevron", rect: [173.0, 528.0, 9.0, 13.0] },
+  { asset: "prep_card_paper", rect: [197.0, 468.0, 173.0, 120.0] },
+  { asset: "prep_card_title", rect: [229.0, 461.0, 109.0, 25.0] },
+  { x: 283.0, y: 479.0, size: 17.0, color: "#4A2415", align: "middle", label: "영업시간" },
+  { asset: "icon_chevron", rect: [350.0, 528.0, 9.0, 13.0] },
+  { asset: "prep_ingredients", rect: [32.0, 340.0, 139.0, 64.0] },
+  { x: 106.0, y: 418.0, size: 12.0, color: "#4A2415", align: "middle", label: "현재 제조 가능" },
+  { x: 106.0, y: 434.0, size: 12.0, color: "#4A2415", align: "middle", value: "makeable" },
+  { when: "shortage", asset: "prep_card_warning", rect: [60.0, 438.0, 95.0, 20.0] },
+  { when: "shortage", asset: "icon_warning", rect: [64.0, 440.0, 15.0, 15.0] },
+  { when: "shortage", x: 116.0, y: 453.0, size: 12.0, color: "#B92D1D", align: "middle", value: "cardWarning" },
+  { asset: "prep_price_board", rect: [207.0, 340.0, 145.0, 85.0] },
+  { asset: "prep_bundle", rect: [43.0, 489.0, 120.0, 65.0] },
+  { x: 107.0, y: 578.0, size: 15.0, color: "#4A2415", align: "middle", value: "bundles" },
+  { asset: "prep_clock", rect: [249.0, 488.0, 68.0, 67.0] },
+  { x: 283.0, y: 578.0, size: 15.0, color: "#4A2415", align: "middle", value: "opening" },
+  { asset: "prep_shelf_bottom", rect: [4.0, 588.0, 382.0, 14.0] },
+  { asset: "prep_forecast_frame", rect: [4.0, 600.0, 382.0, 130.0] },
+  { asset: "prep_forecast_title_brush", rect: [18.0, 611.0, 172.0, 25.0] },
+  { asset: "icon_storefront", rect: [18.0, 610.0, 29.0, 25.0] },
+  { x: 52.0, y: 629.0, size: 15.0, color: "#FFF5E3", align: "start", label: "오늘의 예상 영업" },
+  { x: 362.0, y: 629.0, size: 11.0, color: "#4A2415", align: "end", label: "예측값 · 상세보기" },
+  { asset: "icon_chevron", rect: [370.0, 619.0, 8.0, 11.0] },
+  { asset: "icon_visitors", rect: [15.0, 645.0, 21.0, 18.0] },
+  { x: 40.0, y: 658.0, size: 11.0, color: "#4A2415", align: "start", label: "예상 방문 고객" },
+  { x: 165.0, y: 658.0, size: 14.0, color: "#4A2415", align: "end", value: "forecastVisitors" },
+  { asset: "icon_sales_basket", rect: [15.0, 668.0, 21.0, 18.0] },
+  { x: 40.0, y: 681.0, size: 11.0, color: "#4A2415", align: "start", label: "예상 판매 수량" },
+  { x: 165.0, y: 681.0, size: 14.0, color: "#4A2415", align: "end", value: "forecastSold" },
+  { asset: "prep_forecast_value_tile", rect: [179.0, 642.0, 99.0, 46.0] },
+  { asset: "icon_coin_gold", rect: [184.0, 647.0, 16.0, 16.0] },
+  { x: 202.0, y: 658.0, size: 11.0, color: "#4A2415", align: "start", label: "예상 매출" },
+  { x: 228.0, y: 679.0, size: 16.0, color: "#B92D1D", align: "middle", value: "forecastRevenue", width: 95 },
+  { asset: "prep_forecast_value_tile", rect: [282.0, 642.0, 99.0, 46.0] },
+  { asset: "icon_profit_bag", rect: [287.0, 647.0, 16.0, 16.0] },
+  { x: 305.0, y: 658.0, size: 11.0, color: "#4A2415", align: "start", label: "예상 순이익" },
+  { x: 331.0, y: 679.0, size: 16.0, color: "#B92D1D", align: "middle", value: "forecastProfit", width: 95 },
+  { when: "shortage", asset: "prep_forecast_warning", rect: [33.0, 698.0, 324.0, 22.0] },
+  { when: "shortage", asset: "icon_warning", rect: [39.0, 701.0, 15.0, 15.0] },
+  { x: 203, y: 714, size: 11, color: "#B92D1D", align: "middle", value: "shortage", width: 286 },
+  { when: "firstDay", x: 195.0, y: 245.0, size: 15.0, color: "#4A2415", align: "middle", label: "아직 장사 기록이 없어요." },
+];
+
+export const footerLayers: readonly PrepLayer[] = [
+  { asset: "prep_footer_wood", rect: [0.0, 0.0, 390.0, 108.0] },
+  { asset: "prep_footer_snow", rect: [0.0, -5.0, 100.0, 21.0] },
+  { asset: "prep_footer_snow", rect: [285.0, -5.0, 104.0, 21.0] },
+  { asset: "prep_hours_sign", rect: [9.0, 19.0, 142.0, 75.0] },
+  { asset: "icon_footer_clock", rect: [18.0, 50.0, 23.0, 23.0] },
+  { x: 88.0, y: 49.0, size: 14.0, color: "#4A2415", align: "middle", label: "오늘 영업" },
+  { x: 94.0, y: 72.0, size: 14.0, color: "#4A2415", align: "middle", value: "footerOpening" },
+  { asset: "prep_start_button", rect: [155.0, 17.0, 227.0, 76.0] },
+  { asset: "prep_open_tag", rect: [158.0, 25.0, 58.0, 48.0] },
+  { x: 187.0, y: 57.0, size: 13.0, color: "#4A2415", align: "middle", label: "OPEN" },
+  { x: 295.0, y: 62.0, size: 21.0, color: "#FFF5E3", align: "middle", label: "장사 시작하기" },
+];
+
+export const prepTargets = {
+  "settings": [
+    343,
+    0,
+    47,
+    44
+  ],
+  "yesterday_detail": [
+    4,
+    196,
+    382,
+    82
+  ],
+  "ingredients": [
+    20,
+    310,
+    173,
+    152
+  ],
+  "price": [
+    197,
+    310,
+    173,
+    152
+  ],
+  "bundle": [
+    20,
+    462,
+    173,
+    126
+  ],
+  "hours": [
+    197,
+    462,
+    173,
+    126
+  ],
+  "forecast_detail": [
+    4,
+    600,
+    382,
+    130
+  ],
+  "start": [
+    155,
+    749,
+    227,
+    76
+  ]
+} as const;

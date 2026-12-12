@@ -7,6 +7,12 @@ export type Stat = keyof typeof statLabels;
 export type Stats = Record<Stat, number>;
 export const statKeys = Object.keys(statLabels) as Stat[];
 export const products = ['붕어빵', '타코야끼', '국화빵', '오뎅', '호떡', '군고구마'] as const;
+import { recipeIds, recipes, type RecipeId } from './progression';
+
+const recipeRecord = <T>(value: (id: RecipeId) => T) =>
+  Object.fromEntries(recipeIds.map(id => [id, value(id)])) as Record<RecipeId, T>;
+const batterCost = 100;
+
 export const balance = {
   character: { points: 35, min: 1, max: 10, base: 5, nameLimit: 16 },
   finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 12_000 },
@@ -18,11 +24,23 @@ export const balance = {
   },
   clock: { earliestBase: 12, latestBase: 19, diligenceStep: 2, gameMinutes: 660, realMs: 150_000 },
   fish: {
-    ingredients: { batter: 100, beans: 100, cream: 120 }, slotCount: 6, initialStock: 24, purchaseLot: 50,
-    shelfLifeDays: { batter: 3, beans: 7, cream: 4 },
-    flavors: { beans: '팥', cream: '슈크림' }, creamOrderChance: 0.4,
-    mixedBundle: { baseChance: 0.35, maxDiscount: 30, discountSensitivity: 4, maxPieces: 6 },
-    orderUnit: 3, unitPrices: { beans: 700, cream: 800 }, minUnitPrice: 30, maxUnitPrice: 33_300, unitPriceStep: 100,
+    ingredients: { batter: batterCost, ...recipeRecord(id => recipes[id].cost - batterCost) }, slotCount: 6, initialStock: 24, purchaseLot: 50,
+    shelfLifeDays: { batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
+    flavors: recipeRecord(id => recipes[id].short), creamOrderChance: 0.4,
+    mixedBundle: {
+      baseChance: 0.35, maxDiscount: 30, discountSensitivity: 4, maxPieces: 6,
+      registeredBaseWeight: 0.32, discountEffect: 10, minRegisteredDiscount: 0, maxRegisteredDiscount: 50,
+      defaultRegisteredDiscount: 10, discountStep: 1, maxOrderProbability: 0.85,
+      discountSensitivityByType: {
+        student: 1.5, university: 1.3, family: 1.3, resident: 1,
+        senior: 0.9, couple: 0.8, office: 0.7, tourist: 0.5, foodie: 0.3,
+      },
+      preferenceWeight: { normal: 1, preferred: 1.3, disliked: 0.6 },
+      quantityWeight: { suitable: 1, excess: 0.5 },
+      synergyWeight: { normal: 1, matched: 1.2 },
+      trendWeight: { normal: 1, popular: [1.2, 1.5] },
+    },
+    orderUnit: 3, unitPrices: recipeRecord(id => recipes[id].price), minUnitPrice: 30, maxUnitPrice: 33_300, unitPriceStep: 100,
     sideMs: 3_600, minimumSideMs: 1_200, speedPerStat: 140,
     graceMs: 1_700, gracePerStat: 225, burnAfterGraceMs: 4_000,
     initialQuality: 85, qualityPerStat: 1, delayPenaltyPerSecond: 12,
@@ -50,10 +68,10 @@ export const balance = {
   },
 } as const;
 
-export type Flavor = keyof typeof balance.fish.flavors;
+export type Flavor = RecipeId;
 export type Ingredient = 'batter' | Flavor;
-export const ingredientKeys = ['batter', 'beans', 'cream'] as const;
-export const ingredientLabels = { batter: '반죽', ...balance.fish.flavors } as const;
+export const ingredientKeys: readonly Ingredient[] = ['batter', ...recipeIds];
+export const ingredientLabels = { batter: '반죽', ...recipeRecord(id => ['beans', 'cream'].includes(id) ? recipes[id].short : recipes[id].ingredient) };
 export const recipeCost = (flavor: Flavor) => balance.fish.ingredients.batter + balance.fish.ingredients[flavor];
 export const unitCost = recipeCost('beans');
 export type Weather = keyof typeof balance.weather;

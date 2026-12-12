@@ -1,6 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Heading, Note, won } from '../components/ui';
 import { useGame } from '../stores/game';
+import { recipeIds, recipes } from '../config/progression';
+import { bundleKey } from '../engine/game';
+import { recipeName } from '../engine/progression';
 import type { Result } from '../types/game';
 
 export function Settlement({ result }: { result: Result }) {
@@ -28,11 +31,15 @@ export function Settlement({ result }: { result: Result }) {
   ];
   return <>
     <Heading>겨울 {result.day}일 정산</Heading>
+    {result.unlockedRecipes?.map(id => <Text key={id} style={styles.value}>새 레시피 획득 · {recipes[id].name}</Text>)}
     <View>{rows.map(([label, value]) => <View style={styles.line} key={label}>
       <Note>{label}</Note><Text style={styles.value}>{value}</Text>
     </View>)}</View>
-    {mixed?.byBundle?.map(row => <Note key={`${row.bundle.beans}:${row.bundle.cream}`}>
-      팥 {row.bundle.beans} + 슈크림 {row.bundle.cream} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
+    {recipeIds.filter(id => (result.soldByFlavor?.[id] ?? 0) > 0).map(id => <Note key={id}>
+      {recipes[id].name} · {result.soldByFlavor?.[id]}개 · 매출 {won(result.revenueByFlavor?.[id] ?? 0)}
+    </Note>)}
+    {mixed?.byBundle?.map(row => <Note key={bundleKey(row.bundle)}>
+      {recipeName(row.bundle)} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
     </Note>)}
     <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>
   </>;

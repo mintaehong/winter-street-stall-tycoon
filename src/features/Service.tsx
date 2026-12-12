@@ -2,8 +2,13 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { Button, colors, time, won } from '../components/ui';
 import { pochaArt } from '../components/pochaArt';
+import { recipeArt } from '../components/recipeArt';
+import { RecipeToast } from './RecipePanel';
+import { TitleCollectionPanel } from './ProgressionPanel';
 import { balance, ingredientLabels, type Ingredient } from '../config/balance';
+import { recipeIds, recipes } from '../config/progression';
 import { cookTiming, currentWeather, orderPrice, slotStatus } from '../engine/game';
+import { pendingMastery, recipeName, recipeState, titleEffect } from '../engine/progression';
 import { useGame } from '../stores/game';
 import type { Customer, Ingredients, Save, Schedule, Shift, Slot } from '../types/game';
 
@@ -17,14 +22,17 @@ const slotArt = {
   turn: fish.cooked, flipped: fish.cooked, ready: fish.cooked, burnt: fish.burnt,
 };
 
-function CookingSlot({ slot, index, elapsed, skill, disabled, ingredients, selected, onPress }:
-  { slot: Slot; index: number; elapsed: number; skill: number; disabled: boolean;
+function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients, selected, onPress }:
+  { slot: Slot; index: number; elapsed: number; skill: number; grace: number; disabled: boolean;
     ingredients: Ingredients; selected: Ingredient | null; onPress: () => void }) {
-  const status = slotStatus(slot, elapsed, skill);
-  const filling = selected === 'beans' || selected === 'cream' ? selected : null;
+  const status = slotStatus(slot, elapsed, skill, grace);
+  const filling = selected && selected !== 'batter' ? selected : null;
   const label = status === 'batter' ? (filling ? ingredientLabels[filling] + ' 넣기' : '속재료 선택') : labels[status];
-  const isCream = 'flavor' in slot && slot.flavor === 'cream';
-  const timing = cookTiming(skill);
+  const flavor = 'flavor' in slot && slot.flavor !== 'beans' ? slot.flavor : undefined;
+  const art = flavor ? recipeArt(flavor) : undefined;
+  const source = status === 'ready' || status === 'turn' || status === 'flipped' ? art?.finished ?? slotArt[status]
+    : flavor && (status === 'filled' || status === 'cook') ? art?.filling ?? fish.batter : slotArt[status];
+  const timing = cookTiming(skill, grace);
   const age = 'since' in slot ? elapsed - slot.since : 0;
   const waiting = status === 'cook' || status === 'flipped';
   const action = status === 'ready' || status === 'turn';
@@ -44,9 +52,9 @@ function CookingSlot({ slot, index, elapsed, skill, disabled, ingredients, selec
   return <Pressable accessibilityRole="button" accessibilityLabel={`${index + 1}번 슬롯 ${label}`}
     accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onPress}
     style={({ pressed }) => [styles.slot, action && styles.slotAction, (late || feedback) && styles.slotLate, pressed && styles.pressed]}>
-    <Image source={isCream && (status === 'filled' || status === 'cook') ? fish.batter : slotArt[status]} resizeMode="contain" style={styles.fish} />
+    <Image source={source} resizeMode="contain" fadeDuration={0} style={styles.fish} />
     <Text style={styles.index}>{index + 1}</Text>
-    {isCream && <Text style={styles.slotFlavor}>슈크림</Text>}
+    {flavor && <Text numberOfLines={1} style={styles.slotFlavor}>{recipes[flavor].short}</Text>}
     <Text accessibilityLiveRegion={feedback ? 'polite' : 'none'} style={[
       styles.slotText, action && styles.actionText, feedback && styles.earlyText,
     ]}>{caption}</Text>
@@ -112,10 +120,8 @@ function Orders({ shift, schedule, minutes, blocked }: { shift: Shift; schedule:
     <View style={[styles.orders, { minHeight: rowHeight * rows + orderGap * (rows - 1) }]}>
         {shift.customers.length === 0 && <Text style={styles.emptyOrder}>손님을 기다리는 중</Text>}
         {shift.customers.map((entry, index) => {
-          const { beans, cream } = entry.items;
-          const disabled = blocked || shift.food.beans.length < beans || shift.food.cream.length < cream;
-          const order = beans && cream ? `팥 ${beans} + 슈크림 ${cream}`
-            : beans ? `팥 ${beans}개` : `슈크림 ${cream}개`;
+          const disabled = blocked || recipeIds.some(id => (shift.food[id]?.length ?? 0) < (entry.items[id] ?? 0));
+          const order = recipeName(entry.items, true);
           const seconds = Math.ceil((entry.deadline - shift.elapsed) / 1000);
           const total = won(orderPrice(schedule, entry));
           return <Pressable key={entry.id} accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
@@ -127,7 +133,7 @@ function Orders({ shift, schedule, minutes, blocked }: { shift: Shift; schedule:
               {entry.returning && <Text style={styles.returnBadge}>재방문</Text>}
             </View>
             <View style={styles.orderInfo}>
-              <Text style={[styles.orderQuantity, beans > 0 && cream > 0 && styles.mixedQuantity]}>{order}</Text>
+              <Text numberOfLines={2} style={[styles.orderQuantity, entry.bundleOrder && styles.mixedQuantity]}>{order}</Text>
               <Text style={[styles.orderTime, seconds <= 5 && styles.orderUrgent]}>{seconds}초</Text>
             </View>
             <Text style={[styles.serveText, disabled && styles.serveDisabled]} numberOfLines={1}>판매 {total}</Text>
@@ -140,8 +146,13 @@ function Orders({ shift, schedule, minutes, blocked }: { shift: Shift; schedule:
 export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const { busy, paused, slot, pause, close } = useGame();
   const [selected, setSelected] = useState<Ingredient | null>(null);
-  const foodCount = shift.food.beans.length + shift.food.cream.length;
-  const hasCream = (save.ingredients.cream ?? 0) > 0;
+  const [showCodex, setShowCodex] = useState(false);
+  const active = recipeState(save).active;
+  const foodCount = active.reduce((sum, id) => sum + (shift.food[id]?.length ?? 0), 0);
+  const stockIcons = active.flatMap(id => Array.from(
+    { length: Math.min(3, shift.food[id]?.length ?? 0) }, () => recipeArt(id)?.finished ?? fish.cooked,
+  )).slice(0, 3);
+  const newRecipes = pendingMastery(save, shift);
   const hasReservedBatter = shift.slots.some(value => value.phase === 'batter' || value.phase === 'filled');
   const minutes = save.schedule.open * 60 + shift.elapsed * balance.clock.gameMinutes / balance.clock.realMs;
   const ended = shift.elapsed >= shift.duration;
@@ -159,23 +170,24 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
         <Text accessibilityRole="header" style={styles.kitchenTitle}>붕어빵 제조</Text>
         <View style={styles.inventory}>
           <View style={styles.inventoryStack} accessible={false}>
-            {Array.from({ length: Math.max(1, Math.min(3, foodCount)) }, (_, index) =>
-              <Image key={index} source={fish.cooked} resizeMode="contain" style={[
+            {(stockIcons.length ? stockIcons : [fish.cooked]).map((source, index) =>
+              <Image key={index} source={source} resizeMode="contain" fadeDuration={0} style={[
                 styles.stockFish, { left: index * 9 }, foodCount === 0 && styles.emptyStockFish,
               ]} />)}
           </View>
           <Text style={styles.inventoryLabel}>완성 재고 <Text style={styles.inventoryCount}>{foodCount}개</Text></Text>
         </View>
       </View>
-      {hasCream && <View style={styles.flavorRow}>
-        {(['beans', 'cream'] as const).map(option => (
+      {(save.recipes?.menuConfigured || (save.ingredients.cream ?? 0) > 0) && <View style={styles.flavorRow}>
+        {active.map(option => (
           <View key={option} style={styles.flavorButton}>
-            <Text style={styles.flavorText}>{balance.fish.flavors[option]} · 완성 {shift.food[option].length}개</Text>
+            <Text style={styles.flavorText}>{balance.fish.flavors[option]} · 완성 {shift.food[option]?.length ?? 0}개</Text>
           </View>
         ))}
       </View>}
       <View style={styles.pantry}>
-        {(['batter', 'beans', 'cream'] as const).map(ingredient => {
+        {(['batter' as const, ...active]).map(ingredient => {
+          const icon = ingredient === 'batter' || ingredient === 'beans' ? pochaArt[ingredient] : recipeArt(ingredient)?.filling;
           const amount = shift.ingredients[ingredient] ?? 0;
           const active = selected === ingredient;
           const empty = amount === 0 && !(ingredient === 'batter' && hasReservedBatter);
@@ -185,7 +197,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
             onPress={() => setSelected(ingredient)}
             style={[styles.pantryFilling, active && styles.pantrySelected, empty && styles.pantryEmpty]}>
             <View style={styles.iconLabel}>
-              {ingredient !== 'cream' && <Image source={pochaArt[ingredient]} resizeMode="contain" style={styles.ingredient} />}
+              {icon && <Image source={icon} resizeMode="contain" fadeDuration={0} style={styles.ingredient} />}
               <Text style={styles.pantryText}>{ingredientLabels[ingredient]}</Text>
             </View>
             <Text style={styles.pantryAmount}>{ingredient === 'batter' && amount === 0 && hasReservedBatter ? '윗반죽 남음' : amount + '개'}</Text>
@@ -194,7 +206,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       </View>
       <View style={styles.griddle}>
         {shift.slots.map((value, index) => <CookingSlot key={index} slot={value} index={index} elapsed={shift.elapsed}
-          skill={save.currentStats.cooking} disabled={blocked}
+          skill={save.currentStats.cooking} grace={titleEffect(save, 'goldenHands')} disabled={blocked}
           ingredients={shift.ingredients} selected={selected} onPress={() => slot(index, selected ?? 'batter')} />)}
       </View>
     </View>
@@ -202,12 +214,15 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <Text style={styles.footerNote}>마감 {time(save.schedule.close * 60)} · 매출 {won(shift.stats.revenue)}</Text>
       {paused && !ended && <Text style={styles.footerNote}>일시 정지</Text>}
     </View>
+    <RecipeToast ids={newRecipes} />
     <View style={styles.controls}>
+      <View style={styles.control}><Button secondary onPress={() => setShowCodex(true)}>칭호 도감</Button></View>
       <View style={styles.control}><Button secondary disabled={busy || ended} onPress={pause}>{paused ? '영업 재개' : '일시 정지'}</Button></View>
       <View style={styles.control}><Button secondary disabled={busy} onPress={() => void close()}>
         {busy ? '정산 저장 중' : ended ? '정산 다시 저장' : '영업 마감'}
       </Button></View>
     </View>
+    {showCodex && <TitleCollectionPanel close={() => setShowCodex(false)} />}
   </>;
 }
 

@@ -1,0 +1,120 @@
+import { balance, ingredientKeys, type Flavor, type Ingredient } from '../config/balance';
+import { basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
+import type { Career, FlavorMap, RecipeMetrics, RecipeProgress, Save, Shift, TitleCollection } from '../types/game';
+import { hours } from './character';
+
+export const recipeState = (save: Save): RecipeProgress => save.recipes ?? {
+  unlocked: basicRecipes(save.productId ?? 'fish'), active: basicRecipes(save.productId ?? 'fish'), metrics: {}, events: [],
+};
+export const careerState = (save: Save): Career => save.career ?? {
+  initialStats: { ...save.character.stats }, bestMade: 0, failures: save.history.reduce((sum, day) =>
+    sum + (day.wasteBreakdown?.burnt ?? 0) + (day.wasteBreakdown?.poorQuality ?? 0), 0),
+  maxDays: 0, hadLowCash: save.cash < titleTargets.lowCash || save.history.some(day => day.cash < titleTargets.lowCash),
+};
+export const sellingLimit = (level = 1) => progression.sellLimits[Math.min(progression.sellLimits.length, Math.max(1, level)) - 1]!;
+export const ingredientAllowed = (save: Save, ingredient: Ingredient) => ingredient === 'batter' || recipeState(save).unlocked.includes(ingredient);
+export const recipeName = (items: FlavorMap<number>, singleUnit = false) => {
+  const ordered = recipeIds.filter(id => (items[id] ?? 0) > 0);
+  return ordered.map(id => recipes[id].short + ' ' + items[id] + (ordered.length === 1 && singleUnit ? '개' : '')).join(' + ');
+};
+export const pieceCount = (items: FlavorMap<number>) => recipeIds.reduce((sum, id) => sum + (items[id] ?? 0), 0);
+export const recipeCounts = <T>(ids: readonly Flavor[], value: (id: Flavor) => T, zero: T): FlavorMap<T> => ({
+  beans: zero, cream: zero, ...Object.fromEntries(ids.map(id => [id, value(id)])),
+});
+export const defaultMetrics = (): RecipeMetrics => ({ made: 0, sold: 0, best: 0, failed: 0, revenue: 0, ingredientCost: 0 });
+export function recordRecipe(metrics: RecipeProgress['metrics'] | undefined, id: Flavor, changes: Partial<RecipeMetrics>) {
+  const next = { ...defaultMetrics(), ...metrics?.[id] };
+  for (const key of Object.keys(changes) as (keyof RecipeMetrics)[]) next[key] += changes[key] ?? 0;
+  return { ...metrics, [id]: next };
+}
+
+export function masteryProgress(save: Save, metric: 'sold' | 'best', shift?: Shift) {
+  if (metric === 'sold') return save.totalSold + (shift?.stats.sold ?? 0);
+  return careerState(save).bestMade + Object.values(shift?.recipeMetrics ?? {}).reduce((sum, row) => sum + row.best, 0);
+}
+
+export function pendingMastery(save: Save, shift?: Shift) {
+  const state = recipeState(save);
+  return productRecipes(save.productId ?? 'fish').filter(id => {
+    const rule = recipes[id].unlock;
+    return rule.kind === 'mastery' && !state.unlocked.includes(id) && masteryProgress(save, rule.metric, shift) >= rule.count;
+  });
+}
+
+export function purchaseRecipe(save: Save, id: Flavor): Save {
+  const state = recipeState(save);
+  const rule = recipes[id].unlock;
+  if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase' ||
+    state.unlocked.includes(id) || save.cash < rule.cost) return save;
+  return { ...save, cash: save.cash - rule.cost, recipes: { ...state, unlocked: [...state.unlocked, id] } };
+}
+
+export type RecipeEvent = { id: 'grandmotherRecipe'; affinity: number } | { id: 'chocolateTrend'; qualified: boolean };
+// Future event producers call this only after the corresponding event completes.
+export function completeRecipeEvent(save: Save, event: RecipeEvent): Save {
+  const state = recipeState(save);
+  if (state.events.includes(event.id) ||
+    (event.id === 'grandmotherRecipe' ? !(event.affinity >= progression.grandmotherAffinity) : !event.qualified)) return save;
+  const unlocked = productRecipes(save.productId ?? 'fish').filter(id => {
+    const rule = recipes[id].unlock;
+    return rule.kind === 'event' && rule.event === event.id && !state.unlocked.includes(id);
+  });
+  return { ...save, recipes: { ...state, events: [...state.events, event.id], unlocked: [...state.unlocked, ...unlocked] } };
+}
+
+export function selectRecipes(save: Save, ids: Flavor[]): Save {
+  const state = recipeState(save);
+  if (save.phase !== 'prep' || !ids.length || ids.length > sellingLimit() ||
+    new Set(ids).size !== ids.length || ids.some(id => !state.unlocked.includes(id))) return save;
+  return { ...save, recipes: { ...state, active: [...ids], menuConfigured: true } };
+}
+
+export function titleEffect(save: Save, id: TitleId): number {
+  return save.equippedTitle === id ? titles[id].effect : 0;
+}
+
+export function operatingHours(save: Save) {
+  const available = hours(save.currentStats.diligence);
+  const bonus = titleEffect(save, 'noSleep');
+  return { open: available.open - bonus, close: available.close + bonus };
+}
+
+export function equipTitle(save: Save, collection: TitleCollection, id?: TitleId): Save {
+  if (save.phase !== 'prep' || (id && !collection[id]) || save.equippedTitle === id) return save;
+  const next = { ...save, equippedTitle: id };
+  const available = operatingHours(next);
+  if (id === 'noSleep') return next;
+  const open = Math.max(available.open, Math.ceil(save.schedule.open));
+  const close = Math.min(available.close, Math.floor(save.schedule.close));
+  return { ...next, schedule: { ...save.schedule, ...(open < close ? { open, close } : available) } };
+}
+
+export function netAssets(save: Save) {
+  return save.cash + ingredientKeys.reduce((sum, key) => {
+    const lots = save.ingredientLots?.[key];
+    return sum + (lots ? lots.reduce((subtotal, lot) => subtotal + lot.value, 0)
+      : save.ingredientValues?.[key] ?? (save.ingredients[key] ?? 0) * balance.fish.ingredients[key]);
+  }, 0);
+}
+
+export function earnedTitles(save: Save): TitleId[] {
+  const career = careerState(save);
+  const last = save.history.at(-1);
+  const unlocked: TitleId[] = [];
+  if (save.totalSold >= 1) unlocked.push('firstSale');
+  if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');
+  if (career.initialStats.capital === 1 && netAssets(save) >= titleTargets.assets) unlocked.push('comebackCapital');
+  if (save.phase === 'settlement' && save.weather === 'blizzard' && last?.day === save.day &&
+    last.revenue >= titleTargets.snowRevenue) unlocked.push('snowSeller');
+  if (career.maxDays >= titleTargets.longDays) unlocked.push('noSleep');
+  if (career.failures >= titleTargets.failure) unlocked.push('failure');
+  if (career.hadLowCash && save.cash >= titleTargets.recoveredCash) unlocked.push('recovery');
+  return unlocked;
+}
+
+export function collectTitles(collection: TitleCollection, save: Save, date: string) {
+  const found = earnedTitles(save).filter(id => !collection[id]);
+  const next = { ...collection };
+  for (const id of found) next[id] = { date, day: save.day, year: save.year };
+  return { collection: next, found };
+}

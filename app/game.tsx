@@ -5,6 +5,7 @@ import { Button, colors, Note, Row, Scene, Screen, won } from '../src/components
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
 import { Settlement } from '../src/features/Settlement';
+import { TitleAwards } from '../src/features/TitleAwards';
 import { useShiftClock } from '../src/hooks/useShiftClock';
 import { useGame } from '../src/stores/game';
 
@@ -29,6 +30,7 @@ export default function Game() {
   </Screen>;
 
   const result = save.phase === 'settlement' ? save.history.at(-1) : undefined;
+  if (!result) return <><Prep save={save} onTitle={() => router.dismissTo('/')} /><TitleAwards /></>;
   const summary = <View style={styles.sign}>
     <Text style={styles.day}>겨울 {save.day}일</Text>
     <Text numberOfLines={1} style={styles.name}>{save.character.shop}</Text>
@@ -40,7 +42,8 @@ export default function Game() {
       <Button secondary onPress={() => router.dismissTo('/')}>타이틀</Button>
     </Row>
     {error && <Note error>{error}</Note>}
-    {result ? <Settlement result={result} /> : <Prep save={save} />}
+    <Settlement result={result} />
+    <TitleAwards />
   </Screen>;
 }
 

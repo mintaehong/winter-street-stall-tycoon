@@ -5,6 +5,9 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type Image
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { balance, ingredientKeys, ingredientLabels, type Ingredient } from '../config/balance';
 import { ingredientOrderCost, ingredientPrices, ingredientWeek, nearestExpiration } from '../engine/game';
+import { recipes } from '../config/progression';
+import { recipeArt, recipePackAssets } from '../components/recipeArt';
+import { recipeState } from '../engine/progression';
 import { useGame } from '../stores/game';
 import { won } from '../components/ui';
 import type { IngredientOrder, Save } from '../types/game';
@@ -41,18 +44,18 @@ const fonts = {
   MarketRegular: require('../../assets/pocha/ui003/fonts/NanumSquareRoundR.ttf'),
   MarketBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf'),
 };
-const names = { batter: '붕어빵 반죽', beans: '팥앙금', cream: '슈크림' };
-const packageKg = { batter: 5, beans: 3, cream: 1 };
-const emptyOrder = (): IngredientOrder => ({ batter: 0, beans: 0, cream: 0 });
+const packageKg = (id: Ingredient) => id === 'batter' ? 5 : id === 'beans' ? 3 : 1;
+const emptyOrder = (): IngredientOrder => ({});
+const packageImage = (id: Ingredient) => id === 'batter' || id === 'beans' || id === 'cream' ? art[id] : recipeArt(id)?.pack;
 const tabs = ['재료 주문', '보유 재고'] as const;
-const weight = (ingredient: Ingredient, quantity: number) => packageKg[ingredient] * quantity / balance.fish.purchaseLot;
+const weight = (ingredient: Ingredient, quantity: number) => packageKg(ingredient) * quantity / balance.fish.purchaseLot;
 const kg = (value: number) => value.toFixed(1) + 'kg';
 
 function Label({ bold, style, ...props }: TextProps & { bold?: boolean }) {
   return <Text {...props} style={[bold ? styles.bold : styles.regular, style]} />;
 }
 
-const artwork = Object.values(art);
+const artwork = [...Object.values(art), ...recipePackAssets];
 
 export function preloadIngredientShop() {
   return Asset.loadAsync(artwork);
@@ -78,20 +81,25 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
   const [compact, setCompact] = useState(false);
   const { purchaseLot, shelfLifeDays, orderUnit } = balance.fish;
   const orderTotal = ingredientOrderCost(save, cart);
-  const orderCount = ingredientKeys.reduce((sum, ingredient) => sum + cart[ingredient], 0);
+  const recipeProgress = recipeState(save);
+  const availableKeys: Ingredient[] = ['batter', ...recipeProgress.active,
+    ...recipeProgress.unlocked.filter(id => !recipeProgress.active.includes(id))];
+  const visibleKeys = tab === tabs[0] ? availableKeys
+    : [...new Set([...availableKeys, ...ingredientKeys.filter(id => (save.ingredients[id] ?? 0) > 0)])];
+  const orderCount = availableKeys.reduce((sum, ingredient) => sum + (cart[ingredient] ?? 0), 0);
   const prices = ingredientPrices(save);
   const expired = save.expiredIngredients;
   const count = (ingredient: Ingredient) => save.ingredients[ingredient] ?? 0;
-  const short = ingredientKeys.filter(ingredient => count(ingredient) < orderUnit);
+  const short = ['batter' as const, ...recipeProgress.active].filter(ingredient => count(ingredient) < orderUnit);
   const expiresToday = ingredientKeys.filter(ingredient => nearestExpiration(save, ingredient) === save.day);
   const storageKg = ingredientKeys.reduce((sum, ingredient) => sum + weight(ingredient, count(ingredient)), 0);
-  const orderKg = ingredientKeys.reduce((sum, ingredient) => sum + packageKg[ingredient] * cart[ingredient], 0);
+  const orderKg = ingredientKeys.reduce((sum, ingredient) => sum + packageKg(ingredient) * (cart[ingredient] ?? 0), 0);
   const shopping = tab === '재료 주문';
   const canOrder = !busy && orderCount > 0 && orderTotal <= save.cash;
 
   function adjust(ingredient: Ingredient, delta: number) {
     setReceipt('');
-    setCart(previous => ({ ...previous, [ingredient]: Math.max(0, previous[ingredient] + delta) }));
+    setCart(previous => ({ ...previous, [ingredient]: Math.max(0, (previous[ingredient] ?? 0) + delta) }));
   }
 
   async function purchase() {
@@ -105,7 +113,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
     setReceipt('');
     setCart(previous => {
       const next = { ...previous };
-      for (const ingredient of short) next[ingredient] = Math.max(next[ingredient], 1);
+      for (const ingredient of short) next[ingredient] = Math.max(next[ingredient] ?? 0, 1);
       return next;
     });
     setTab('재료 주문');
@@ -161,7 +169,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                 <Label style={styles.meta}>보관 중량</Label>
                 <View style={styles.bar} accessible={false}>
                   {ingredientKeys.map((ingredient, index) => count(ingredient) > 0 &&
-                    <View key={ingredient} style={{ flex: weight(ingredient, count(ingredient)), backgroundColor: stockColors[index] }} />)}
+                    <View key={ingredient} style={{ flex: weight(ingredient, count(ingredient)), backgroundColor: stockColors[index % stockColors.length] }} />)}
                 </View>
                 <Label bold style={styles.meta}>{kg(storageKg)}</Label>
               </View>
@@ -170,34 +178,30 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                   <Frame source={art.production} />
                   <Label bold style={styles.productionTitle}>현재 제조 가능 수량</Label>
                   <View style={styles.productionAmounts}>
-                    <View style={styles.productionItem}>
-                      <Label bold>팥 붕어빵</Label>
-                      <Label bold style={styles.productionNumber}>{Math.min(count('batter'), count('beans'))}개</Label>
-                    </View>
-                    <View style={styles.productionDivider} />
-                    <View style={styles.productionItem}>
-                      <Label bold>슈크림 붕어빵</Label>
-                      <Label bold style={styles.productionNumber}>{Math.min(count('batter'), count('cream'))}개</Label>
-                    </View>
+                    {recipeProgress.active.map((id, index) => <View key={id} style={styles.productionItem}>
+                      {index > 0 && <View style={styles.productionDivider} />}
+                      <Label bold>{recipes[id].name}</Label>
+                      <Label bold style={styles.productionNumber}>{Math.min(count('batter'), count(id))}</Label>
+                    </View>)}
                   </View>
                   <Label style={styles.productionNote}>두 맛은 반죽을 함께 써요.</Label>
                 </View>}
-                {ingredientKeys.map(ingredient => {
+                {visibleKeys.map(ingredient => {
                   const name = ingredientLabels[ingredient];
                   const held = count(ingredient);
                   const expires = nearestExpiration(save, ingredient);
                   const days = expires === undefined ? 0 : expires - save.day + 1;
                   const status = held < orderUnit ? 'shortage' : days === 1 ? 'expiry' : 'normal';
-                  const cost = purchaseLot * prices[ingredient];
+                  const cost = ingredientOrderCost(save, { [ingredient]: 1 });
                   const previous = save.previousMarketPrices?.[ingredient];
                   const change = previous === undefined ? 0 : (prices[ingredient] - previous) * purchaseLot;
                   const stock = <Label testID={ingredient + '-stock'} style={styles.meta}>보유 {kg(weight(ingredient, held))} · {held}개분</Label>;
                   if (!shopping) return <View key={ingredient} style={[styles.shelfRow, compact && styles.compactShelfRow]}>
                     <ArtImage source={art.shelf} resizeMode="stretch" style={styles.shelf} />
-                    <ArtImage source={art[ingredient]} resizeMode="contain" style={[styles.shelfPackage, compact && styles.compactShelfPackage]} />
+                    <ArtImage source={packageImage(ingredient)} resizeMode="contain" style={[styles.shelfPackage, compact && styles.compactShelfPackage]} />
                     <View style={[styles.shelfInfo, compact && styles.compactShelfInfo]}>
                       <Frame source={art.stock} />
-                      <Label bold style={styles.itemName}>{names[ingredient]}</Label>
+                      <Label bold style={styles.itemName}>{ingredient === 'batter' ? '붕어빵 반죽' : recipes[ingredient].ingredient}</Label>
                       {stock}
                       <Label style={styles.small}>유통기한</Label>
                       <View style={styles.line}>
@@ -214,12 +218,12 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                   </View>;
                   return <View key={ingredient} style={[styles.orderRow, compact && styles.compactOrderRow]}>
                     <Frame source={art.paper} />
-                    <ArtImage source={art[ingredient]} resizeMode="contain" style={[styles.orderPackage, compact && styles.compactOrderPackage]} />
+                    <ArtImage source={packageImage(ingredient)} resizeMode="contain" style={[styles.orderPackage, compact && styles.compactOrderPackage]} />
                     <View style={styles.orderInfo}>
-                      <Label bold style={styles.itemName}>{names[ingredient]}</Label>
+                      <Label bold style={styles.itemName}>{ingredient === 'batter' ? '붕어빵 반죽' : recipes[ingredient].ingredient}</Label>
                       {stock}
                       <View style={styles.line}>
-                        <Label style={styles.meta}>{packageKg[ingredient]}kg / {purchaseLot}개분</Label>
+                        <Label style={styles.meta}>{packageKg(ingredient)}kg / {purchaseLot}개분</Label>
                         <Label bold style={styles.itemPrice}>{won(cost)}</Label>
                       </View>
                       <View style={styles.line}>
@@ -232,11 +236,11 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                       <View style={styles.quantityLine}>
                         <Label style={styles.meta}>주문 수량</Label>
                         <View style={styles.stepper}>
-                          <QuantityButton ingredient={name} delta={-1} disabled={busy || cart[ingredient] === 0}
+                          <QuantityButton ingredient={name} delta={-1} disabled={busy || !cart[ingredient]}
                             onPress={() => adjust(ingredient, -1)} />
                           <View style={styles.quantity}>
                             <Frame source={art.count} />
-                            <Label bold style={styles.quantityText}>{cart[ingredient]}</Label>
+                            <Label bold style={styles.quantityText}>{cart[ingredient] ?? 0}</Label>
                           </View>
                           <QuantityButton ingredient={name} delta={1} disabled={busy || orderTotal + cost > save.cash}
                             onPress={() => adjust(ingredient, 1)} />
@@ -272,7 +276,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                 </Label>
               </View>
               {expiresToday.length > 0 && <Label style={styles.meta}>유통기한 임박 · {expiresToday.map(key => ingredientLabels[key]).join(', ')}</Label>}
-              {expired && <Label style={styles.meta}>오늘 만료 · {ingredientKeys.filter(key => expired.quantities[key] > 0)
+              {expired && <Label style={styles.meta}>오늘 만료 · {ingredientKeys.filter(key => (expired.quantities[key] ?? 0) > 0)
                 .map(key => ingredientLabels[key] + ' ' + expired.quantities[key] + '개분').join(' · ')}</Label>}
             </View>}
             {(receipt || error) && shopping && <Label accessibilityLiveRegion="polite" style={[styles.receipt, error ? styles.red : styles.green]}>
