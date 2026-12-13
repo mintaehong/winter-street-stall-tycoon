@@ -2,9 +2,9 @@ import { StallManager } from './StallManager';
 import { Records } from './Report';
 import { completedDays, durationLabel, totalOperatingDays, winterDate } from '../engine/calendar';
 import type { ReactNode } from 'react';
-import { useAssets } from 'expo-asset';
+import { pochaArt } from '../components/pochaArt';
 import { useFonts } from 'expo-font';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, ImageBackground } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, colors, Heading, Note, time, won } from '../components/ui';
 import { currentWeather, getBundles, shiftDuration, type forecastShift } from '../engine/game';
@@ -12,8 +12,7 @@ import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 import { recipeState } from '../engine/progression';
 import { recipes } from '../config/progression';
-import { contentHeight, contentLayers, designWidth, footerHeight, footerLayers, prepArt, prepTargets,
-  type PrepAsset, type PrepLayer, type PrepValue, type Rect } from './prepLayout';
+import { prepArt } from './prepLayout';
 
 const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
@@ -22,33 +21,22 @@ const titles = {
 export type PrepPanel = keyof typeof titles | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf') };
-const artwork = Object.values(prepArt);
-const weatherIcons = {
-  clear: 'icon_weather_clear', lightSnow: 'icon_weather_light_snow', blizzard: 'icon_weather_blizzard',
-} as const satisfies Record<NonNullable<Save['weather']>, PrepAsset>;
-
-const contentTargets = [
-  ['menu', titles.menu, prepTargets.settings],
-  ['yesterday', titles.yesterday, prepTargets.yesterday_detail],
-  ['ingredients', '재료 주문 · 보유 재고', prepTargets.ingredients],
-  ['prices', titles.prices, prepTargets.price],
-  ['bundle', titles.bundle, prepTargets.bundle],
-  ['hours', titles.hours, prepTargets.hours],
-  ['forecast', '예상 영업 상세보기', prepTargets.forecast_detail],
+const menu = [
+  ['ingredients', '재료 · 재고', prepArt.icon_sales_basket],
+  ['prices', '판매 가격', prepArt.icon_coin_gold],
+  ['bundle', '묶음 판매', prepArt.icon_leftover_box],
+  ['hours', '영업시간', prepArt.icon_footer_clock],
+  ['recipes', '레시피', pochaArt.fish.cooked],
+  ['collection', '칭호 도감', prepArt.icon_visitors],
+  ['yesterday', '어제의 장사', prepArt.icon_receipt],
+  ['menu', '설정', prepArt.icon_gear],
 ] as const;
-
-function position([x, y, width, height]: Rect, scale: number) {
-  return { left: x * scale, top: y * scale, width: width * scale, height: height * scale };
-}
 
 export function PrepDashboard({ save, forecast, panel, select, close, onTitle, details }:
   { save: Save; forecast: ReturnType<typeof forecastShift>; panel: PrepPanel | null; select: (panel: PrepPanel) => void;
     close: () => void; onTitle: () => void; details: ReactNode }) {
   const { busy, start, error } = useGame();
-  const { width } = useWindowDimensions();
-  const [assets, assetError] = useAssets(artwork);
-  const [fontsLoaded, fontError] = useFonts(fonts);
-  const scale = Math.min(width, designWidth) / designWidth;
+  const [loaded] = useFonts(fonts);
   const yesterday = save.history.at(-1);
   const realDuration = durationLabel(shiftDuration(save.schedule));
   const opening = time(save.schedule.open * 60);
@@ -60,99 +48,55 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
     demand > save.ingredients.batter ? '반죽' : '',
     ...active.map(id => (forecast.demandByFlavor[id] ?? 0) > (save.ingredients[id] ?? 0) ? recipes[id].ingredient : ''),
   ].filter(Boolean);
-  const affected = missing.length > 1 ? missing[0] + ' 외 ' + (missing.length - 1) + '종' : missing[0] ?? '재료';
-  const states = { firstDay: !yesterday, history: !!yesterday, shortage };
-  const values: Record<PrepValue, string> = {
-    shop: save.character.shop,
-    date: winterDate(save.day),
-    cash: won(save.cash),
-    weather: currentWeather(save).label,
-    yesterdayRevenue: won(yesterday?.revenue ?? 0),
-    yesterdayProfit: won(yesterday?.profit ?? 0),
-    yesterdaySold: (yesterday?.sold ?? 0) + '개',
-    leftoverLabel: yesterday?.wasteBreakdown ? '남은 완성품' : '폐기 및 실패',
-    leftovers: (yesterday?.wasteBreakdown?.unsold ?? yesterday?.waste ?? 0) + '개',
-    makeable: active.map(id => recipes[id].short + ' ' + Math.min(save.ingredients.batter, save.ingredients[id] ?? 0) + '개').join(' · '),
-    cardWarning: missing.length > 1 ? '재료 부족 ' + missing.length + '종' : '재료 부족',
-    bundles: '등록 ' + getBundles(save.schedule).length + '종',
-    opening: opening + ' ~ ' + closing,
-    forecastVisitors: forecast.visitors + '명',
-    forecastSold: forecast.sold + '개',
-    forecastRevenue: won(forecast.revenue),
-    forecastProfit: won(forecast.profit),
-    shortage: shortage ? affected + ' 부족 · 예상 수요의 ' + Math.round(forecast.sold / demand * 100) + '% 제조 가능'
-      : '재료가 충분합니다',
-    footerOpening: opening + '~' + closing,
-  };
-
-  const menuHeight = 48;
-  function draw(layer: PrepLayer, index: number, shiftForecast = false) {
-    if (layer.when && !states[layer.when]) return null;
-    if ('asset' in layer) {
-      const asset = layer.weatherIcon ? weatherIcons[save.weather ?? 'clear'] : layer.asset;
-      const [x, y, w, h] = layer.rect;
-      return <Image key={index} source={prepArt[asset]} resizeMode="stretch" fadeDuration={0} accessible={false}
-        style={[styles.absolute, position([x, y + (shiftForecast && y >= 600 ? menuHeight : 0), w, h], scale)]} />;
-    }
-    const w = layer.width ?? (layer.align === 'start' ? designWidth - layer.x : layer.align === 'end' ? layer.x : 200);
-    const x = layer.align === 'start' ? layer.x : layer.x - w / (layer.align === 'middle' ? 2 : 1);
-    const color = layer.value === 'shortage' && !shortage ? '#4E733E'
-      : layer.value === 'yesterdayProfit' && (yesterday?.profit ?? 0) < 0 ? '#B92D1D' : layer.color;
-    return <Text key={index} numberOfLines={1} adjustsFontSizeToFit={layer.width !== undefined}
-      minimumFontScale={0.73} accessibilityRole={layer.heading ? 'header' : undefined}
-      accessibilityLabel={layer.heading ? '영업 준비' : layer.value === 'weather' ? '오늘 날씨 · ' + values.weather : undefined}
-      style={[styles.absolute, styles.caption, {
-        left: x * scale, top: (layer.y - layer.size * 0.83 + (shiftForecast && layer.y >= 600 ? menuHeight : 0)) * scale, width: w * scale,
-        color, fontSize: layer.size * scale, lineHeight: layer.size * 1.18 * scale,
-        textAlign: layer.align === 'middle' ? 'center' : layer.align === 'end' ? 'right' : 'left',
-      }]}>{layer.value ? values[layer.value] : layer.label}</Text>;
-  }
-
-  if ((!assets && !assetError) || (!fontsLoaded && !fontError)) return <SafeAreaView style={styles.safe} />;
-  const [startX, startY, startWidth, startHeight] = prepTargets.start;
   return <SafeAreaView style={styles.safe}>
-    <View style={[styles.dashboard, { width: designWidth * scale }]}>
-      <Image source={prepArt.prep_background} style={styles.background} resizeMode="cover" fadeDuration={0} accessible={false} />
-      <ScrollView style={styles.scroll}>
-        <View style={{ height: (contentHeight + menuHeight) * scale }}>
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {contentLayers.map((layer, index) => draw(layer, index, true))}
-            {yesterday && <View style={[styles.divider, position([207, 220, 1, 43], scale)]} />}
-            <View style={[styles.divider, position([172, 642 + menuHeight, 1, 49], scale)]} />
+    <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={pochaArt.scene} style={{ flex: 1 }}>
+      <Image source={pochaArt.owner} resizeMode="contain" style={{ position: 'absolute', width: '55%', height: '60%', top: 0, right: 0 }} />
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 10 }}>
+        <View style={styles.summary}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+            <Text style={styles.date}>{winterDate(save.day)}</Text>
+            <Text accessibilityLabel={'오늘 날씨 · ' + currentWeather(save).label} style={styles.date}>{currentWeather(save).label}</Text>
           </View>
-          {contentTargets.map(([target, label, rect]) => <Pressable key={target} accessibilityRole="button" accessibilityLabel={label}
-            disabled={target === 'yesterday' && !yesterday} onPress={() => select(target)}
-            style={({ pressed }) => [styles.absolute,
-              position(target === 'forecast' ? [rect[0], rect[1] + menuHeight, rect[2], rect[3]] : rect, scale),
-              pressed && styles.pressed]} />)}
-          <View style={[styles.absolute, styles.progressionRow, position([9, 603, 372, 44], scale)]}>
-            <Pressable accessibilityRole="button" onPress={() => select('recipes')} style={styles.progressionButton}>
-              <Text style={styles.progressionText}>레시피 관리</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => select('collection')} style={styles.progressionButton}>
-              <Text style={styles.progressionText}>칭호 도감</Text>
-            </Pressable>
-          </View>
+          <Text accessibilityRole="header" accessibilityLabel="영업 준비" style={styles.shop}>Lv.{save.stallLevel}  {save.character.shop}</Text>
+          <Text style={styles.cash}>{won(save.cash)}</Text>
+          <Note>필수 지출 {won(forecast.expenses.total)} · 생활비 {won(forecast.expenses.living)} · 유지비 {won(forecast.expenses.upkeep)}</Note>
+          <Pressable accessibilityRole="button" accessibilityLabel="예상 영업 상세보기" onPress={() => select('forecast')} style={styles.forecast}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+              <Text style={styles.date}>예상 방문 {forecast.visitors}명 · 매출</Text>
+              <Text style={styles.date}>{won(forecast.revenue)}</Text>
+            </View>
+            <Text style={styles.date}>예상 순이익 {won(forecast.profit)}  〉</Text>
+          </Pressable>
+          {shortage && <Note error>재료 부족 · {missing.join(', ')}</Note>}
+          {forecast.profit < 0 && <Note error>오늘은 적자가 예상됩니다.</Note>}
+          {forecast.expectedUnpaid > 0 && <Note error>폐업 위험 · 예상 부족액 {won(forecast.expectedUnpaid)}</Note>}
+          <Note>완료 {completedDays(save)} / {totalOperatingDays}일 · 영업 {realDuration}</Note>
+          {error && <Note error>{error}</Note>}
         </View>
       </ScrollView>
-      <View style={styles.expenses}>
-        <Note>필수 지출 {won(forecast.expenses.total)} · 생활비 {won(forecast.expenses.living)} · 유지비 {won(forecast.expenses.upkeep)}</Note>
-        {forecast.profit < 0 && <Note error>오늘은 적자가 예상됩니다.</Note>}
-        {forecast.expectedUnpaid > 0 && <Note error>폐업 위험 · 예상 부족액 {won(forecast.expectedUnpaid)}</Note>}
-      </View>
-      <Text style={{ color: colors.cream, textAlign: 'center', padding: 4 }}>
-        완료 {completedDays(save)} / {totalOperatingDays}일 · 예상 영업 {realDuration}
-      </Text>
-      <View style={{ height: footerHeight * scale }}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>{footerLayers.map((layer, index) => draw(layer, index))}</View>
-        <Pressable accessibilityRole="button" accessibilityLabel="영업 시작" disabled={busy} onPress={start}
-          style={({ pressed }) => [styles.absolute, position([startX, startY - contentHeight, startWidth, startHeight], scale),
-            pressed && styles.pressed, busy && styles.disabled]} />
-      </View>
-      {error && <View style={styles.error}><Note error>{error}</Note></View>}
+    </ImageBackground>
+    <View style={{ flex: 1.1, padding: 9, gap: 6 }}>
+      <ScrollView contentContainerStyle={styles.grid}>
+        {menu.map(([key, label, image]) => {
+          const disabled = key === 'yesterday' && !yesterday;
+          return <Pressable key={key} accessibilityRole="button"
+            accessibilityLabel={key === 'ingredients' ? '재료 주문 · 보유 재고' : key === 'recipes' ? '레시피 관리' : label} disabled={disabled}
+            onPress={() => select(key)} style={({ pressed }) => [styles.tile, { opacity: disabled ? 0.55 : pressed ? 0.8 : 1 }]}>
+            <Image source={image} resizeMode="contain" style={{ width: '23%', height: 36 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, loaded && { fontFamily: 'PrepBold' }]}>{label}</Text>
+              {key === 'bundle' && <Text>등록 {getBundles(save.schedule).length}종</Text>}
+              {key === 'ingredients' && <Text>반죽 {save.ingredients.batter}개</Text>}
+              {key === 'yesterday' && yesterday && <Text>{won(yesterday.profit)}</Text>}
+              {key === 'hours' && <Text>{opening}–{closing}</Text>}
+            </View>
+          </Pressable>;
+        })}
+      </ScrollView>
+      <Button disabled={busy} onPress={start}>영업 시작</Button>
     </View>
     {panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'recipes' || panel === 'collection'
-      ? details : panel && <Modal transparent animationType="fade" onRequestClose={close}>
+      ? details : panel && <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="fade" onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <View style={styles.dialog} accessibilityViewIsModal>
           <View style={styles.between}>
@@ -172,24 +116,19 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#211925', alignItems: 'center' },
-  dashboard: { flex: 1, overflow: 'hidden', backgroundColor: '#2a1a25' },
-  scroll: { flex: 1, minHeight: 0 },
-  expenses: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
-  absolute: { position: 'absolute' },
-  background: { position: 'absolute', width: '100%', height: '100%' },
-  caption: { fontFamily: 'PrepBold', includeFontPadding: false },
-  divider: { position: 'absolute', backgroundColor: '#C48B58' },
-  pressed: { borderRadius: 7, backgroundColor: '#2b160f1a' },
-  disabled: { borderRadius: 7, backgroundColor: '#2b160f80' },
-  error: { position: 'absolute', left: 8, right: 8, bottom: 6, backgroundColor: '#262135', borderRadius: 6, padding: 4 },
-  progressionRow: { flexDirection: 'row', gap: 6 },
-  progressionButton: { flex: 1, minHeight: 44, borderRadius: 8, borderWidth: 2, borderColor: '#955b33',
-    backgroundColor: '#ffdda4', justifyContent: 'center', alignItems: 'center' },
-  progressionText: { color: '#4a2415', fontFamily: 'PrepBold', fontSize: 15 },
+  safe: { flex: 1, flexDirection: 'row', backgroundColor: '#3b2023' },
+  summary: { padding: 12, gap: 4, borderRadius: 12, backgroundColor: '#201528ea' },
+  date: { color: colors.cream, fontSize: 14, fontWeight: '700' },
+  shop: { color: colors.cream, fontSize: 21, fontWeight: '900' },
+  cash: { color: colors.gold, fontWeight: '900', fontSize: 24 },
+  forecast: { paddingVertical: 7, gap: 3, borderTopWidth: 1, borderColor: colors.line },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', flexGrow: 1, alignContent: 'stretch', justifyContent: 'space-between', rowGap: 5 },
+  tile: { width: '49%', minHeight: 52, flexDirection: 'row', alignItems: 'center', padding: 5, gap: 5,
+    backgroundColor: '#ffdfad', borderRadius: 9, borderWidth: 2, borderColor: '#ad6539' },
+  label: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   overlay: { flex: 1, backgroundColor: '#140e18bd', justifyContent: 'center', padding: 14 },
-  dialog: { width: '100%', maxWidth: 460, maxHeight: '92%', alignSelf: 'center', borderWidth: 2,
+  dialog: { width: '100%', maxWidth: 850, maxHeight: '92%', alignSelf: 'center', borderWidth: 2,
     borderColor: '#a76337', backgroundColor: '#262135', borderRadius: 13, padding: 12, gap: 9 },
   dialogScroll: { flexGrow: 0, flexShrink: 1 },
   dialogBody: { gap: 8 },

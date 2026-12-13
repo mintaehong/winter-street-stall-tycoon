@@ -58,14 +58,14 @@ module.exports = async function qa(page, url, snapshot) {
   }
   assert.equal(await raw(), before);
   await seed(save);
-  for (const [width, height] of [[320, 580], [390, 844], [430, 932]]) {
+  for (const [width, height] of [[568, 320], [667, 375], [844, 390], [932, 430], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await page.reload();
     await button('연말 정산').click();
     await button('경영 실적 상세').click();
-    if (width === 320) await enlarge();
+    if (width === 568) await enlarge();
     await page.waitForTimeout(350);
-    if (width === 320) {
+    if (width === 568) {
       const metric = page.getByText(save.cash.toLocaleString('ko-KR') + '원', { exact: true });
       assert.ok((await metric.boundingBox()).width > 180);
     }
@@ -75,7 +75,7 @@ module.exports = async function qa(page, url, snapshot) {
     await button('최종 생존 결과 보기').click();
     await button('상세 경영 기록').click();
     await button('손익 및 현금 흐름').click();
-    if (width === 320) await enlarge();
+    if (width === 568) await enlarge();
     await page.waitForTimeout(350);
     await footer('새로운 게임');
     await overflow();
@@ -94,5 +94,5 @@ module.exports = async function qa(page, url, snapshot) {
   assert.equal(fresh.day, 1);
   assert.deepEqual(fresh.history, []);
   assert.equal(fresh.totalRevenue, 0);
-  console.log('QA-001 web passed: partial year, repeated reads, large figures, 3 viewports, 130% text simulation, survival restart.');
+  console.log('QA-001 web passed: partial year, repeated reads, large figures, 5 viewports, 130% text simulation, survival restart.');
 };

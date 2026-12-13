@@ -3,7 +3,7 @@ import { Book } from '../src/features/Report';
 import { winterDate } from '../src/engine/calendar';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
-import { Button, colors, Note, Row, Scene, Screen, won } from '../src/components/ui';
+import { Button, colors, Note, Row, Scene, Split, Screen, won } from '../src/components/ui';
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
 import { Settlement } from '../src/features/Settlement';
@@ -15,7 +15,7 @@ export default function Game() {
   const router = useRouter();
   const params = useLocalSearchParams<{ result?: string }>();
   const [page, setPage] = useState<{ day: number; view: 'daily' | 'annual' | 'final' }>();
-  const { save, shift, error, loaded, nextSeason, busy } = useGame();
+  const { save, shift, error, loaded, nextSeason, next, busy } = useGame();
   useShiftClock();
   useEffect(() => {
     if (!shift) return;
@@ -53,18 +53,21 @@ export default function Game() {
     <Text style={styles.name}>{save.character.shop}</Text>
     <Text style={styles.cash}>{won(save.cash)}</Text>
   </View>;
-  return <Screen key={view}>
+  return <Split ratio={0.77} left={<>
     <Scene>{summary}</Scene>
     <Row>
       <Button secondary onPress={() => router.dismissTo('/')}>타이틀</Button>
     </Row>
     {error && <Note error>{error}</Note>}
-      {result ? <Settlement result={result} save={save} /> : <Note>하루 정산 데이터 없음</Note>}
+    {result && <Note>매출 {won(result.revenue)} · 순이익 {won(result.profit)}</Note>}
+    {save.phase === 'settlement' && <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>}
       {boundary && <Button onPress={() => show(bankrupt ? 'final' : 'annual')}>
         {bankrupt ? '폐업 결과 및 회차 최종 정산' : '연말 정산'}
       </Button>}
+  </>}>
+      {result ? <Settlement result={result} save={save} /> : <Note>하루 정산 데이터 없음</Note>}
     <TitleAwards />
-  </Screen>;
+  </Split>;
 }
 
 const styles = StyleSheet.create({

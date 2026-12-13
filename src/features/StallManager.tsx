@@ -1,3 +1,4 @@
+import { View } from 'react-native';
 import { useState } from 'react';
 import { Button, Note, won } from '../components/ui';
 import { stallAt, stalls } from '../config/stalls';
@@ -25,6 +26,8 @@ export function StallManager({ save }: { save: Save }) {
       가게 관리 · Lv.{current.level} {current.name} {open ? '닫기' : '열기'}
     </Button>
     {open && <>
+      <View style={{ flexDirection: 'row', gap: 14 }}>
+      <View style={{ flex: 1, gap: 6 }}>
       {!!message && <Note>{message}</Note>}
       <Note>보유 자금 {won(save.cash)} · 하루 필수 지출 {won(now.total)}</Note>
       <Note>생활비 {won(now.living)} · 유지비 {won(now.upkeep)}</Note>
@@ -49,6 +52,8 @@ export function StallManager({ save }: { save: Save }) {
         }}>붕어빵 틀 구매 검토</Button>}
       </> : <Note>{next ? '추가 설치하려면 가게를 확장하세요.' : '모든 설치 공간을 사용 중입니다.'}</Note>}
       {!!error && <Note>{error}</Note>}
+      </View>
+      <View style={{ flex: 1, gap: 6 }}>
       {next && after ? <>
         <Note>Lv.{next.level} {next.name} · 확장비 {won(next.cost)}</Note>
         <Note>확장 후 잔액 {won(cash)} · 하루 필수 지출 {won(after.total)}</Note>
@@ -70,6 +75,7 @@ export function StallManager({ save }: { save: Save }) {
         </> : <Button disabled={busy || cash < 0} onPress={() => { setMessage(''); setQuote(undefined); setApproval(save); }}>확장 검토</Button>}
 
       </> : <Note>최대 규모에 도달했습니다.</Note>}
+      </View></View>
     </>}
   </>;
 }

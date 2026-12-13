@@ -1,6 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Button, colors, Heading, Note, won } from '../components/ui';
-import { useGame } from '../stores/game';
+import { colors, Heading, Note, won } from '../components/ui';
 import { recipeIds, recipes } from '../config/progression';
 import { bundleKey } from '../engine/game';
 import { recipeName } from '../engine/progression';
@@ -9,7 +8,6 @@ import { durationLabel, winterDate } from '../engine/calendar';
 import type { Result, Save } from '../types/game';
 
 export function Settlement({ result, save }: { result: Result; save: Save }) {
-  const { next, busy } = useGame();
   const waste = result.wasteBreakdown;
   const mixed = result.mixedSales;
   const { phase } = save;
@@ -75,7 +73,6 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     {mixed?.byBundle?.map(row => <Note key={bundleKey(row.bundle)}>
       {recipeName(row.bundle)} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
     </Note>)}
-    {phase === 'settlement' && <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>}
   </>;
 }
 const styles = StyleSheet.create({

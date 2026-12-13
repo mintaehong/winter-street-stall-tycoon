@@ -6,8 +6,8 @@ import { useGame } from '../src/stores/game';
 export default function Layout() {
   useEffect(() => { void useGame.getState().load(); }, []);
   return <>
-    <StatusBar style="light" />
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#161422' } }}>
+    <StatusBar hidden />
+    <Stack screenOptions={{ orientation: 'landscape', headerShown: false, contentStyle: { backgroundColor: '#161422' } }}>
       <Stack.Screen name="game" options={{ gestureEnabled: false }} />
     </Stack>
   </>;

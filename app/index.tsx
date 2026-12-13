@@ -2,7 +2,7 @@ import { winterDate } from '../src/engine/calendar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button, colors, Note, Row, Scene, Screen } from '../src/components/ui';
+import { Button, colors, Note, Row, Scene, Split } from '../src/components/ui';
 import { useGame } from '../src/stores/game';
 import { TitleCollectionPanel } from '../src/features/ProgressionPanel';
 
@@ -19,13 +19,13 @@ export default function Title() {
     }
   }, [confirm, save?.phase, router]);
 
-  return <Screen>
+  return <Split ratio={1.35} left={
     <Scene tall>
       <View style={title.banner}>
         <Text style={title.caption}>겨울 골목 · V0.1</Text>
         <Text accessibilityRole="header" style={title.name}>겨울 살아남기{'\n'}타이쿤</Text>
       </View>
-    </Scene>
+    </Scene>}>
     <Button disabled={!loaded || busy} onPress={() => save ? setPanel('confirm') : router.push('/create')}>새로운 게임</Button>
     <Button secondary disabled={!save || busy} onPress={() => router.push(save?.phase === 'runComplete' ? '/game?result=final' : '/game')}>
       {save?.phase === 'runComplete' ? '결과 확인' : '이어하기'}{save ? ' · ' + winterDate(save.day) : ''}
@@ -45,7 +45,7 @@ export default function Title() {
     </>}
     {error && <Note error>{error}</Note>}
     {error && !loaded && <Button secondary disabled={busy} onPress={() => void load()}>다시 불러오기</Button>}
-  </Screen>;
+  </Split>;
 }
 
 const title = StyleSheet.create({

@@ -27,7 +27,7 @@ function Award({ id }: { id: TitleId }) {
   const hasEffect = definition.effect > 0;
   const canEquip = hasEffect && save?.phase === 'prep' && !shift;
   const { width } = useWindowDimensions();
-  const panelWidth = Math.min(350, Math.max(0, width - 36));
+  const panelWidth = Math.min(620, Math.max(0, width - 36));
 
   useEffect(() => {
     if (!fontReady && !fontError) return;
@@ -57,9 +57,9 @@ function Award({ id }: { id: TitleId }) {
   const reveal = progress.interpolate({ inputRange: [0, 0.42, 0.55, 1], outputRange: [hidden ? 0 : 0.75, hidden ? 0 : 1, 1, 1] });
   const conceal = progress.interpolate({ inputRange: [0, 0.42, 0.55, 1], outputRange: [1, 1, 0, 0] });
   const sparkle = progress.interpolate({ inputRange: [0, 0.55, 0.82, 1], outputRange: [0, 0, 1, 1] });
-  return <Modal transparent statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
     <SafeAreaView style={styles.overlay}>
-      <Animated.View accessibilityViewIsModal style={[styles.panel, { width: panelWidth, height: hidden ? 548 : hasEffect ? 498 : 458,
+      <Animated.View accessibilityViewIsModal style={[styles.panel, { width: panelWidth, height: 374,
         opacity: progress.interpolate({ inputRange: [0, 0.18, 1], outputRange: [0, 1, 1] }),
         transform: [{ scale: progress.interpolate({ inputRange: [0, 0.18, 1], outputRange: [0.96, 1, 1] }) }],
       }]}>
@@ -69,7 +69,7 @@ function Award({ id }: { id: TitleId }) {
           <Image source={hidden ? art.hidden_ribbon : art.celebration_ribbon} style={styles.background} resizeMode="stretch" accessible={false} />
           <Text accessibilityRole="header" style={styles.heading}>{hidden ? '히든 칭호 발견!' : '새로운 칭호 획득!'}</Text>
         </View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        <View style={{ flexDirection: 'row', flex: 1, width: '90%', alignItems: 'center' }}>
           <View style={[styles.hero, hidden && styles.hiddenHero]}>
             <Image source={art.gold_glow} style={styles.glow} resizeMode="contain" accessible={false} />
             {hidden && <Animated.Image source={art.medal_ornament} style={[styles.medal, { opacity: reveal }]} resizeMode="contain" accessible={false} />}
@@ -79,6 +79,7 @@ function Award({ id }: { id: TitleId }) {
             }]} />
             <Animated.Image source={art.sparkles} style={[styles.sparkles, { opacity: sparkle }]} resizeMode="contain" accessible={false} />
           </View>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           <View style={styles.nameRibbon}>
             <Image source={art.name_ribbon} style={styles.background} resizeMode="stretch" accessible={false} />
             <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.name}>{definition.name}</Text>
@@ -95,7 +96,8 @@ function Award({ id }: { id: TitleId }) {
             <Text style={styles.note}>장착 완료</Text>
           </View>}
           {error && <Text accessibilityLiveRegion="polite" style={styles.effectText}>{error}</Text>}
-        </ScrollView>
+          </ScrollView>
+        </View>
         <View style={styles.footer}>
           <AwardButton label="확인" primary={!canEquip || equipped} disabled={!ready || busy} onPress={dismiss} />
           {canEquip && !equipped && <AwardButton label="장착하기" primary disabled={!ready || busy} onPress={() => void equip(id)} />}
@@ -117,13 +119,13 @@ function AwardButton({ label, primary, disabled, onPress }:
 const ink = '#4d2919';
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 8, backgroundColor: 'rgba(27,19,18,0.62)' },
-  panel: { maxHeight: '100%', alignItems: 'center', paddingTop: 43, paddingBottom: 18 },
+  panel: { maxHeight: '100%', alignItems: 'center', paddingTop: 22, paddingBottom: 18 },
   background: { position: 'absolute', width: '100%', height: '100%' },
-  header: { width: '74%', height: 65, alignItems: 'center', justifyContent: 'center', paddingTop: 18 },
+  header: { width: '55%', height: 65, alignItems: 'center', justifyContent: 'center', paddingTop: 18 },
   heading: { fontFamily: 'AwardBold', fontSize: 18, color: '#fff5df' },
-  scroll: { width: '100%', flex: 1, minHeight: 0 },
-  content: { alignItems: 'center', paddingHorizontal: 24, paddingBottom: 5 },
-  hero: { width: '100%', height: 138, alignItems: 'center', justifyContent: 'center' },
+  scroll: { alignSelf: 'stretch', flex: 1, minHeight: 0 },
+  content: { alignItems: 'center', flexGrow: 1, justifyContent: 'center', paddingHorizontal: 8, paddingBottom: 5 },
+  hero: { width: '36%', height: 138, alignItems: 'center', justifyContent: 'center' },
   hiddenHero: { height: 153 },
   glow: { position: 'absolute', width: 195, height: 175 },
   medal: { position: 'absolute', width: 155, height: 155 },

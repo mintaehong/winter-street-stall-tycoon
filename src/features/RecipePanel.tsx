@@ -119,12 +119,13 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
   const apply = () => void menu(chosen);
   if ((!assets && !artError) || (!loaded && !fontError)) return null;
 
-  return <Modal transparent statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
     <SafeAreaView style={styles.overlay}>
-      <View style={screen ? styles.hidden : styles.listPane} importantForAccessibility={screen ? 'no-hide-descendants' : 'auto'}>
+      <View style={[styles.listPane, { maxWidth: 410 }]} pointerEvents={screen && screen.type !== 'detail' ? 'none' : 'auto'}>
         <Shell title="레시피 관리" list close={goBack} footer={
           <ArtButton primary disabled={busy || !changed || chosen.length === 0} onPress={apply}>판매 메뉴 적용</ArtButton>
         }>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
           <View style={styles.summary}>
             <View style={styles.between}>
               <View style={styles.inline}><Image source={art.coin} style={styles.coin} /><Text style={styles.muted}>보유 자금</Text></View>
@@ -138,7 +139,6 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
           <View style={styles.tabs}>
             {filters.map(value => <ArtButton key={value} selected={filter === value} onPress={() => setFilter(value)}>{value}</ArtButton>)}
           </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
             {!visible.length && <Text style={styles.description}>해당하는 레시피가 없어요.</Text>}
             {visible.map(id => {
               const recipe = recipes[id];
@@ -186,9 +186,9 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
                 </View>
               </View>;
             })}
-          </ScrollView>
           {chosen.length >= limit && <Text style={styles.listNote}>다른 레시피를 추가하려면 판매 메뉴에서 한 종을 빼 주세요.</Text>}
           {error && <Text style={styles.warning}>{error}</Text>}
+          </ScrollView>
         </Shell>
       </View>
       {screen && selected && <Shell title={screen.type === 'acquired' ? '새로운 레시피' : screen.type === 'confirm' ? '레시피 해금 확인' : '레시피 상세'}
@@ -250,11 +250,11 @@ export function RecipeToast({ ids }: { ids: readonly RecipeId[] }) {
 
 const ink = '#4D2919';
 const styles = StyleSheet.create({
-  overlay: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, justifyContent: 'center', backgroundColor: '#180c0887' },
+  overlay: { flexDirection: 'row', flex: 1, paddingHorizontal: 12, paddingVertical: 10, justifyContent: 'center', backgroundColor: '#180c0887' },
   listPane: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   hidden: { display: 'none' },
   window: { flex: 1, width: '100%', maxWidth: 400, maxHeight: 756, alignSelf: 'center' },
-  shortWindow: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', height: 492, maxHeight: '100%' },
+  shortWindow: { height: '100%' },
   fill: { width: '100%', height: '100%' },
   wood: { top: 16 },
   left: { top: 19, width: 10, bottom: 9 },

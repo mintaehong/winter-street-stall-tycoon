@@ -3,12 +3,12 @@
     "name": "겨울 살아남기 타이쿤",
     "slug": "winter-street-stall-tycoon",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "landscape",
     "platforms": ["ios", "android", "web"],
     "userInterfaceStyle": "dark",
     "scheme": "winterstall",
     "plugins": ["expo-router"],
-    "ios": { "bundleIdentifier": "com.winterstall.tycoon" },
+    "ios": { "requireFullScreen": true, "supportsTablet": true, "bundleIdentifier": "com.winterstall.tycoon" },
     "android": { "package": "com.winterstall.tycoon" },
     "web": { "bundler": "metro", "output": "single" }
   }

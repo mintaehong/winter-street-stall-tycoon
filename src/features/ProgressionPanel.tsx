@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useState } from 'react';
 import { useAssets } from 'expo-asset';
 import { useFonts } from 'expo-font';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
@@ -57,8 +57,6 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
   const [assets, assetError] = useAssets(artwork);
   const [fontReady, fontError] = useFonts(fonts);
   const [selected, setSelected] = useState<TitleId>(() => save?.equippedTitle ?? codexOrder.find(id => owned[id]) ?? 'firstSale');
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const layout = useRef({ viewport: 0, content: 0 });
   const equippedId = save?.equippedTitle;
   const definition = titles[selected];
   const obtained = owned[selected];
@@ -70,18 +68,18 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
     : save?.phase !== 'prep' ? '영업 준비에서 장착 가능' : equipped ? '칭호 해제' : '칭호 장착';
 
   if ((!assets && !assetError) || (!fontReady && !fontError)) return null;
-  return <Modal transparent statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
     <SafeAreaView style={styles.overlay}>
       <View style={styles.collection} accessibilityViewIsModal>
         <Frame source={recipeUI.wood_back} />
         <View style={styles.header}>
-          <Frame source={art.header} />
-          <Text style={styles.roofTitle}>사장님 칭호</Text>
           <Text accessibilityRole="header" style={styles.heading}>칭호 도감</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={styles.close}>
             <Frame source={art.close} /><Text style={styles.closeText}>×</Text>
           </Pressable>
         </View>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         <View style={styles.summary}>
           <View style={styles.count}>
             <Frame source={art.count} />
@@ -95,9 +93,6 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
             <Text numberOfLines={1} style={[styles.text, styles.currentName]}>{equippedId ? titles[equippedId].name : '없음'}</Text>
           </View>
         </View>
-        <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.list}
-          onLayout={event => { layout.current.viewport = event.nativeEvent.layout.height; }}
-          onContentSizeChange={(_, height) => { layout.current.content = height; }}>
           <View style={styles.grid}>
             {codexOrder.map(id => {
               const locked = titles[id].hidden && !owned[id];
@@ -106,7 +101,6 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
                 accessibilityLabel={locked ? '미획득 히든 칭호' : titles[id].name} accessibilityState={{ selected: active }}
                 onPress={() => {
                   setSelected(id);
-                  if (layout.current.content > layout.current.viewport + 12) scroll.current?.scrollToEnd();
                 }}
                 style={({ pressed }) => [styles.cell, pressed && styles.pressed]}>
                 <Frame source={art.tile} />
@@ -116,6 +110,8 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
               </Pressable>;
             })}
           </View>
+        </ScrollView>
+        <ScrollView key={selected} style={styles.scroll} contentContainerStyle={styles.list}>
           <View style={styles.detail} testID="title-codex-detail">
             <Frame source={art.detail} />
             <View style={styles.row}>
@@ -138,6 +134,7 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
             {error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
           </View>
         </ScrollView>
+        </View>
         <View style={styles.footer}>
           <View style={styles.footerWood}><Frame source={art.footer} /></View>
           <Pressable accessibilityRole="button" disabled={!canEquip} onPress={() => void equip(equipped ? undefined : selected)}
@@ -154,14 +151,14 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
 const ink = '#57301e';
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#1b13129e' },
-  collection: { flex: 1, width: '100%', maxWidth: 390, maxHeight: 784, backgroundColor: '#945f39', borderRadius: 13 },
+  collection: { flex: 1, width: '100%', maxWidth: 850, maxHeight: 784, backgroundColor: '#945f39', borderRadius: 13 },
   fill: { width: '100%', height: '100%' },
-  header: { height: 132, alignItems: 'center', flexShrink: 0 },
+  header: { height: 48, alignItems: 'center', flexShrink: 0 },
   roofTitle: { position: 'absolute', top: 33, color: '#fff2d5', fontFamily: 'CollectionBold', fontSize: 23 },
-  heading: { position: 'absolute', top: 85, color: ink, fontFamily: 'CollectionBold', fontSize: 17 },
-  close: { position: 'absolute', right: 1, top: 12, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  heading: { position: 'absolute', top: 12, color: ink, fontFamily: 'CollectionBold', fontSize: 17 },
+  close: { position: 'absolute', right: 1, top: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: '#fff2d5', fontFamily: 'CollectionBold', fontSize: 25 },
-  summary: { marginHorizontal: 10, marginTop: -7 },
+  summary: { marginHorizontal: 10, marginTop: 0 },
   count: { height: 30, justifyContent: 'center', alignItems: 'center' },
   countText: { color: '#fff2d5', fontFamily: 'CollectionBold', fontSize: 13 },
   availableCount: { color: '#f7d6ad', fontFamily: 'CollectionRegular', fontSize: 10 },
@@ -185,7 +182,7 @@ const styles = StyleSheet.create({
   text: { color: ink, fontFamily: 'CollectionBold', fontSize: 13 },
   muted: { color: '#80583b', fontFamily: 'CollectionRegular', fontSize: 12, marginTop: 3 },
   calendar: { width: 18, height: 18 },
-  footer: { marginHorizontal: 10, paddingTop: 3, paddingBottom: 18 },
+  footer: { marginHorizontal: 10, paddingTop: 3, paddingBottom: 5 },
   footerWood: { position: 'absolute', bottom: 0, height: 30, left: -10, right: -10 },
   action: { minHeight: 48, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   actionText: { color: '#fff2d5', fontFamily: 'CollectionBold', fontSize: 17 },

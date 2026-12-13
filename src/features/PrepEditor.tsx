@@ -80,18 +80,18 @@ export function PrepEditor({ kind, save, close }: { kind: Editor; save: Save; cl
 
 function Window({ kind, title, subtitle, close, action, actionLabel = '적용하기', disabled, children }:
   { kind: Editor; title: string; subtitle: string; close: () => void; action: () => void;
-    actionLabel?: string; disabled: boolean; children: ReactNode }) {
+    actionLabel?: string; disabled: boolean; children: [ReactNode, ReactNode] }) {
   const { error, busy } = useGame();
   const [assets, assetError] = useAssets(artwork);
   const header = headers[kind];
   if (!assets && !assetError) return null;
-  return <Modal transparent animationType="none" onRequestClose={() => { if (!busy) close(); }}>
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="none" onRequestClose={() => { if (!busy) close(); }}>
     <SafeAreaView style={styles.overlay}>
       <View style={[styles.window, { height: header.height }]} accessibilityViewIsModal>
         <Frame source={art.popup_wood_back} style={styles.wood} />
         <Frame source={art.popup_rail} style={styles.leftRail} />
         <Frame source={art.popup_rail} style={styles.rightRail} />
-        <Skin source={art.popup_roof} style={styles.header}>
+        <View style={styles.header}>
           <Skin source={art.popup_title_wood} style={styles.sign}>
             <Icon source={header.icon} size={29} />
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
@@ -99,13 +99,18 @@ function Window({ kind, title, subtitle, close, action, actionLabel = '적용하
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={close} style={styles.close}>
             <Skin source={art.popup_red_square} style={styles.fill}><Text style={styles.controlText}>×</Text></Skin>
           </Pressable>
-        </Skin>
+        </View>
         <Frame source={art.popup_lantern} style={styles.lantern} />
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+        <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Skin source={art.popup_notice} style={styles.notice}><Text style={styles.subtitle}>{subtitle}</Text></Skin>
-          {children}
+          {children[0]}
+        </ScrollView>
+        <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {children[1]}
           {error && <Text accessibilityLiveRegion="polite" style={styles.warning}>{error}</Text>}
         </ScrollView>
+        </View>
         <View style={styles.footer}>
           <Frame source={art.popup_bottom_wood} style={styles.bottomWood} />
           <Action label="취소" disabled={busy} onPress={close} />
@@ -179,7 +184,8 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
   return <Window kind="hours" title="영업시간 설정" subtitle="오늘의 영업시간을 정해 보세요" close={close}
     disabled={open === save.schedule.open && end === save.schedule.close}
     action={() => void schedule({ ...save.schedule, open, close: end }).then(saved => { if (saved) close(); })}>
-    <View style={width < 365 ? styles.stacked : styles.row}>
+    <>
+    <View style={width < 730 ? styles.stacked : styles.row}>
       <View style={styles.grow}><Card>
         <View style={styles.row}><Icon source={art.popup_clock} size={32} /><Text style={styles.heading}>개점</Text></View>
         <Stepper label="개점" value={hour(open)} down={open > allowed.open} up={open + step < end}
@@ -209,6 +215,8 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
         {ticks.filter((_, index) => index % 2 === 0 || index === span).map(at => <Text key={at} style={styles.small}>{hour(at)}</Text>)}
       </View>
     </Card>
+    </>
+    <>
     <Card>
       <View style={styles.row}>
         <Icon source={art.customer_trio} size={77} />
@@ -234,6 +242,7 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
         <Text style={styles.small}>설정 가능 범위 안에서만 변경할 수 있어요.</Text>
       </Skin>
     </Card>
+    </>
   </Window>;
 }
 
@@ -253,6 +262,7 @@ function PriceEditor({ save, close }: { save: Save; close: () => void }) {
   return <Window kind="prices" title="판매가격 설정" subtitle="오늘 판매할 메뉴 가격을 조정해 보세요" close={close}
     disabled={!valid || !flavors.some(flavor => prices[flavor] !== current[flavor])}
     action={() => void schedule({ ...save.schedule, unitPrices: prices }).then(saved => { if (saved) close(); })}>
+    <>
     {flavors.map(flavor => {
       const label = fish.flavors[flavor] + ' 1개 판매가';
       const recommended = fish.unitPrices[flavor];
@@ -285,6 +295,8 @@ function PriceEditor({ save, close }: { save: Save; close: () => void }) {
         </View>
       </Card>;
     })}
+    </>
+    <>
     <Card style={styles.reactionCard}>
       {after ? <View style={styles.row}>
         <Icon source={art.customer_trio} size={73} />
@@ -300,6 +312,7 @@ function PriceEditor({ save, close }: { save: Save; close: () => void }) {
         </View>
       </View> : <Text style={styles.warning}>{won(min)}부터 {won(max)}까지 입력해 주세요.</Text>}
     </Card>
+    </>
   </Window>;
 }
 
@@ -332,6 +345,7 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
   };
   return <Window kind="bundle" title="묶음 판매 설정" subtitle="오늘의 추천 세트를 만들어 보세요" close={close}
     actionLabel={editing ? '묶음 수정 저장' : '묶음 추가'} disabled={!valid || duplicate} action={() => void apply()}>
+    <>
     <Skin source={art.popup_section_title} style={styles.notice}><Text style={styles.subtitle}>등록된 묶음 상품</Text></Skin>
     {bundles.length === 0 && <Card><Text style={styles.ink}>{legacy ? '이전 조합 할인 적용 중' : '등록한 묶음 없음'}</Text></Card>}
     {bundles.map(bundle => {
@@ -364,6 +378,8 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
       </Card>;
     })}
     {legacy > 0 && bundles.length === 0 && <Action label="이전 조합 할인 해제" disabled={busy} onPress={() => void commit([])} />}
+    </>
+    <>
     <Skin source={art.popup_section_title} style={styles.notice}><Text style={styles.subtitle}>{editing ? '묶음 수정' : '새 묶음 추가'}</Text></Skin>
     <Card>
       {flavors.map(flavor => <View key={flavor} style={styles.between}>
@@ -410,22 +426,23 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
       <Text style={styles.small}>매출 {won(preview.revenue)} · 할인 {won(preview.discount)}</Text>
       <Text style={styles.small}>재료비 {won(preview.ingredientCost)} · 순이익 {won(preview.profit)}</Text>
     </Card>}
+    </>
   </Window>;
 }
 
 const ink = '#522713';
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(24, 12, 8, 0.53)', justifyContent: 'center', padding: 12 },
-  window: { width: '100%', maxWidth: 366, maxHeight: '100%', alignSelf: 'center' },
-  wood: { position: 'absolute', top: 70, bottom: 9, left: 9, right: 9 },
-  leftRail: { position: 'absolute', top: 77, bottom: 8, left: 2, width: 12 },
-  rightRail: { position: 'absolute', top: 77, bottom: 8, right: 2, width: 12 },
-  header: { height: 99, alignItems: 'center', paddingTop: 14, flexShrink: 0 },
-  sign: { width: '67%', height: 49, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
+  window: { width: '100%', maxWidth: 850, maxHeight: '100%', alignSelf: 'center' },
+  wood: { position: 'absolute', top: 42, bottom: 9, left: 9, right: 9 },
+  leftRail: { position: 'absolute', top: 48, bottom: 8, left: 2, width: 12 },
+  rightRail: { position: 'absolute', top: 48, bottom: 8, right: 2, width: 12 },
+  header: { height: 67, alignItems: 'center', paddingTop: 14, flexShrink: 0 },
+  sign: { width: 280, height: 49, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
   title: { color: ink, fontSize: 20, fontFamily: 'PrepBold', includeFontPadding: false },
   close: { position: 'absolute', right: 12, top: 17, width: 44, height: 44 },
-  lantern: { position: 'absolute', top: 73, left: 8, width: 30, height: 39, zIndex: 1 },
-  scroll: { flex: 1, marginHorizontal: 17, minHeight: 0 },
+  lantern: { position: 'absolute', top: 18, left: 18, width: 30, height: 39, zIndex: 1 },
+  scroll: { flex: 1, marginHorizontal: 9, minHeight: 0 },
   body: { paddingBottom: 9, gap: 7 },
   notice: { minHeight: 32, width: '92%', alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 7 },
   subtitle: { color: ink, textAlign: 'center', fontFamily: 'PrepBold', fontSize: 14 },
@@ -442,7 +459,7 @@ const styles = StyleSheet.create({
   badge: { flexDirection: 'row', gap: 3, alignItems: 'center', paddingHorizontal: 5, minHeight: 22 },
   warning: { color: '#8b2819', backgroundColor: '#ffc299', borderRadius: 5, padding: 4, fontFamily: 'PrepBold', fontSize: 11 },
   warningRow: { minHeight: 25, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7 },
-  footer: { position: 'relative', flexShrink: 0, height: 72, flexDirection: 'row', gap: 8, paddingHorizontal: 17, paddingTop: 3, paddingBottom: 19 },
+  footer: { position: 'relative', flexShrink: 0, height: 62, flexDirection: 'row', gap: 8, paddingHorizontal: 17, paddingTop: 3, paddingBottom: 8 },
   bottomWood: { position: 'absolute', bottom: 0, left: 2, right: 2, height: 22 },
   footerRays: { position: 'absolute', width: 20, height: 16, right: 14, top: -3 },
   action: { flex: 1, minHeight: 44, minWidth: 39 },

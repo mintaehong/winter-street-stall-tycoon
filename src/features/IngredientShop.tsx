@@ -126,7 +126,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
   </Pressable>;
 
   if ((!fontsLoaded && !fontError) || (!assets && !assetError)) return null;
-  return <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} visible animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
     <SafeAreaProvider style={styles.safeProvider}>
       <SafeAreaView style={styles.safe}>
         <View style={styles.screen} accessibilityViewIsModal
@@ -151,6 +151,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
             </View>
             {closeButton}
           </View>
+          <View style={{ flex: 1, flexDirection: 'row' }}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} key={tab}>
             <View style={[styles.banner, compact && styles.compactBanner]}>
               <Frame source={art.banner} />
@@ -252,6 +253,8 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
               </View>
             </View>
           </ScrollView>
+          <View style={{ width: '41%' }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
           <View style={[styles.footer, compact && styles.compactFooter]}>
             {shopping ? <View style={styles.checkout}>
               <Frame source={art.footer} />
@@ -282,13 +285,15 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
             {(receipt || error) && shopping && <Label accessibilityLiveRegion="polite" style={[styles.receipt, error ? styles.red : styles.green]}>
               {error ?? receipt}
             </Label>}
+          </View>
+          </ScrollView>
             <Pressable accessibilityRole="button" disabled={shopping && !canOrder}
               accessibilityState={{ disabled: shopping && !canOrder }} onPress={shopping ? () => void purchase() : shopForShortages}
               style={({ pressed }) => [styles.action, shopping && !canOrder && styles.inactiveAction, pressed && styles.pressed]}>
               <Frame source={art.action} />
               <Label bold style={styles.actionText}>{shopping ? '주문하기' : short.length ? '부족한 재료 주문하기' : '재료 주문 열기'}</Label>
             </Pressable>
-          </View>
+          </View></View>
         </View>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -311,7 +316,7 @@ const stockColors = ['#a4b864', '#b36c48', '#eac657'];
 const styles = StyleSheet.create({
   safeProvider: { flex: 1, backgroundColor: '#211b27' },
   safe: { flex: 1, backgroundColor: '#211b27', alignItems: 'center' },
-  screen: { flex: 1, width: '100%', maxWidth: 390, position: 'relative', backgroundColor: '#3e2a34' },
+  screen: { flex: 1, width: '100%', maxWidth: 940, position: 'relative', backgroundColor: '#3e2a34' },
   frameImage: { width: '100%', height: '100%' },
   regular: { fontFamily: 'MarketRegular', color: ink, fontSize: 14, includeFontPadding: false },
   bold: { fontFamily: 'MarketBold', color: ink, fontSize: 14, includeFontPadding: false },
@@ -381,9 +386,9 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 11 },
   footer: { flexShrink: 0, marginHorizontal: 15, paddingTop: 4, paddingBottom: 13, gap: 6 },
   checkout: { position: 'relative', minHeight: 77, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 6, gap: 3 },
-  checkoutColumns: { flexDirection: 'row' },
-  checkoutItem: { flex: 1, gap: 4, paddingHorizontal: 4 },
-  checkoutSeparator: { borderLeftWidth: 1, borderColor: '#caa780', paddingLeft: 8 },
+  checkoutColumns: { gap: 5 },
+  checkoutItem: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  checkoutSeparator: { borderTopWidth: 1, borderColor: '#caa780', paddingTop: 4 },
   checkoutRight: { alignItems: 'flex-end' },
   checkoutNumber: { fontSize: 17, fontVariant: ['tabular-nums'] },
   footerNote: { fontSize: 11, textAlign: 'center' },

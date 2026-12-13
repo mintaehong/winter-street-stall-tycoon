@@ -122,14 +122,14 @@ function Delta({ current, previous, samePeriod = true }: { current: Value; previ
 
 function MetricPair({ children }: { children: React.ReactNode }) {
   const { width, fontScale } = useWindowDimensions();
-  return <View style={width < 360 || fontScale > 1.15 ? { gap: 3 } : line}>{children}</View>;
+  return <View style={width * 0.58 < 360 || fontScale > 1.15 ? { gap: 3 } : line}>{children}</View>;
 }
 
 function Metric({ icon, name, value, change }: { icon: number; name: string; value: Value; change?: boolean }) {
   const text = change ? amount(value) : format(value);
   const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 360 || fontScale > 1.15;
-  const narrow = width < 370;
+  const stacked = width * 0.58 < 360 || fontScale > 1.15;
+  const narrow = width * 0.58 < 370;
   return <Paper style={{ ...line, flex: stacked ? undefined : 1, minHeight: stacked ? 64 : 72, paddingHorizontal: 10, paddingVertical: 12, gap: 2 }}>
     <Picture source={icon} size={narrow ? 25 : 38} />
     <View style={{ flex: 1, gap: 4 }}>
@@ -298,7 +298,7 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
   const bankrupt = save.endReason === 'bankrupt';
   const year = selected ?? save.year;
   const r = report(save, ending ? undefined : year);
-  const width = Math.min(390, useWindowDimensions().width);
+  const width = Math.min(390, useWindowDimensions().width * 0.42);
   const scale = width / 390;
   const hero = (ending ? 287 : 137) * scale;
   const bg = !ending ? art.bg_year_end_report : bankrupt ? art.bg_ending_bankrupt : art.bg_ending_survived;
@@ -324,11 +324,12 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
             <View style={{ position: 'absolute', bottom: 5, left: 12 }}><Picture source={bankrupt ? art.bankrupt_icon : art.survived_icon} size={68 * scale} /></View>
           </>}
         </View>;
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#201622', alignItems: 'center' }}>
-    <View style={{ flex: 1, width, overflow: 'hidden' }}>
-      <Image source={bg} style={{ position: 'absolute', width, height: 840 * scale }} resizeMode="stretch" />
-      {history && <View style={{ paddingHorizontal: 12 }}>{banner}</View>}
-      {history && <View style={{ ...line, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#271821bb' }}>
+  return <SafeAreaView style={{ flex: 1, backgroundColor: '#201622', flexDirection: 'row' }}>
+    <View style={{ width: '42%', alignItems: 'center', overflow: 'hidden' }}>
+      <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ alignItems: 'center' }}>
+      <Image source={bg} style={{ position: 'absolute', width: '100%', height: 840 * scale }} resizeMode="cover" />
+      <View style={{ width }}>{banner}</View>
+      {history && <View style={{ ...line, width: '100%', paddingHorizontal: 4, paddingVertical: 4, backgroundColor: '#271821bb' }}>
         {Array.from({ length: balance.run.years }, (_, i) => {
           const active = year === i + 1 && year <= completed;
           const locked = i >= completed;
@@ -342,8 +343,14 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
           </Pressable>;
         })}
       </View>}
+      </ScrollView>
+      {error && <Label center color={cream}>{error}</Label>}
+      <View style={{ ...line, height: 74, alignItems: 'stretch', paddingVertical: 5, width: '100%', paddingHorizontal: 5, backgroundColor: '#341f16dd' }}>
+        <Action title={history ? '이전 화면으로' : action} disabled={busy} onPress={history ? close : proceed!} />
+        {ending && title && <Action title="타이틀로" secondary onPress={title} />}
+      </View>
+    </View>
       <ScrollView key={history ? year : mode} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-        {!history && banner}
         <Paper kind="year_end_report_frame" style={{ paddingHorizontal: 13, paddingBottom: 34, gap: 3, minHeight: (ending ? 470 : 575) * scale }}>
           {history ? <History save={save} year={year} r={r} /> : ending ?
             <Ending save={save} r={r} history={() => select(completed)} /> :
@@ -358,12 +365,6 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
           </Pressable>}
         </Paper>
       </ScrollView>
-      {error && <Label center color={cream}>{error}</Label>}
-      <View style={{ ...line, minHeight: 75, paddingHorizontal: 14, backgroundColor: '#341f16dd' }}>
-        <Action title={history ? '이전 화면으로' : action} disabled={busy} onPress={history ? close : proceed!} />
-        {ending && title && <Action title="타이틀로" secondary onPress={title} />}
-      </View>
-    </View>
   </SafeAreaView>;
 }
 
@@ -371,6 +372,6 @@ export function Records({ save }: { save: Save }) {
   const [visible, show] = useState(false);
   return <>
     <Button onPress={() => show(true)}>연차별 경영 기록</Button>
-    {visible && <Modal onRequestClose={() => show(false)}><Book save={save} mode="records" back={() => show(false)} /></Modal>}
+    {visible && <Modal supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => show(false)}><Book save={save} mode="records" back={() => show(false)} /></Modal>}
   </>;
 }

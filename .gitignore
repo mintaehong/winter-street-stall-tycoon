@@ -12,3 +12,6 @@ expo-env.d.ts
 !docs/development/
 docs/development/*
 !docs/development/DEV-006-report.md
+!docs/development/DEV-006.1-report.md
+!docs/development/DEV-006.1/
+!tests/dev006.cjs

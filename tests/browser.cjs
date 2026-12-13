@@ -23,7 +23,7 @@ async function run() {
   await new Promise((ready, reject) => server.listen(0, '127.0.0.1', ready).once('error', reject));
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
@@ -33,6 +33,11 @@ async function run() {
       await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: resolve(process.env.SCREENSHOT_DIR, name + '.png'), fullPage: true });
     };
+    if (process.env.LANDSCAPE) {
+      await require('./landscape.cjs')(page, 'http://127.0.0.1:' + server.address().port, snapshot);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.DEV_006) {
       const save = require('./dev006.cjs')(5);
       const { startShift, operateSlot, tick } = require('../.test-build/src/engine/game');
@@ -140,12 +145,12 @@ async function run() {
     await page.getByTestId('title-codex-detail').getByText('획득 조건 붕어빵 1개 판매', { exact: true }).waitFor();
     await button('닫기').click();
     await snapshot('06-prep-dashboard');
-    await page.setViewportSize({ width: 375, height: 734 });
+    await page.setViewportSize({ width: 667, height: 375 });
     await button('예상 영업 상세보기').scrollIntoViewIfNeeded();
     const startBounds = await button('영업 시작').boundingBox();
-    assert.ok(startBounds && startBounds.y >= 0 && startBounds.y + startBounds.height <= 734);
-    await snapshot('07-prep-dashboard-375');
-    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(startBounds && startBounds.y >= 0 && startBounds.y + startBounds.height <= 375);
+    await snapshot('07-prep-dashboard-667');
+    await page.setViewportSize({ width: 844, height: 390 });
     await button('영업시간').click();
     await heading('영업시간 설정').waitFor();
     await page.getByText(/영업 가능 시간/).waitFor();
@@ -167,15 +172,15 @@ async function run() {
     assert.equal(await button('주문하기').count(), 0);
     await openStock();
     await page.getByText('재료 시세 · 1주차', { exact: true }).waitFor();
-    await page.setViewportSize({ width: 320, height: 580 });
+    await page.setViewportSize({ width: 568, height: 320 });
     const orderButton = button('주문하기');
     await button('슈크림 주문 수량 늘리기').click();
     const orderBounds = await orderButton.boundingBox();
     const closeBounds = await button('닫기').boundingBox();
-    assert.ok(orderBounds && orderBounds.y + orderBounds.height <= 580);
+    assert.ok(orderBounds && orderBounds.y + orderBounds.height <= 320);
     assert.ok(closeBounds && closeBounds.y >= 0);
     await button('슈크림 주문 수량 줄이기').click();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 844, height: 390 });
     await button('반죽 주문 수량 늘리기').click();
     await button('팥 주문 수량 늘리기').click();
     await page.getByText('10,000원', { exact: true }).waitFor();
@@ -217,14 +222,14 @@ async function run() {
     await page.clock.install();
     await page.evaluate(() => { Math.random = () => 0.1; });
     await start();
-    await page.getByText('현재 시각', { exact: true }).waitFor();
+    await page.getByText(/^\d{2}:\d{2} → \d{2}:\d{2}$/).waitFor();
     assert.ok(await button('1번 슬롯 반죽 넣기').isDisabled());
     await button('반죽 선택').click();
     await button('1번 슬롯 반죽 넣기').click();
     assert.ok(await button('1번 슬롯 속재료 선택').isDisabled());
     await button('팥 선택').click();
     await button('일시 정지').click();
-    const clock = page.getByText(/^\d{2}:\d{2}$/);
+    const clock = page.getByText(/^\d{2}:\d{2} → \d{2}:\d{2}$/);
     const timeBeforePause = await clock.textContent();
     await page.clock.fastForward(60_000);
     assert.equal(await clock.textContent(), timeBeforePause);

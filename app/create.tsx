@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, colors, Heading, Note, Row, Screen, time, won } from '../src/components/ui';
+import { Button, colors, Heading, Note, Row, Split, time, won } from '../src/components/ui';
 import { balance, defaultStats, products, statKeys, statLabels, type Stat } from '../src/config/balance';
 import { hours, randomStats, remaining, validCharacter } from '../src/engine/character';
 import { useGame } from '../src/stores/game';
@@ -34,27 +34,15 @@ export default function Create() {
     if (selected && await create(character)) router.dismissTo('/game');
   }
 
-  return <Screen>
+  return <Split left={<>
     <Row><Button secondary onPress={() => selecting ? setSelecting(false) : router.dismissTo('/')}>뒤로</Button>
       <Heading>{selecting ? '주력 상품 선택' : '새 가게 만들기'}</Heading></Row>
-    {selecting ? <>
-      {products.map((product, index) =>
-        <Button key={product} disabled={index !== 0 || busy} secondary={index !== 0 || !selected}
-          onPress={() => setSelected(true)}>{product}{index > 0 ? ' · 개발 예정' : selected ? ' · 선택됨' : ''}</Button>)}
-      <Button disabled={!selected || busy} onPress={() => void finish()}>가게 개설</Button>
-      {error && <Note error>{error}</Note>}
-    </> : <>
+    {!selecting && <>
       <TextInput accessibilityLabel="사장님 이름" style={local.input} placeholder="사장님 이름" placeholderTextColor={colors.muted}
         value={owner} onChangeText={setOwner} maxLength={nameLimit} />
       <TextInput accessibilityLabel="가게 이름" style={local.input} placeholder="가게 이름" placeholderTextColor={colors.muted}
         value={shop} onChangeText={setShop} maxLength={nameLimit} />
       <Note>남은 포인트 {left} / {balance.character.points}</Note>
-      {statKeys.map(key => <View key={key} style={local.stat}>
-        <View style={{ flex: 1 }}><Text style={local.name}>{statLabels[key]}</Text><Note>{effects[key]}</Note></View>
-        <Button compact secondary disabled={stats[key] <= min} label={statLabels[key] + ' 감소'} onPress={() => adjust(key, -1)}>−</Button>
-        <Text style={local.value}>{stats[key]}</Text>
-        <Button compact secondary disabled={stats[key] >= max || left <= 0} label={statLabels[key] + ' 증가'} onPress={() => adjust(key, 1)}>+</Button>
-      </View>)}
       <Note>초기 자본금 {won(balance.finance.baseCash + (stats.capital - 1) * balance.finance.capitalStep)} · {time(available.open * 60)}–{time(available.close * 60)}</Note>
       <Row>
         <Button secondary onPress={() => setStats(defaultStats)}>능력치 초기화</Button>
@@ -62,7 +50,22 @@ export default function Create() {
       </Row>
       <Button disabled={!validCharacter(character)} onPress={() => setSelecting(true)}>상품 선택</Button>
     </>}
-  </Screen>;
+  </>}>
+    {selecting ? <>
+      {products.map((product, index) =>
+        <Button key={product} disabled={index !== 0 || busy} secondary={index !== 0 || !selected}
+          onPress={() => setSelected(true)}>{product}{index > 0 ? ' · 개발 예정' : selected ? ' · 선택됨' : ''}</Button>)}
+      <Button disabled={!selected || busy} onPress={() => void finish()}>가게 개설</Button>
+      {error && <Note error>{error}</Note>}
+    </> : <>
+      {statKeys.map(key => <View key={key} style={local.stat}>
+        <View style={{ flex: 1 }}><Text style={local.name}>{statLabels[key]}</Text><Note>{effects[key]}</Note></View>
+        <Button compact secondary disabled={stats[key] <= min} label={statLabels[key] + ' 감소'} onPress={() => adjust(key, -1)}>−</Button>
+        <Text style={local.value}>{stats[key]}</Text>
+        <Button compact secondary disabled={stats[key] >= max || left <= 0} label={statLabels[key] + ' 증가'} onPress={() => adjust(key, 1)}>+</Button>
+      </View>)}
+    </>}
+  </Split>;
 }
 
 const local = StyleSheet.create({
