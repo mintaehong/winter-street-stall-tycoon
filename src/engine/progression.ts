@@ -46,7 +46,9 @@ export function purchaseRecipe(save: Save, id: Flavor): Save {
   const rule = recipes[id].unlock;
   if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase' ||
     state.unlocked.includes(id) || save.cash < rule.cost) return save;
-  return { ...save, cash: save.cash - rule.cost, recipes: { ...state, unlocked: [...state.unlocked, id] } };
+  return { ...save, cash: save.cash - rule.cost,
+    prepSpending: { ...save.prepSpending, investment: (save.prepSpending?.investment ?? 0) + rule.cost },
+    recipes: { ...state, unlocked: [...state.unlocked, id] } };
 }
 
 export type RecipeEvent = { id: 'grandmotherRecipe'; affinity: number } | { id: 'chocolateTrend'; qualified: boolean };
@@ -104,11 +106,11 @@ export function earnedTitles(save: Save): TitleId[] {
   if (save.totalSold >= 1) unlocked.push('firstSale');
   if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');
   if (career.initialStats.capital === 1 && netAssets(save) >= titleTargets.assets) unlocked.push('comebackCapital');
-  if (save.phase === 'settlement' && save.weather === 'blizzard' && last?.day === save.day &&
+  if (save.phase !== 'prep' && save.weather === 'blizzard' && last?.day === save.day &&
     last.revenue >= titleTargets.snowRevenue) unlocked.push('snowSeller');
   if (career.maxDays >= titleTargets.longDays) unlocked.push('noSleep');
   if (career.failures >= titleTargets.failure) unlocked.push('failure');
-  if (career.hadLowCash && save.cash >= titleTargets.recoveredCash) unlocked.push('recovery');
+  if (save.endReason !== 'bankrupt' && career.hadLowCash && save.cash >= titleTargets.recoveredCash) unlocked.push('recovery');
   return unlocked;
 }
 

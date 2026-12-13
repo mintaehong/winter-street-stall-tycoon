@@ -25,21 +25,37 @@ export type MixedSales = BundleSales & {
   rate: number; bundle?: Bundle; byBundle?: (BundleSales & { bundle: Bundle })[];
 };
 export type CustomerType = typeof balance.customer.types[number]['id'];
+export type DailyMandatoryExpenses = { baseLiving: number; living: number; upkeep: number;
+  employeeWages: number; otherFixedCosts: number; total: number };
+export type ExpensePayment = { cashBefore: number; available: number; paid: number; unpaid: number;
+  livingPaid: number; upkeepPaid: number; cashAfter: number };
+export type PrepSpending = { ingredients?: number; investment?: number };
 export type Result = DayStats & {
   day: number; year: number; satisfaction: number; living: number; profit: number; cash: number;
   wasteBreakdown?: WasteBreakdown;
   returnCandidates?: CustomerType[];
   mixedSales?: MixedSales;
+  elapsedMs?: number;
   expiredIngredientCost?: number;
   soldIngredientCost?: number;
   upkeep?: number;
   unlockedRecipes?: Flavor[];
+  operatingProfit?: number;
+  expenses?: DailyMandatoryExpenses;
+  payment?: ExpensePayment;
+  cashFlow?: { openingCash: number; ingredientPurchases: number; investment: number; failureRefund: number; change: number };
+  bankrupt?: boolean;
 };
 export type Save = {
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
   productId?: string;
   day: number; year: number; cash: number; ingredients: Ingredients; schedule: Schedule;
-  totalRevenue: number; totalSold: number; history: Result[]; phase: 'prep' | 'settlement';
+  totalRevenue: number; totalSold: number; history: Result[]; phase: 'prep' | 'settlement' | 'yearComplete' | 'runComplete';
+  endReason?: 'survived' | 'bankrupt';
+  bankruptcyDay?: number;
+  survivedDays?: number;
+  prepSpending?: PrepSpending;
+  runTitles?: TitleId[];
   weather?: Weather;
   marketPrices?: Partial<Record<Ingredient, number>>;
   previousMarketPrices?: Partial<Record<Ingredient, number>>;

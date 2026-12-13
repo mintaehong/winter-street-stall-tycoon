@@ -1,10 +1,11 @@
-﻿import type { ReactNode } from 'react';
+import { completedDays, durationLabel, totalOperatingDays, winterDate } from '../engine/calendar';
+import type { ReactNode } from 'react';
 import { useAssets } from 'expo-asset';
 import { useFonts } from 'expo-font';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Heading, Note, time, won } from '../components/ui';
-import { currentWeather, getBundles, type forecastShift } from '../engine/game';
+import { Button, colors, Heading, Note, time, won } from '../components/ui';
+import { currentWeather, getBundles, shiftDuration, type forecastShift } from '../engine/game';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 import { recipeState } from '../engine/progression';
@@ -47,6 +48,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const [fontsLoaded, fontError] = useFonts(fonts);
   const scale = Math.min(width, designWidth) / designWidth;
   const yesterday = save.history.at(-1);
+  const realDuration = durationLabel(shiftDuration(save.schedule));
   const opening = time(save.schedule.open * 60);
   const closing = time(save.schedule.close * 60);
   const { active } = recipeState(save);
@@ -60,7 +62,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const states = { firstDay: !yesterday, history: !!yesterday, shortage };
   const values: Record<PrepValue, string> = {
     shop: save.character.shop,
-    date: '겨울 ' + save.day + '일',
+    date: winterDate(save.day),
     cash: won(save.cash),
     weather: currentWeather(save).label,
     yesterdayRevenue: won(yesterday?.revenue ?? 0),
@@ -131,6 +133,14 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           </View>
         </View>
       </ScrollView>
+      <View style={styles.expenses}>
+        <Note>필수 지출 {won(forecast.expenses.total)} · 생활비 {won(forecast.expenses.living)} · 유지비 {won(forecast.expenses.upkeep)}</Note>
+        {forecast.profit < 0 && <Note error>오늘은 적자가 예상됩니다.</Note>}
+        {forecast.expectedUnpaid > 0 && <Note error>폐업 위험 · 예상 부족액 {won(forecast.expectedUnpaid)}</Note>}
+      </View>
+      <Text style={{ color: colors.cream, textAlign: 'center', padding: 4 }}>
+        완료 {completedDays(save)} / {totalOperatingDays}일 · 예상 영업 {realDuration}
+      </Text>
       <View style={{ height: footerHeight * scale }}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>{footerLayers.map((layer, index) => draw(layer, index))}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="영업 시작" disabled={busy} onPress={start}
@@ -161,6 +171,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#211925', alignItems: 'center' },
   dashboard: { flex: 1, overflow: 'hidden', backgroundColor: '#2a1a25' },
   scroll: { flex: 1, minHeight: 0 },
+  expenses: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
   absolute: { position: 'absolute' },
   background: { position: 'absolute', width: '100%', height: '100%' },
   caption: { fontFamily: 'PrepBold', includeFontPadding: false },

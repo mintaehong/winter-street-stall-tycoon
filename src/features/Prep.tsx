@@ -57,7 +57,13 @@ export function Prep({ save, onTitle }: { save: Save; onTitle: () => void }) {
       <Note>현재 재료로 예상 판매 · {active.map(id => recipes[id].short + ' ' + (forecast.soldByFlavor[id] ?? 0) + '개').join(' · ')}</Note>
       <Note>예상 주문 비중 · 묶음 {Math.round(forecast.bundleChance * 100)}% · 개별 {Math.round(forecast.individualChance * 100)}%</Note>
       <Note>예상 할인 {won(forecast.discount)} · 예상 재료비 {won(forecast.ingredientCost)}</Note>
-      <Note>예상 순이익 {won(forecast.profit)} · 재료비와 생활비 반영</Note>
+      <Note>현재 보유 자금 {won(save.cash)} · 예상 영업이익 {won(forecast.operatingProfit)}</Note>
+      <Note>생활비 {won(forecast.expenses.living)} · 가게 유지비 {won(forecast.expenses.upkeep)}</Note>
+      <Note>총 필수 지출 {won(forecast.expenses.total)}</Note>
+      <Note>예상 순이익 {won(forecast.profit)} · 예상 마감 후 보유 자금 {won(forecast.closingCash)}</Note>
+      <Note>예상 매출과 이익은 방문과 판매 실적에 따라 달라집니다.</Note>
+      {forecast.profit < 0 && <Note error>오늘은 적자가 예상됩니다.</Note>}
+      {forecast.expectedUnpaid > 0 && <Note error>폐업 위험이 있습니다. 예상 부족액 {won(forecast.expectedUnpaid)}</Note>}
       <View style={styles.timeBands}>
         {forecast.periods.map(period => <View style={styles.forecastLine} key={period.label}>
           <Note>{time(period.from * 60)}–{time(period.to * 60)} · {period.label}</Note>

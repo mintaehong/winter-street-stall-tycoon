@@ -1,26 +1,45 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import type { Flavor, Ingredient } from '../config/balance';
+import { decodeGame, encodeGame } from './checkpoint';
+import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
+import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
 const key = 'winter-stall.save';
-type StoredGame = { schema: 2; save: Save | null; titles: TitleCollection };
+
 type State = {
   save: Save | null; shift: Shift | null; loaded: boolean; busy: boolean; paused: boolean; error: string | null;
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
-  schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>;
+  schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
   start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number, ingredient: Ingredient): void;
-  serve(id: number): void; pause(): void;
+  serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
   completeRecipeEvent(event: RecipeEvent): Promise<boolean>;
   equip(id?: TitleId): Promise<boolean>; dismissTitle(id: TitleId): void;
 };
 
 export const useGame = create<State>((set, get) => {
+  let writes = Promise.resolve();
+  let checkpointElapsed = 0;
+  function write(snapshot: string) {
+    const pending = writes.then(() => AsyncStorage.setItem(key, snapshot));
+    writes = pending.catch(() => undefined);
+    return pending;
+  }
+
+  function checkpoint() {
+    const { save, shift, busy, titles } = get();
+    if (!save || !shift || busy) return;
+    checkpointElapsed = shift.elapsed;
+    void write(encodeGame(save, titles, shift)).catch(() => {
+      const current = get();
+      if (current.save === save && current.shift && !current.busy) set({ error: '영업 중 저장에 실패했습니다.' });
+    });
+  }
+
   async function commit(save: Save, endShift = false) {
     if (get().busy || save === get().save) return false;
     set({ busy: true, error: null });
@@ -28,8 +47,8 @@ export const useGame = create<State>((set, get) => {
       const career = careerState(save);
       if (save.cash < titleTargets.lowCash && !career.hadLowCash) save = { ...save, career: { ...career, hadLowCash: true } };
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
-      const stored: StoredGame = { schema: 2, save, titles: collection };
-      await AsyncStorage.setItem(key, JSON.stringify(stored));
+      if (found.length) save = { ...save, runTitles: [...(save.runTitles ?? []), ...found] };
+      await write(encodeGame(save, collection));
       set({ save, titles: collection, newTitles: [...get().newTitles, ...found],
         ...(endShift ? { shift: null, paused: false } : {}) });
       return true;
@@ -43,12 +62,16 @@ export const useGame = create<State>((set, get) => {
 
   function update(operation: (save: Save) => Save) {
     const { save, shift } = get();
-    return save && !shift ? commit(operation(save)) : Promise.resolve(false);
+    return save && !shift && save.phase !== 'runComplete' ? commit(operation(save)) : Promise.resolve(false);
   }
 
   function play(operation: (save: Save, shift: Shift) => Shift) {
     const { save, shift, busy, paused } = get();
-    if (save && shift && !busy && !paused) set({ shift: operation(save, shift) });
+    if (!save || !shift || busy || paused) return false;
+    const next = operation(save, shift);
+    if (next === shift) return false;
+    set({ shift: next });
+    return true;
   }
 
   return {
@@ -58,17 +81,22 @@ export const useGame = create<State>((set, get) => {
       set({ busy: true, error: null });
       try {
         const raw = await AsyncStorage.getItem(key);
-        const stored: StoredGame | Save | null = raw === null ? null : JSON.parse(raw);
-        const envelope = stored && 'schema' in stored && stored.schema === 2 ? stored : undefined;
-        const save = envelope ? envelope.save : stored as Save | null;
-        if (save && save.version !== 1) throw new Error('Unsupported save');
-        const { collection, found } = save ? collectTitles(envelope?.titles ?? {}, save, new Date().toISOString())
-          : { collection: envelope?.titles ?? {}, found: [] };
-        if (raw && (!envelope || found.length)) {
-          const next: StoredGame = { schema: 2, save, titles: collection };
-          await AsyncStorage.setItem(key, JSON.stringify(next));
+        const decoded = decodeGame(raw);
+        let { save } = decoded;
+        const { shift, titles } = decoded;
+        // Preserve the previous payload before any migration writes the new envelope.
+        if (raw && JSON.parse(raw).schema !== 3 && await AsyncStorage.getItem(key + '.legacy') === null) {
+          await AsyncStorage.setItem(key + '.legacy', raw);
         }
-        set({ save, loaded: true, titles: collection, newTitles: found });
+        const { collection, found } = save ? collectTitles(titles, save, new Date().toISOString())
+          : { collection: titles, found: [] };
+        if (save) {
+          if (found.length) save = { ...save, runTitles: [...(save.runTitles ?? []), ...found] };
+          const migrated = encodeGame(save, collection, shift);
+          if (migrated !== raw) await write(migrated);
+        }
+        checkpointElapsed = shift?.elapsed ?? 0;
+        set({ save, shift: shift ?? null, paused: !!shift, loaded: true, titles: collection, newTitles: found });
       } catch {
         set({ error: '저장 데이터를 불러오지 못했습니다.' });
       } finally {
@@ -87,9 +115,12 @@ export const useGame = create<State>((set, get) => {
     dismissTitle: id => set(state => ({ newTitles: state.newTitles.filter(item => item !== id) })),
     schedule: value => update(save => setSchedule(save, value)),
     next: () => update(nextDay),
+    nextSeason: () => update(nextYear),
     start() {
       const { save, busy, shift } = get();
-      if (save?.phase === 'prep' && !busy && !shift) set({ shift: startShift(save), paused: false, error: null });
+      if (save?.phase !== 'prep' || busy || shift) return;
+      set({ shift: startShift(save), paused: false, error: null });
+      checkpoint();
     },
     close() {
       const { save, shift } = get();
@@ -98,13 +129,32 @@ export const useGame = create<State>((set, get) => {
     step(delta) {
       play((save, shift) => tick(save, shift, delta));
       const { shift, busy, paused } = get();
-      if (shift && shift.elapsed >= shift.duration && !busy && !paused) void get().close();
+      if (shift && !busy && !paused) {
+        if (shift.elapsed >= shift.duration) void get().close();
+        else if (shift.elapsed - checkpointElapsed >= balance.run.autosaveMs) checkpoint();
+      }
     },
-    slot: (index, ingredient) => play((save, shift) => operateSlot(save, shift, index, ingredient)),
-    serve: id => play((save, shift) => sell(save, shift, id)),
+    slot(index, ingredient) {
+      const previous = get().shift;
+      if (play((save, shift) => operateSlot(save, shift, index, ingredient))) {
+        const next = get().shift;
+        if (next?.ingredients !== previous?.ingredients || next?.food !== previous?.food ||
+            next?.cash !== previous?.cash) checkpoint();
+      }
+    },
+    serve(id) {
+      if (play((save, shift) => sell(save, shift, id))) checkpoint();
+    },
     pause() {
       const { shift, paused, busy } = get();
-      if (shift && !busy) set({ paused: !paused });
+      if (!shift || busy) return;
+      set({ paused: !paused });
+      if (!paused) checkpoint();
+    },
+    suspend() {
+      if (!get().shift) return;
+      set({ paused: true });
+      checkpoint();
     },
   };
 });

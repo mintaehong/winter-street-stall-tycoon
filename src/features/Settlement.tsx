@@ -4,13 +4,19 @@ import { useGame } from '../stores/game';
 import { recipeIds, recipes } from '../config/progression';
 import { bundleKey } from '../engine/game';
 import { recipeName } from '../engine/progression';
-import type { Result } from '../types/game';
+import { balance } from '../config/balance';
+import { durationLabel, winterDate } from '../engine/calendar';
+import { dailyExpenses } from '../engine/economy';
+import type { Result, Save } from '../types/game';
 
-export function Settlement({ result }: { result: Result }) {
-  const { next, busy } = useGame();
+export function Settlement({ result, save }: { result: Result; save: Save }) {
+  const { next, nextSeason, busy } = useGame();
   const waste = result.wasteBreakdown;
   const mixed = result.mixedSales;
-  const rows = [
+  const { phase } = save;
+  const { expenses, payment, cashFlow } = result;
+  const nextExpenses = phase === 'yearComplete' ? dailyExpenses(save, save.day + 1) : undefined;
+  const operations = [
     ['총매출', won(result.revenue)], ['판매한 붕어빵', result.sold + '개'],
     ...(mixed ? [
       ['조합 판매', mixed.bundles + '묶음'],
@@ -23,7 +29,7 @@ export function Settlement({ result }: { result: Result }) {
     ]),
     ['폐기 및 제조 실패', result.waste + '개'],
     ['유통기한 만료 비용', won(result.expiredIngredientCost ?? 0)],
-    ['영업이익', won(result.revenue - result.ingredientCost - (result.expiredIngredientCost ?? 0))],
+    ['영업이익', won(result.operatingProfit ?? (result.revenue - result.ingredientCost - (result.expiredIngredientCost ?? 0)))],
     ...(waste ? [
       ['태운 붕어빵', waste.burnt + '개'],
       ...(waste.poorQuality === undefined ? [] : [['품질 미달 폐기', waste.poorQuality + '개']]),
@@ -32,21 +38,52 @@ export function Settlement({ result }: { result: Result }) {
     ] : []),
     ['방문 고객', result.visits + '명'], ['구매 고객', result.buyers + '명'], ['이탈 고객', result.lost + '명'],
     ['고객 평균 만족도', result.buyers ? result.satisfaction + '점' : '—'],
-    ['가게 유지비', won(result.upkeep ?? 0)], ['생활비', won(result.living)], ['순이익', won(result.profit)], ['최종 보유 현금', won(result.cash)],
   ];
+  const mandatory = [
+    ...(expenses ? [['기본 생활비', won(expenses.baseLiving)], ['칭호 생활비 절감액', won(expenses.baseLiving - expenses.living)]] : []),
+    ['생활비', won(result.living)], ['가게 유지비', won(result.upkeep ?? 0)],
+    ...(expenses ? [['총 필수 지출', won(expenses.total)]] : []),
+  ];
+  const outcome = [
+    ['순이익', won(result.profit)],
+    ...(cashFlow ? [['준비 시작 보유 자금', won(cashFlow.openingCash)], ['재료 구매 지출', won(cashFlow.ingredientPurchases)],
+      ['투자 지출', won(cashFlow.investment)], ['제조 실패 환급', won(cashFlow.failureRefund)], ['실제 보유 자금 변화', won(cashFlow.change)]] : []),
+    ...(payment ? [['납부 직전 보유 자금', won(payment.cashBefore)], ['실제 지급 가능 금액', won(payment.available)],
+      ['실제 납부 금액', won(payment.paid)], ['미납 금액', won(payment.unpaid)],
+      ['납부 상태', result.bankrupt ? '미납 · 폐업' : '완납 · 생존']] : []),
+    ...(payment?.unpaid ? [['생활비 납부', won(payment.livingPaid)], ['가게 유지비 납부', won(payment.upkeepPaid)]] : []),
+    ['최종 보유 현금', won(result.cash)],
+  ];
+  const sections = result.bankrupt
+    ? [['필수 지출', mandatory], ['최종 결과', outcome], ['영업 결과', operations]] as const
+    : [['영업 결과', operations], ['필수 지출', mandatory], ['최종 결과', outcome]] as const;
   return <>
-    <Heading>겨울 {result.day}일 정산</Heading>
+    <Heading>{winterDate(result.day)} 정산</Heading>
+    {result.elapsedMs !== undefined && <Note>실제 영업 {durationLabel(result.elapsedMs)}</Note>}
+    {phase === 'yearComplete' && <Note>{result.year}년 차 {balance.run.daysPerYear}일 영업 완료</Note>}
+    {nextExpenses && <View>
+      <Note>다음 해 일일 필수 지출</Note>
+      <Note>생활비 {won(result.living)} → {won(nextExpenses.living)}</Note>
+      <Note>가게 유지비 {won(result.upkeep ?? 0)} → {won(nextExpenses.upkeep)}</Note>
+      <Note>합계 {won(expenses?.total ?? result.living + (result.upkeep ?? 0))} → {won(nextExpenses.total)}</Note>
+      <Note>다음 해부터 일일 생활비 {won(nextExpenses.living - result.living)} 증가</Note>
+    </View>}
+    {phase !== 'runComplete' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}
     {result.unlockedRecipes?.map(id => <Text key={id} style={styles.value}>새 레시피 획득 · {recipes[id].name}</Text>)}
-    <View>{rows.map(([label, value]) => <View style={styles.line} key={label}>
-      <Note>{label}</Note><Text style={styles.value}>{value}</Text>
-    </View>)}</View>
+    {sections.map(([label, rows]) => <View key={label}>
+      <Heading>{label}</Heading>
+      {rows.map(([name, value]) => <View style={styles.line} key={name}>
+        <Note>{name}</Note><Text style={styles.value}>{value}</Text>
+      </View>)}
+    </View>)}
     {recipeIds.filter(id => (result.soldByFlavor?.[id] ?? 0) > 0).map(id => <Note key={id}>
       {recipes[id].name} · {result.soldByFlavor?.[id]}개 · 매출 {won(result.revenueByFlavor?.[id] ?? 0)}
     </Note>)}
     {mixed?.byBundle?.map(row => <Note key={bundleKey(row.bundle)}>
       {recipeName(row.bundle)} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
     </Note>)}
-    <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>
+    {phase === 'yearComplete' && <Button disabled={busy} onPress={() => void nextSeason()}>다음 해 시작</Button>}
+    {phase === 'settlement' && <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>}
   </>;
 }
 const styles = StyleSheet.create({

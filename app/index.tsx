@@ -1,3 +1,4 @@
+import { winterDate } from '../src/engine/calendar';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -18,13 +19,15 @@ export default function Title() {
       </View>
     </Scene>
     <Button disabled={!loaded || busy} onPress={() => save ? setPanel('confirm') : router.push('/create')}>새로운 게임</Button>
-    <Button secondary disabled={!save || busy} onPress={() => router.push('/game')}>이어하기{save ? ' · 겨울 ' + save.day + '일' : ''}</Button>
+    <Button secondary disabled={!save || busy} onPress={() => router.push('/game')}>
+      {save?.phase === 'runComplete' ? '결과 확인' : '이어하기'}{save ? ' · ' + winterDate(save.day) : ''}
+    </Button>
     <Row>
       <Button secondary onPress={() => setPanel(panel === 'collection' ? null : 'collection')}>칭호 도감</Button>
       <Button secondary onPress={() => setPanel(panel === 'settings' ? null : 'settings')}>설정</Button>
     </Row>
     {panel === 'collection' && <TitleCollectionPanel close={() => setPanel(null)} />}
-    {panel === 'settings' && <Note>저장 방식 · 기기 저장{ '\n' }마감과 영업 준비 변경은 자동으로 저장됩니다. 영업 도중 앱을 종료하면 개점 준비부터 이어집니다.</Note>}
+    {panel === 'settings' && <Note>저장 방식 · 기기 저장{ '\n' }영업 중 자동 저장이 켜져 있습니다. 이어서 시작하면 일시 정지된 상태로 복구됩니다.</Note>}
     {panel === 'confirm' && <>
       <Note>새 가게 개설을 완료하면 기존 저장을 덮어씁니다.</Note>
       <Row>

@@ -137,6 +137,7 @@ async function run() {
     await page.getByText('17:00–20:00 · 퇴근길', { exact: true }).waitFor();
     await button('닫기').click();
 
+    const initialPrep = await page.evaluate(() => localStorage.getItem('winter-stall.save'));
     await page.clock.install();
     await page.evaluate(() => { Math.random = () => 0.1; });
     await start();
@@ -153,6 +154,29 @@ async function run() {
     assert.equal(await clock.textContent(), timeBeforePause);
     assert.ok(await button('1번 슬롯 팥 넣기').isDisabled());
     await button('영업 재개').click();
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await button('영업 재개').waitFor();
+    const backgroundTime = await clock.textContent();
+    await page.clock.fastForward(600_000);
+    assert.equal(await clock.textContent(), backgroundTime);
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await button('영업 재개').waitFor();
+    await page.reload();
+    await heading('붕어빵 제조').waitFor();
+    await button('영업 재개').waitFor();
+    assert.ok(await button('팥 선택').isDisabled());
+    await button('영업 재개').click();
+    await button('팥 선택').click();
+    assert.ok(await button('1번 슬롯 팥 넣기').isEnabled());
+    await button('영업 마감').click();
+    await heading('1년 차 · 겨울 1일 정산').waitFor();
+    await page.evaluate(prep => localStorage.setItem('winter-stall.save', prep), initialPrep);
     await page.reload();
     await heading('영업 준비').waitFor();
     await openStock();
@@ -267,7 +291,7 @@ async function run() {
       } else {
         await button('영업 마감').click();
       }
-      await heading('겨울 ' + day + '일 정산').waitFor();
+      await heading('1년 차 · 겨울 ' + day + '일 정산').waitFor();
       if (day === 1) {
         await heading('새로운 칭호 획득!').waitFor();
         assert.equal(await button('장착하기').count(), 0);
@@ -296,8 +320,8 @@ async function run() {
       }
       if (day === 3) {
         await button('타이틀').click();
-        await button('이어하기 · 겨울 3일').click();
-        await heading('겨울 3일 정산').waitFor();
+        await button('이어하기 · 1년 차 · 겨울 3일').click();
+        await heading('1년 차 · 겨울 3일 정산').waitFor();
       }
       if (day === 1) await page.evaluate(() => { Math.random = () => 0.95; });
       await button('다음 날 준비').click();
@@ -337,7 +361,7 @@ async function run() {
       }
       await start();
       await button('영업 마감').click();
-      await heading('겨울 ' + day + '일 정산').waitFor();
+      await heading('1년 차 · 겨울 ' + day + '일 정산').waitFor();
       await button('다음 날 준비').click();
       await heading('영업 준비').waitFor();
     }
@@ -433,6 +457,13 @@ async function run() {
     await button('1번 슬롯 반죽 덮기').click();
     await page.clock.fastForward(4_000);
     await button('1번 슬롯 뒤집기').locator('img[src*="bungeoppang_chocolate."]').waitFor({ state: 'attached' });
+    await button('일시 정지').click();
+    await page.reload();
+    await button('영업 재개').waitFor();
+    await button('1번 슬롯 뒤집기').waitFor();
+    await button('영업 마감').click();
+    await button('다음 날 준비').click();
+    await heading('영업 준비').waitFor();
     await page.evaluate(() => {
       const key = 'winter-stall.save';
       const stored = JSON.parse(localStorage.getItem(key));
@@ -459,8 +490,98 @@ async function run() {
     await revealed.getByText('획득 조건 초기 제조 실력 1에서 제조 실력 10 달성', { exact: true }).waitFor();
     await revealed.getByText('장착 효과: 최고 품질 판정 시간 +15%', { exact: true }).waitFor();
     await button('닫기').click();
+    for (const [day, year] of [[60, 1], [300, 5]]) {
+      await page.evaluate(day => {
+        const key = 'winter-stall.save';
+        const stored = JSON.parse(localStorage.getItem(key));
+        stored.schema = 2;
+        stored.save.day = day;
+        localStorage.setItem(key, JSON.stringify(stored));
+      }, day);
+      await page.reload();
+      await start();
+      await button('영업 마감').click();
+      await heading(year + '년 차 · 겨울 60일 정산').waitFor();
+      const settled = await page.evaluate(() => localStorage.getItem('winter-stall.save'));
+      await page.reload();
+      await heading(year + '년 차 · 겨울 60일 정산').waitFor();
+      const reloaded = await page.evaluate(() => localStorage.getItem('winter-stall.save'));
+      assert.equal(reloaded, settled);
+      if (day === 60) {
+        await page.getByText('1년 차 60일 영업 완료', { exact: true }).waitFor();
+        await button('다음 해 시작').click();
+        await page.getByText('2년 차 · 겨울 1일', { exact: true }).waitFor();
+        await page.reload();
+        await page.getByText('2년 차 · 겨울 1일', { exact: true }).waitFor();
+      } else {
+        await heading('5년간의 겨울 장사를 마쳤습니다!').waitFor();
+        assert.equal(await button('다음 날 준비').count(), 0);
+        assert.equal(await button('다음 해 시작').count(), 0);
+        assert.equal(await button('영업 시작').count(), 0);
+      }
+    }
+    await page.evaluate(() => {
+      const key = 'winter-stall.save';
+      const stored = JSON.parse(localStorage.getItem(key));
+      const { endReason, ...save } = stored.save;
+      stored.save = { ...save, phase: 'prep', cash: 29999, equippedTitle: undefined, survivedDays: 299,
+        ingredients: { batter: 0, beans: 0, cream: 0 }, ingredientLots: { batter: [], beans: [], cream: [] },
+        runTitles: ['firstSale'], history: save.history.filter(result => result.day < save.day) };
+      localStorage.setItem(key, JSON.stringify(stored));
+    });
+    await page.reload();
+    await page.getByText('폐업 위험 · 예상 부족액 1원', { exact: true }).waitFor();
+    await start();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('winter-stall.save')).shift);
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'winter-stall.save' && JSON.parse(value).save.endReason === 'bankrupt') {
+          Storage.prototype.setItem = original;
+          throw new Error('Test settlement write failure');
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await button('영업 마감').click();
+    await page.getByText('저장에 실패했습니다. 다시 시도해 주세요.', { exact: true }).waitFor();
+    const failed = await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')));
+    assert.equal(failed.save.phase, 'prep');
+    assert.equal(failed.save.cash, 29999);
+    assert.ok(failed.shift);
+    await page.reload();
+    await button('영업 재개').waitFor();
+    await button('영업 마감').click();
+    await heading('포장마차의 불이 꺼졌습니다.').waitFor();
+    const closed = await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')));
+    assert.equal(closed.save.endReason, 'bankrupt');
+    assert.equal(closed.save.cash, 0);
+    assert.equal(closed.save.history.at(-1).payment.unpaid, 1);
+    assert.equal(closed.save.survivedDays, 299);
+    assert.equal(closed.shift, undefined);
+    await page.reload();
+    await heading('포장마차의 불이 꺼졌습니다.').waitFor();
+    assert.equal(await button('다음 날 준비').count(), 0);
+    assert.equal(await button('다음 해 시작').count(), 0);
+    await button('타이틀').click();
+    await button('결과 확인 · 5년 차 · 겨울 60일').click();
+    await heading('포장마차의 불이 꺼졌습니다.').waitFor();
+    await button('새로운 게임').click();
+    await heading('새 가게 만들기').waitFor();
+    await page.getByLabel('사장님 이름').fill('하늘');
+    await page.getByLabel('가게 이름').fill('다시 겨울');
+    await button('상품 선택').click();
+    await button('붕어빵').click();
+    await button('가게 개설').click();
+    await heading('영업 준비').waitFor();
+    const restarted = await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')));
+    assert.deepEqual(restarted.titles, closed.titles);
+    assert.equal(restarted.save.day, 1);
+    assert.equal(restarted.save.survivedDays, 0);
+    assert.equal(restarted.save.endReason, undefined);
+    assert.equal(restarted.save.career.hadLowCash, false);
     assert.deepEqual(errors, []);
-    console.log('Browser smoke passed: stock modal, buying, cooking, sales, saves, expiry and week rollover.');
+    console.log('Browser smoke passed: trade, inventory, progression, bankruptcy, failed settlement recovery and fresh start.');
   } finally {
     await browser.close();
   }

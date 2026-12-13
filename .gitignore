@@ -8,3 +8,4 @@ coverage/
 *.log
 expo-env.d.ts
 */balance/*
+*/DEV*

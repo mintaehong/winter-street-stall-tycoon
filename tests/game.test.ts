@@ -1,3 +1,6 @@
+import { completedDays, totalOperatingDays, winterDate } from '../src/engine/calendar';
+import { decodeGame, encodeGame } from '../src/stores/checkpoint';
+import { dailyExpenses } from '../src/engine/economy';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, defaultStats, statKeys, unitCost, type Flavor } from '../src/config/balance';
@@ -5,7 +8,7 @@ import { hours, randomStats, remaining } from '../src/engine/character';
 import { recipeIds, titleTargets } from '../src/config/progression';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes } from '../src/engine/progression';
-import { bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, operateSlot, orderPrice, sell, setSchedule, settle, slotStatus, startShift, tick } from '../src/engine/game';
+import { bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
 import type { Save, Shift } from '../src/types/game';
 
 const character = { owner: '하늘', shop: '눈꽃 골목', stats: defaultStats };
@@ -207,6 +210,7 @@ test('price affects real visits and the forecast respects time and ingredients',
   assert.ok(forecastShift({ ...save, schedule: { ...save.schedule, close: 15 } }).visitors < forecastShift(save).visitors);
   assert.deepEqual(forecastShift({ ...save, ingredients: { batter: 5, beans: 4 } }), {
     periods: forecast.periods, visitors: forecast.visitors, sold: 3, revenue: 2_000, profit: -8_600,
+    operatingProfit: 1400, expenses: dailyExpenses(save), closingCash: save.cash - 8000, expectedUnpaid: 0,
     demandByFlavor: forecast.demandByFlavor, soldByFlavor: { beans: 3, cream: 0 }, mixedChance: 0,
     bundleChance: 0, individualChance: 1, discount: 0, ingredientCost: 600,
   });
@@ -597,12 +601,168 @@ test('annual living changes at day 61 while stall upkeep and historic settlement
   const base = { ...makeSave(), day: 60 };
   const closed = settle(base, startShift(base, random));
   assert.equal(closed.history.at(-1)?.living, 5000);
-  const next = nextDay(closed, random);
+  assert.equal(closed.phase, 'yearComplete');
+  assert.equal(nextDay(closed, random), closed);
+  const next = nextYear(closed, random);
   assert.deepEqual([next.day, next.year], [61, 2]);
+  assert.equal(next.cash, closed.cash);
   const later = settle({ ...next, year: 1 }, startShift(next, random));
-  assert.equal(later.history.at(-1)?.living, 7000);
+  assert.equal(later.history.at(-1)?.living, 8000);
   assert.equal(later.history.at(-1)?.upkeep, 5000);
   assert.equal(later.year, 2);
-  assert.equal(later.cash, closed.cash - 12000);
+  assert.equal(later.cash, closed.cash - 13000);
   assert.equal(later.history[0]?.living, 5000);
+});
+
+test('all 300 days settle once and four seasonal transitions preserve the career', () => {
+  const base = { ...makeSave(), cash: 6_000_000 };
+  let save = { ...base, equippedTitle: 'noSleep' as const, finishedReserve: { beans: [], cream: [], chocolate: [92] } } as Save;
+  let seasons = 0;
+  assert.equal(completedDays(save), 0);
+  for (let day = 1; day <= totalOperatingDays; day++) {
+    assert.equal(save.day, day);
+    assert.equal(save.phase, 'prep');
+    assert.equal(completedDays(save), day - 1);
+    const shift = startShift(save, random);
+    const ended = tick(save, shift, shift.duration, random);
+    assert.equal(tick(save, ended, 60_000, random), ended);
+    const settled = settle(save, ended);
+    assert.equal(settled.day, day);
+    assert.equal(settled.history.length, day);
+    assert.equal(settled.history.at(-1)?.elapsedMs, shift.duration);
+    assert.equal(completedDays(settled), day);
+    assert.equal(settle(settled, ended), settled);
+    const restored = decodeGame(encodeGame(settled, {})).save!;
+    if (day === totalOperatingDays) {
+      assert.equal(restored.phase, 'runComplete');
+      assert.equal(restored.endReason, 'survived');
+      assert.equal(nextDay(restored, random), restored);
+      assert.equal(nextYear(restored, random), restored);
+      assert.equal(winterDate(restored.day), '5년 차 · 겨울 60일');
+      assert.equal(restored.cash, base.cash - restored.history.reduce((sum, result) => sum + result.living + result.upkeep!, 0));
+      break;
+    }
+    if (day % balance.run.daysPerYear === 0) {
+      seasons++;
+      assert.equal(restored.phase, 'yearComplete');
+      assert.equal(nextDay(restored, random), restored);
+      save = nextYear(restored, random);
+      assert.equal(nextYear(save, random), save);
+      assert.deepEqual(save.finishedReserve, restored.finishedReserve);
+      assert.deepEqual(save.character, base.character);
+      assert.deepEqual(save.recipes, restored.recipes);
+      assert.deepEqual(save.schedule, restored.schedule);
+      assert.deepEqual(save.career, restored.career);
+      assert.equal(save.equippedTitle, 'noSleep');
+      assert.equal(save.cash, restored.cash);
+    } else {
+      save = nextDay(restored, random);
+      assert.equal(nextDay(save, random), save);
+    }
+  }
+  assert.equal(seasons, 4);
+});
+
+test('mandatory costs match each winter and discount only living expenses', () => {
+  [5000, 8000, 12000, 18000, 25000].forEach((living, index) => {
+    for (const day of [index * 60 + 1, (index + 1) * 60]) {
+      const save = { ...makeSave(), day };
+      assert.equal(dailyExpenses(save).total, living + 5000);
+      const discounted = { ...save, equippedTitle: 'recovery' as const };
+      const result = settle(discounted, startShift(discounted, random)).history.at(-1)!;
+      assert.equal(result.living, living * 0.9);
+      assert.equal(result.upkeep, 5000);
+      assert.deepEqual(result.expenses, forecastShift(discounted).expenses);
+      assert.equal(result.payment?.paid, living * 0.9 + 5000);
+    }
+  });
+});
+
+test('cash decides survival at equality and one won short, including day 300', () => {
+  for (const [day, cash, unpaid] of [[1, 50000, 0], [1, 10000, 0], [1, 9999, 1], [1, 0, 10000],
+    [60, 4000, 6000], [300, 30000, 0], [300, 29999, 1]] as const) {
+    const save = { ...makeSave(), day, cash };
+    const shift = startShift(save, random);
+    const settled = settle(save, shift);
+    const result = settled.history.at(-1)!;
+    assert.equal(result.profit, -dailyExpenses(save).total);
+    assert.equal(result.payment?.unpaid, unpaid);
+    assert.equal(result.payment?.livingPaid, Math.min(cash, result.living));
+    assert.equal(result.payment?.upkeepPaid, Math.min(5000, Math.max(0, cash - result.living)));
+    assert.equal(settled.cash, Math.max(0, cash - dailyExpenses(save).total));
+    assert.equal(settled.survivedDays, day - Number(unpaid > 0));
+    assert.equal(settled.endReason, unpaid ? 'bankrupt' : day === 300 ? 'survived' : undefined);
+    if (unpaid) {
+      const restored = decodeGame(JSON.stringify({ schema: 3, save: settled, shift, titles: {} }));
+      assert.equal(restored.shift, undefined);
+      assert.equal(restored.save?.bankruptcyDay, day);
+      assert.equal(nextDay(restored.save!), restored.save);
+      assert.equal(nextYear(restored.save!), restored.save);
+      assert.equal(settle(restored.save!, shift), restored.save);
+    }
+  }
+});
+
+test('investment can leave a day short of cash and is kept out of operating profit', () => {
+  const base = { ...makeSave(), cash: 36_000 };
+  const stocked = buyIngredients(base, 'beans');
+  const prepared = purchaseRecipe(stocked, 'chocolate');
+  assert.equal(prepared.prepSpending?.investment, 30_000);
+  const shift = startShift(prepared, random);
+  const settled = settle(prepared, shift).history.at(-1)!;
+  assert.equal(settled.cashFlow?.openingCash, base.cash);
+  assert.equal(settled.cashFlow?.ingredientPurchases, base.cash - stocked.cash);
+  assert.equal(settled.cashFlow?.change, -base.cash);
+  assert.equal(settled.operatingProfit, 0);
+  assert.equal(settled.profit, -10000);
+  assert.equal(settled.bankrupt, true);
+  assert.equal(forecastShift({ ...prepared, ingredients: { batter: 0, beans: 0 } }).expectedUnpaid, 10000 - prepared.cash);
+});
+
+test('an accrued profit still cannot replace missing cash in the settlement ledger', () => {
+  const save = { ...makeSave(), cash: 0 };
+  const shift = startShift(save, random);
+  // A receivable is a synthetic ledger case. Current sales are all paid immediately.
+  const end = settle(save, { ...shift, stats: { ...shift.stats, revenue: 11_000 } });
+  assert.equal(end.history.at(-1)?.profit, 1000);
+  assert.equal(end.endReason, 'bankrupt');
+});
+
+test('recovery carries across winters and belongs to the current non-bankrupt run', () => {
+  const base = makeSave();
+  const last = { ...base, day: 60, cash: 15000 };
+  const next = nextYear(settle(last, startShift(last, random)), random);
+  assert.equal(next.career?.hadLowCash, true);
+  const recovered = { ...next, cash: titleTargets.recoveredCash };
+  assert.ok(collectTitles({}, recovered, '2026-12-12').found.includes('recovery'));
+  assert.ok(!collectTitles({}, { ...recovered, phase: 'runComplete', endReason: 'bankrupt' }, '2026-12-12').found.includes('recovery'));
+  assert.ok(!collectTitles({}, { ...makeSave(), cash: titleTargets.recoveredCash }, '2026-12-12').found.includes('recovery'));
+});
+
+test('clock scale follows the schedule and title extension without changing cooking time', () => {
+  assert.equal(shiftDuration({ open: 10, close: 20 }), 300000);
+  assert.equal(shiftDuration({ open: 10, close: 22 }), 360000);
+  const save = makeSave();
+  const extended = operatingHours({ ...save, equippedTitle: 'noSleep' });
+  assert.equal(shiftDuration(extended) - shiftDuration(save.schedule), 30000);
+  assert.equal(cookTiming(5).ready, 3040);
+});
+
+test('legacy absolute dates migrate with titles and in-progress checkpoints round-trip', () => {
+  const save = makeSave();
+  const titles = { firstSale: { date: '2026-12-12', day: 1, year: 1 } };
+  const legacy = decodeGame(JSON.stringify({ schema: 2, save: { ...save, day: 90, year: 1 }, titles }));
+  assert.equal(legacy.save?.year, 2);
+  assert.equal(winterDate(legacy.save!.day), '2년 차 · 겨울 30일');
+  assert.deepEqual(legacy.titles, titles);
+  const oldYearEnd = decodeGame(JSON.stringify({ ...save, day: 60, phase: 'settlement' }));
+  assert.equal(oldYearEnd.save?.phase, 'yearComplete');
+  const overrun = decodeGame(JSON.stringify({ ...save, day: 305, cash: 1234 }));
+  assert.deepEqual([overrun.save?.day, overrun.save?.phase, overrun.save?.cash], [300, 'runComplete', 1234]);
+  let shift = tick(save, startShift(save, random), 4500, random);
+  shift = operateSlot(save, shift, 0);
+  const restored = decodeGame(encodeGame(save, titles, shift));
+  assert.deepEqual(restored.shift, JSON.parse(JSON.stringify(shift)));
+  assert.equal(restored.save?.cash, save.cash);
+  assert.equal(JSON.stringify(settle(restored.save!, restored.shift!)), JSON.stringify(settle(save, shift)));
 });

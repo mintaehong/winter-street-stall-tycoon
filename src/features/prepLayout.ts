@@ -76,7 +76,7 @@ export const contentLayers: readonly PrepLayer[] = [
   { asset: "icon_coin_gold", rect: [222.0, 10.0, 21.0, 20.0] },
   { asset: "icon_weather_light_snow", rect: [13.0, 40.0, 22.0, 18.0], weatherIcon: true },
   { asset: "icon_gear", rect: [357.0, 9.0, 22.0, 22.0] },
-  { x: 42.0, y: 25.0, size: 13.0, color: "#4A2415", align: "start", value: "date" },
+  { x: 42.0, y: 25.0, size: 13.0, width: 121, color: "#4A2415", align: "start", value: "date" },
   { x: 340.0, y: 25.0, size: 15.0, color: "#FFF5E3", align: "end", value: "cash", width: 95 },
   { x: 39.0, y: 54.0, size: 13.0, color: "#FFF5E3", align: "start", value: "weather" },
   { asset: "prep_yesterday_frame", rect: [4.0, 196.0, 382.0, 82.0] },

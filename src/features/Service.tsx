@@ -1,3 +1,4 @@
+import { winterDate } from '../engine/calendar';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { Button, colors, time, won } from '../components/ui';
@@ -159,7 +160,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const blocked = paused || busy || ended;
   return <>
     <View style={styles.hud}>
-      <LabeledIcon source={pochaArt.calendar}>{'겨울 ' + save.day + '일'}</LabeledIcon>
+      <LabeledIcon source={pochaArt.calendar}>{winterDate(save.day)}</LabeledIcon>
       <LabeledIcon source={pochaArt.clock} label="현재 시각">{time(minutes)}</LabeledIcon>
       <LabeledIcon source={pochaArt.coin}>{won(shift.cash)}</LabeledIcon>
     </View>

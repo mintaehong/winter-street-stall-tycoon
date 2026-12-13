@@ -1,26 +1,36 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useGame } from '../stores/game';
 
 export function useShiftClock() {
   const running = useGame(state => state.shift !== null && !state.paused && !state.busy);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') useGame.getState().suspend();
+    });
+    const webDocument = Platform.OS === 'web' && typeof document !== 'undefined' ? document : undefined;
+    const suspend = () => useGame.getState().suspend();
+    const visibility = () => { if (webDocument?.hidden) suspend(); };
+    webDocument?.addEventListener('visibilitychange', visibility);
+    webDocument?.defaultView?.addEventListener('pagehide', suspend);
+    visibility();
+    return () => {
+      subscription.remove();
+      webDocument?.removeEventListener('visibilitychange', visibility);
+      webDocument?.defaultView?.removeEventListener('pagehide', suspend);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!running) return;
     let last = performance.now();
-    let active = AppState.currentState === 'active' || AppState.currentState === null;
-    const subscription = AppState.addEventListener('change', state => {
-      active = state === 'active';
-      last = performance.now();
-    });
     const timer = setInterval(() => {
       const now = performance.now();
-      if (active) useGame.getState().step(now - last);
+      if ((AppState.currentState === 'active' || AppState.currentState === null) &&
+          (Platform.OS !== 'web' || !document.hidden)) useGame.getState().step(now - last);
       last = now;
     }, 100);
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
+    return () => clearInterval(timer);
   }, [running]);
 }
