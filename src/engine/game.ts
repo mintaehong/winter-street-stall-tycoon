@@ -9,6 +9,8 @@ import { dailyExpenses, payExpenses, profitAndLoss } from './economy';
 
 export { dailyExpenses } from './economy';
 
+import { starter, slotLayout } from '../config/equipment';
+
 const { fish, finance, clock, customer, weather } = balance;
 const empty = (): Slot => ({ phase: 'empty' });
 export function newGame(character: Character): Save | null {
@@ -16,12 +18,13 @@ export function newGame(character: Character): Save | null {
   const { initialStock } = fish;
   const { owner, shop, stats } = character;
   return {
+    equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash: finance.baseCash + (stats.capital - 1) * finance.capitalStep - finance.machine - initialStock * unitCost,
     ingredients: { batter: initialStock, beans: initialStock, cream: 0 },
     schedule: { ...hours(stats.diligence), unitPrices: { beans: fish.unitPrices.beans, cream: fish.unitPrices.cream } },
-    totalRevenue: 0, totalSold: 0, history: [], survivedDays: 0,
+    totalRevenue: 0, totalSold: 0, history: [], survivedDays: 0, runTitles: [], growth: { since: 1, recipes: {}, titles: {} },
     recipes: { unlocked: [...defaultRecipes], active: [...defaultRecipes], metrics: {}, events: [] },
     career: { initialStats: { ...stats }, bestMade: 0, failures: 0, maxDays: 0, hadLowCash: false },
   };
@@ -412,7 +415,7 @@ export function startShift(save: Save, random = Math.random): Shift {
   return {
     elapsed: 0, duration,
     cash: save.cash, ingredients: { ...save.ingredients }, ingredientLots: stockLots(save),
-    slots: Array.from({ length: fish.slotCount }, empty),
+    slots: slotLayout(save.equipment).map(ids => ({ ...empty(), ...ids })),
     food: recipeCounts(recipeState(save).active, id => save.finishedReserve?.[id] ?? [], []),
     foodCosts: recipeCounts(recipeState(save).active, id => (save.finishedReserve?.[id] ?? []).map(() => 0), []),
     finishedReserve: save.finishedReserve, orderOffers: offers, orderOffersByType,
@@ -446,14 +449,18 @@ function productQuality(slot: { since: number; quality: number }, elapsed: numbe
   return Math.max(0, slot.quality - penalty);
 }
 
-export function operateSlot(save: Save, shift: Shift, index: number, ingredient: Ingredient = 'batter'): Shift {
+export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+  // UI passes the rendered slot. A repeated event cannot operate on its replacement.
+  const index = typeof target === 'number' ? target : shift.slots.indexOf(target);
   const slot = shift.slots[index];
   if (!slot || shift.elapsed >= shift.duration) return shift;
   const skill = save.currentStats.cooking;
   const grace = titleEffect(save, 'goldenHands');
   const status = slotStatus(slot, shift.elapsed, skill, grace);
   const replace = (next: Slot, change: Partial<Shift> = {}): Shift => ({
-    ...shift, ...change, slots: shift.slots.map((value, i) => i === index ? next : value),
+    ...shift, ...change, slots: shift.slots.map((value, i) => i === index
+      ? { ...next, slotId: slot.slotId, equipmentId: slot.equipmentId }
+      : value),
   });
   const useIngredient = (ingredient: Ingredient, next: Slot): Shift => {
     const [oldest, ...remaining] = shift.ingredientLots[ingredient] ?? [];
@@ -475,7 +482,7 @@ export function operateSlot(save: Save, shift: Shift, index: number, ingredient:
     return useIngredient(ingredient, { phase: 'filled', flavor: ingredient });
   }
   if (slot.phase === 'filled' && ingredient === 'batter') return replace({ phase: 'cook', flavor: slot.flavor, cost: slot.cost,
-    since: shift.elapsed, quality: fish.initialQuality + skill * fish.qualityPerStat });
+    startedAt: shift.elapsed, since: shift.elapsed, quality: fish.initialQuality + skill * fish.qualityPerStat });
   const fail = (kind: 'burnt' | 'poorQuality', next: Slot) => {
     const refund = Math.floor((slot.cost ?? 0) * titleEffect(save, 'failure'));
     return replace(next, { cash: shift.cash + refund, stats: { ...shift.stats,
@@ -605,10 +612,12 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
   const grace = titleEffect(save, 'goldenHands');
   let refund = 0;
   let shiftMetrics = shift.recipeMetrics;
+  const discarded = new Map(active.map(id => [id, shift.food[id]?.length ?? 0]));
   for (const slot of shift.slots) {
     const status = slotStatus(slot, shift.elapsed, save.currentStats.cooking, grace);
     const failed = status === 'burnt' || (status === 'ready' && 'quality' in slot &&
       productQuality(slot, shift.elapsed, save.currentStats.cooking, false, grace) < fish.minimumSaleQuality);
+    if (!failed && 'flavor' in slot) discarded.set(slot.flavor, (discarded.get(slot.flavor) ?? 0) + 1);
     if (failed) {
       if (status === 'burnt') wasteBreakdown.burnt++;
       else wasteBreakdown.poorQuality++;
@@ -635,11 +644,16 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
   const ingredientPurchases = save.prepSpending?.ingredients ?? 0;
   const investment = save.prepSpending?.investment ?? 0;
   const openingCash = save.cash + ingredientPurchases + investment;
-  const cashFlow = { openingCash, ingredientPurchases, investment,
+  const cashFlow = { openingCash, ingredientPurchases, investment, expansion: save.prepSpending?.expansion ?? 0, equipment: save.prepSpending?.equipment ?? 0, otherInvestment: 0,
     failureRefund: payment.cashBefore - save.cash - stats.revenue, change: cash - openingCash };
   const expiredIngredientCost = save.expiredIngredients?.cost ?? 0;
+  const production = Object.fromEntries(recipeIds.flatMap(id => {
+    const { made = 0, failed = 0, best = 0 } = shiftMetrics?.[id] ?? {};
+    const waste = (discarded.get(id) ?? 0) + failed;
+    return made || waste ? [[id, { made, failed, best, discarded: waste }]] : [];
+  }));
   const result = {
-    ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
+    production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
     returnCandidates: shift.returnCandidates,
     mixedSales: shift.mixedSales,
     expiredIngredientCost,
@@ -661,7 +675,8 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
   const finishedReserve = recipeCounts(recipeIds.filter(id => !active.includes(id) && (save.finishedReserve?.[id]?.length ?? 0) > 0),
     id => save.finishedReserve?.[id] ?? [], []);
   const phase = bankrupt ? 'runComplete' : settlementPhase(save.day);
-  const next: Save = { ...save, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+  const growth = save.growth ?? { since: save.day + 1, recipes: {}, titles: {} };
+  const next: Save = { ...save, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
     ingredientValues: undefined, phase, career, finishedReserve, prepSpending: undefined,
     survivedDays: save.day - Number(bankrupt),
     ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

@@ -80,12 +80,12 @@ function LabeledIcon({ source, children, label }:
   </View>;
 }
 
-function StallScene({ shop, customers, weather }: { shop: string; customers: Customer[]; weather: string }) {
+function StallScene({ shop, customers, weather, extraRows }: { extraRows: number; shop: string; customers: Customer[]; weather: string }) {
   const { width, height } = useWindowDimensions();
   const sceneWidth = Math.min(width, 510) - 16;
-  const sceneHeight = Math.min(310, Math.max(165, height * 0.29));
+  const sceneHeight = Math.max(125, Math.min(310, Math.max(165, height * 0.29)) - extraRows * 59);
   const artHeight = sceneWidth * 1672 / 941;
-  const ownerSize = sceneWidth * 0.58;
+  const ownerSize = Math.min(sceneWidth * 0.58, sceneHeight * 1.08);
   const guests = customers.slice(0, 3);
 
   return <View style={[styles.scene, { height: sceneHeight }]}>
@@ -146,6 +146,8 @@ function Orders({ shift, schedule, minutes, blocked }: { shift: Shift; schedule:
 
 export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const { busy, paused, slot, pause, close } = useGame();
+  const [device, setDevice] = useState(save.equipment[0]!.id);
+  const visible = shift.slots.filter(value => value.equipmentId === device);
   const [selected, setSelected] = useState<Ingredient | null>(null);
   const [showCodex, setShowCodex] = useState(false);
   const active = recipeState(save).active;
@@ -164,7 +166,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <LabeledIcon source={pochaArt.clock} label="현재 시각">{time(minutes)}</LabeledIcon>
       <LabeledIcon source={pochaArt.coin}>{won(shift.cash)}</LabeledIcon>
     </View>
-    <StallScene shop={save.character.shop} customers={shift.customers} weather={currentWeather(save).label} />
+    <StallScene extraRows={save.equipment.length === 1 ? 0 : Math.ceil(save.equipment.length / 3)} shop={save.character.shop} customers={shift.customers} weather={currentWeather(save).label} />
     <Orders shift={shift} schedule={save.schedule} minutes={minutes} blocked={blocked} />
     <View style={styles.kitchen}>
       <View style={styles.kitchenHeader}>
@@ -205,10 +207,35 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           </Pressable>;
         })}
       </View>
+      {save.equipment.length > 1 && <View style={styles.devices}>
+        {save.equipment.map(item => {
+          const skill = save.currentStats.cooking;
+          const grace = titleEffect(save, 'goldenHands');
+          const timing = cookTiming(skill, grace);
+          let empty = 0, turn = 0, ready = 0, danger = 0, burnt = 0, working = 0;
+          for (const value of shift.slots) {
+            if (value.equipmentId !== item.id) continue;
+            const status = slotStatus(value, shift.elapsed, skill, grace);
+            if (status === 'empty') empty++;
+            else if (status === 'burnt') burnt++;
+            else if (status === 'ready') ready++;
+            else if (status === 'turn') turn++;
+            else working++;
+            if ('since' in value && status !== 'burnt' && shift.elapsed >= value.since + timing.ideal) danger++;
+          }
+          const active = device === item.id;
+          return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: active }}
+            onPress={() => setDevice(item.id)} style={[styles.device, active && styles.chosen]}>
+            <Text style={styles.deviceText}>{active ? '✓ ' : ''}틀 {item.position} · 제조 {working} · 빈칸 {empty}</Text>
+            <Text style={[styles.deviceText, (turn + ready > 0) && { color: '#ffe080' }]}>뒤집기 {turn} · 완성 {ready}</Text>
+            <Text style={[styles.deviceText, (danger + burnt > 0) && { color: '#ff9879' }]}>위험 {danger} · 탐 {burnt}</Text>
+          </Pressable>;
+        })}
+      </View>}
       <View style={styles.griddle}>
-        {shift.slots.map((value, index) => <CookingSlot key={index} slot={value} index={index} elapsed={shift.elapsed}
+        {visible.map((value, index) => <CookingSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}
           skill={save.currentStats.cooking} grace={titleEffect(save, 'goldenHands')} disabled={blocked}
-          ingredients={shift.ingredients} selected={selected} onPress={() => slot(index, selected ?? 'batter')} />)}
+          ingredients={shift.ingredients} selected={selected} onPress={() => slot(value, selected ?? 'batter')} />)}
       </View>
     </View>
     <View style={styles.footerStatus}>
@@ -228,6 +255,11 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
 }
 
 const styles = StyleSheet.create({
+  devices: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  device: { flexGrow: 1, flexBasis: '30%', minWidth: 96, borderRadius: 7, borderWidth: 1,
+    borderColor: '#876349', backgroundColor: '#322528', paddingVertical: 4 },
+  chosen: { borderColor: '#ffca70', backgroundColor: '#67432b' },
+  deviceText: { color: '#fff3da', fontSize: 11, lineHeight: 15, textAlign: 'center', fontWeight: '700' },
   hud: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4,
     backgroundColor: '#211c33', borderColor: '#635170', borderWidth: 1, borderRadius: 9, paddingHorizontal: 7, minHeight: 43, marginBottom: 5 },
   hudIcon: { width: 26, height: 26 },

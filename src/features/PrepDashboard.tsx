@@ -1,3 +1,5 @@
+import { StallManager } from './StallManager';
+import { Records } from './Report';
 import { completedDays, durationLabel, totalOperatingDays, winterDate } from '../engine/calendar';
 import type { ReactNode } from 'react';
 import { useAssets } from 'expo-asset';
@@ -158,7 +160,9 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
             <Button compact secondary label="닫기" onPress={close}>×</Button>
           </View>
           <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody} keyboardShouldPersistTaps="handled">
-            {panel === 'menu' ? <Button secondary onPress={onTitle}>타이틀</Button> : details}
+            {panel === 'menu' ? <><Button secondary onPress={onTitle}>타이틀</Button>
+              {__DEV__ && <StallManager save={save} />}
+              <Records save={save} /></> : details}
             {error && <Note error>{error}</Note>}
           </ScrollView>
         </View>

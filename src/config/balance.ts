@@ -1,3 +1,4 @@
+import { stalls } from './stalls';
 export const statLabels = {
   looks: '외모', capital: '자본', location: '위치', luck: '운',
   personality: '성격', cooking: '제조 실력', diligence: '성실함',
@@ -15,7 +16,8 @@ const batterCost = 100;
 
 export const balance = {
   character: { points: 35, min: 1, max: 10, base: 5, nameLimit: 16 },
-  finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 5_000, laterLiving: [8_000, 12_000, 18_000, 25_000], upkeep: [5_000, 8_000, 14_000, 24_000, 40_000] },
+  finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 5_000, laterLiving: [8_000, 12_000, 18_000, 25_000],
+    upkeep: [stalls[0].upkeep, ...stalls.slice(1).map(s => s.upkeep)] },
   ingredientMarket: { daysPerWeek: 7, pricePercents: [80, 85, 90, 95, 100, 105, 110, 115, 120] },
   weather: {
     clear: { label: '맑음', chance: 0.55, demand: 1 },

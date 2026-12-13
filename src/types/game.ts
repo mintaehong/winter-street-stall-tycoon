@@ -29,7 +29,12 @@ export type DailyMandatoryExpenses = { baseLiving: number; living: number; upkee
   employeeWages: number; otherFixedCosts: number; total: number };
 export type ExpensePayment = { cashBefore: number; available: number; paid: number; unpaid: number;
   livingPaid: number; upkeepPaid: number; cashAfter: number };
-export type PrepSpending = { ingredients?: number; investment?: number };
+import type { StallLevel } from '../config/stalls';
+export type Expansion = {
+  id: string; runId: string; day: number; year: number; winterDay: number;
+  from: StallLevel; to: StallLevel; cost: number; cashAfter: number;
+};
+export type PrepSpending = { equipment?: number; ingredients?: number; investment?: number; expansion?: number };
 export type Result = DayStats & {
   day: number; year: number; satisfaction: number; living: number; profit: number; cash: number;
   wasteBreakdown?: WasteBreakdown;
@@ -43,10 +48,12 @@ export type Result = DayStats & {
   operatingProfit?: number;
   expenses?: DailyMandatoryExpenses;
   payment?: ExpensePayment;
-  cashFlow?: { openingCash: number; ingredientPurchases: number; investment: number; failureRefund: number; change: number };
+  cashFlow?: { equipment?: number; openingCash: number; ingredientPurchases: number; investment: number; expansion?: number; otherInvestment?: number; failureRefund: number; change: number };
+  production?: Partial<Record<Flavor, { made: number; failed: number; best: number; discarded: number }>>;
   bankrupt?: boolean;
 };
 export type Save = {
+  equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
   productId?: string;
   day: number; year: number; cash: number; ingredients: Ingredients; schedule: Schedule;
@@ -55,6 +62,7 @@ export type Save = {
   bankruptcyDay?: number;
   survivedDays?: number;
   prepSpending?: PrepSpending;
+  growth?: { since: number; recipes: Partial<Record<Flavor, number>>; titles: Partial<Record<TitleId, number>> };
   runTitles?: TitleId[];
   weather?: Weather;
   marketPrices?: Partial<Record<Ingredient, number>>;
@@ -76,7 +84,7 @@ export type Slot = (
   | { phase: 'empty' | 'batter' | 'burnt' }
   | { phase: 'filled'; flavor: Flavor }
   | { phase: 'cook' | 'flipped'; flavor: Flavor; since: number; quality: number }
-) & { feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
+) & { equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
 export type Customer = {
   id: number; type: CustomerType; quantity: number; items: FlavorMap<number>;
   name: string; arrival: number; deadline: number; satisfaction: number; returning: boolean;

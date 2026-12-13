@@ -1,6 +1,9 @@
 import { completedDays, operatingYear, settlementPhase, totalOperatingDays } from '../engine/calendar';
 import type { Save, Shift, TitleCollection } from '../types/game';
 
+import { starter, slotLayout } from '../config/equipment';
+import { stallAt } from '../config/stalls';
+
 type StoredGame = { schema: 3; save: Save | null; titles: TitleCollection; shift?: Shift };
 type LegacyEnvelope = { schema: 2; save: Save | null; titles: TitleCollection };
 
@@ -18,7 +21,10 @@ export function decodeGame(raw: string | null): StoredGame {
 
   const day = Math.min(save.day, totalOperatingDays);
   const bankrupt = save.endReason === 'bankrupt' || save.history.at(-1)?.bankrupt === true;
-  const phase = bankrupt || save.day > day || save.phase === 'runComplete' ? 'runComplete' : save.phase === 'prep' ? 'prep' : settlementPhase(day);
+  // A persisted close takes precedence over a stale prep phase and its shift.
+  const settled = save.history.some(row => row.day === day);
+  const ended = bankrupt || save.endReason === 'survived' || save.day > day || save.phase === 'runComplete';
+  const phase = ended ? 'runComplete' : save.phase === 'prep' && !settled ? 'prep' : settlementPhase(day);
   const shift = envelope.schema === 3 && phase === 'prep' ? envelope.shift : undefined;
   if (shift && (!Number.isFinite(shift.elapsed) || !Number.isFinite(shift.duration) ||
       shift.elapsed < 0 || shift.duration <= 0 || shift.elapsed > shift.duration ||
@@ -28,9 +34,24 @@ export function decodeGame(raw: string | null): StoredGame {
       !Number.isInteger(shift.nextArrivalIndex) || shift.nextArrivalIndex < 0 || shift.nextArrivalIndex > shift.arrivals.length)) {
     throw new Error('Invalid shift checkpoint');
   }
+  const equipment = save.equipment ?? [starter()];
+  if (!Array.isArray(equipment) || !equipment.length || equipment.length > stallAt(save.stallLevel ?? 1).maxCookingEquipment ||
+      equipment.some((item, i) => item.position !== i + 1 || !item.id) ||
+      new Set(equipment.map(item => item.id)).size !== equipment.length) throw new Error('Invalid installation');
+  if (shift) {
+    const layout = slotLayout(equipment);
+    if (shift.slots.length !== layout.length) throw new Error('Invalid slot count');
+    shift.slots = shift.slots.map((slot, i) => {
+      const ids = layout[i]!;
+      if ((slot.slotId && slot.slotId !== ids.slotId) || (slot.equipmentId && slot.equipmentId !== ids.equipmentId))
+        throw new Error('Invalid slot identity');
+      return { ...slot, ...ids };
+    });
+  }
   return {
     schema: 3, titles: envelope.titles,
-    save: { ...save, day, year: operatingYear(day), phase,
+    save: { ...save, equipment, day, year: operatingYear(day), phase,
+      stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
       ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) },

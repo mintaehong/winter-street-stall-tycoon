@@ -1,6 +1,7 @@
+import { report, comparison } from '../src/engine/report';
 import { completedDays, totalOperatingDays, winterDate } from '../src/engine/calendar';
 import { decodeGame, encodeGame } from '../src/stores/checkpoint';
-import { dailyExpenses } from '../src/engine/economy';
+import { dailyExpenses, equipmentQuote, installGrill, expandStall } from '../src/engine/economy';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, defaultStats, statKeys, unitCost, type Flavor } from '../src/config/balance';
@@ -16,6 +17,77 @@ const makeSave = (): Save => {
   const save = newGame(character)!;
   return { ...save, schedule: { open: save.schedule.open, close: save.schedule.close, price: 2000 } };
 };
+test('stall approvals are sequential and independent of winter, including the last prep', () => {
+  for (const day of [1, 61, 121, 181, 300]) {
+    const year = Math.ceil(day / 60);
+    let save: Save = { ...makeSave(), cash: 2_900_000, day, year };
+    assert.equal(save.stallLevel, 1);
+    assert.equal(expandStall(save, 1, 3), save);
+    for (const phase of ['settlement', 'yearComplete', 'runComplete'] as const) {
+      const closed = { ...save, phase };
+      assert.equal(expandStall(closed, 1, 2), closed);
+    }
+    for (const [from, to, upkeep, cost] of [[1,2,9000,250000], [2,3,15000,500000],
+      [3,4,24000,850000], [4,5,36000,1300000]] as const) {
+      save = expandStall(save, from, to);
+      assert.equal(expandStall(save, from, to), save);
+      assert.equal(save.stallLevel, to);
+      assert.equal(save.expansions.at(-1)?.cost, cost);
+      assert.equal(save.expansions.at(-1)?.runId, save.runId);
+      assert.equal(dailyExpenses(save).total, upkeep + [5000,8000,12000,18000,25000][year - 1]!);
+      assert.equal(dailyExpenses({ ...save, equippedTitle: 'recovery' }).upkeep, upkeep);
+      assert.deepEqual(forecastShift(save).expenses, dailyExpenses(save));
+    }
+    assert.equal(expandStall(save, 5, 5), save);
+    assert.equal(save.cash, 0);
+    assert.equal(new Set(save.expansions.map(e => e.id)).size, 4);
+  }
+  const short = { ...makeSave(), cash: 249999 };
+  assert.equal(expandStall(short, 1, 2), short);
+  const exact = expandStall({ ...short, cash: 250000 }, 1, 2);
+  assert.equal(exact.cash, 0);
+  const failed = settle(exact, startShift(exact));
+  assert.equal(failed.endReason, 'bankrupt');
+  assert.equal(failed.history[0]?.payment?.unpaid, 14000);
+  assert.equal(report(failed).totalInvestment, 250000);
+  assert.equal(expandStall(failed, 2, 3), failed);
+});
+
+test('closed ledgers separate same-day investments and preserve actual expenses across winters', () => {
+  let save: Save = { ...makeSave(), cash: 20_000_000 };
+  for (let day = 1; day <= 300; day++) {
+    if (day === 60) save = expandStall(purchaseRecipe(expandStall(save, 1, 2), 'chocolate'), 2, 3);
+    if (day === 61) save = expandStall(save, 3, 4);
+    save = settle(save, startShift(save));
+    if (day === 60) {
+      const row = save.history.at(-1)!;
+      assert.equal(row.cashFlow?.change, -800000);
+      assert.equal(row.profit, -20000);
+      assert.equal(report(save, 1).investment, 30000);
+      assert.equal(report(save, 1).totalInvestment, 780000);
+    }
+    if (day < 300) save = day % 60 ? nextDay(save) : nextYear(save);
+  }
+  assert.equal(save.endReason, 'survived');
+  assert.equal(report(save, 1).endLevel, 3);
+  assert.equal(report(save, 2).startLevel, 3);
+  assert.equal(report(save, 2).expansion, 850000);
+  assert.equal(report(save, 5).endLevel, 4);
+  assert.equal(report(save).expansion, 1600000);
+  assert.equal(report(save).totalInvestment, 1630000);
+  assert.equal(expandStall(save, 4, 5), save);
+});
+
+test('schema 3 legacy shift keeps inventory and does not invent expansion records', () => {
+  const save = makeSave();
+  const payload = JSON.parse(encodeGame(save, {}, startShift(save)));
+  delete payload.save.stallLevel;
+  delete payload.save.expansions;
+  const restored = decodeGame(JSON.stringify(payload));
+  assert.deepEqual(restored.shift, payload.shift);
+  assert.deepEqual(restored.save, JSON.parse(JSON.stringify(save)));
+});
+
 const random = () => 0;
 function cook(save: Save, shift: Shift, count: number, flavor: Flavor = 'beans') {
   for (let i = 0; i < count; i++) {
@@ -440,6 +512,9 @@ test('mixed promotion records paid revenue, discount, and bundle count once', ()
   assert.deepEqual(sold.mixedSales, { bundles: 2, revenue: 3990, discount: 210, rate: 5 });
   assert.equal(sell(promo, sold, order.id), sold);
   const closed = settle(promo, sold);
+  const annual = report(closed, 1);
+  assert.equal(annual.revenue, 3990);
+  assert.equal(annual.products.reduce((sum, p) => sum + p.revenue!, 0), 3990);
   assert.deepEqual(JSON.parse(JSON.stringify(closed)).history[0].mixedSales, sold.mixedSales);
   assert.equal(closed.history[0]!.profit, 3990 - 10000);
 });
@@ -633,6 +708,15 @@ test('all 300 days settle once and four seasonal transitions preserve the career
     assert.equal(completedDays(settled), day);
     assert.equal(settle(settled, ended), settled);
     const restored = decodeGame(encodeGame(settled, {})).save!;
+    if (day % 60 === 0) {
+      const annual = report(restored, restored.year);
+      assert.equal(annual.days, 60);
+      assert.equal(annual.change, -60 * dailyExpenses(restored).total);
+      assert.equal(annual.expired, restored.year === 1 ? balance.fish.initialStock * unitCost : 0);
+      assert.equal(annual.profit, annual.change! - annual.expired!);
+      assert.equal(report(restored).change, restored.cash - base.cash);
+      assert.equal(report(restored).survived, day);
+    }
     if (day === totalOperatingDays) {
       assert.equal(restored.phase, 'runComplete');
       assert.equal(restored.endReason, 'survived');
@@ -647,6 +731,8 @@ test('all 300 days settle once and four seasonal transitions preserve the career
       assert.equal(restored.phase, 'yearComplete');
       assert.equal(nextDay(restored, random), restored);
       save = nextYear(restored, random);
+      assert.deepEqual(report(save, restored.year), report(restored, restored.year));
+      assert.deepEqual(dailyExpenses(restored, day + 1), dailyExpenses(save));
       assert.equal(nextYear(save, random), save);
       assert.deepEqual(save.finishedReserve, restored.finishedReserve);
       assert.deepEqual(save.character, base.character);
@@ -710,6 +796,13 @@ test('investment can leave a day short of cash and is kept out of operating prof
   assert.equal(prepared.prepSpending?.investment, 30_000);
   const shift = startShift(prepared, random);
   const settled = settle(prepared, shift).history.at(-1)!;
+  const final = report(settle(prepared, shift));
+  assert.equal(final.totalInvestment, 30000);
+  assert.equal(final.purchases, base.cash - stocked.cash);
+  assert.equal(final.change, -base.cash);
+  assert.equal(final.paid, prepared.cash);
+  assert.equal(final.survived, 0);
+  assert.deepEqual(report(settle(prepared, shift), 1).recipes, ['chocolate']);
   assert.equal(settled.cashFlow?.openingCash, base.cash);
   assert.equal(settled.cashFlow?.ingredientPurchases, base.cash - stocked.cash);
   assert.equal(settled.cashFlow?.change, -base.cash);
@@ -765,4 +858,418 @@ test('legacy absolute dates migrate with titles and in-progress checkpoints roun
   assert.deepEqual(restored.shift, JSON.parse(JSON.stringify(shift)));
   assert.equal(restored.save?.cash, save.cash);
   assert.equal(JSON.stringify(settle(restored.save!, restored.shift!)), JSON.stringify(settle(save, shift)));
+});
+
+test('annual ledger includes each day once, keeps missing data unknown and includes the closing day', () => {
+  let save: Save = { ...makeSave(), cash: 3_000_000, ingredients: { batter: 0, beans: 0 } };
+  for (let day = 1; day <= 61; day++) {
+    const shift = startShift(save, random);
+    shift.stats.revenue = day * 100;
+    shift.cash = day === 61 ? 0 : shift.cash + shift.stats.revenue;
+    shift.stats.ingredientCost = day;
+    const end = settle(save, shift);
+    save = day === 60 ? nextYear(end, random) : nextDay(end, random);
+  }
+  assert.equal(save.endReason, 'bankrupt');
+  const restored = decodeGame(encodeGame(save, {})).save!;
+  restored.history.push(restored.history[60]!);
+  const snapshot = encodeGame(restored, {});
+  const annual = report(restored, 1);
+  assert.equal(annual.revenue, 183000);
+  assert.equal(annual.operating, 1830 * 99);
+  assert.equal(annual.profit, 1830 * 99 - 600000);
+  assert.equal(report(restored).revenue, 189100);
+  assert.equal(report(restored).survived, 60);
+  assert.equal(report(restored, 2).days, 1);
+  assert.deepEqual(report(restored, 1), annual);
+  assert.equal(encodeGame(restored, {}), snapshot);
+  delete restored.history[0]!.production;
+  delete restored.history[0]!.cashFlow;
+  assert.equal(report(restored, 1).made, undefined);
+  assert.equal(report(restored, 1).change, undefined);
+  assert.equal(report(restored, 1).revenue, 183000);
+  restored.history.shift();
+  assert.equal(report(restored, 1).revenue, undefined);
+  assert.equal(report(restored).revenue, save.totalRevenue);
+  assert.deepEqual(comparison(20, -10), { delta: 30, percent: undefined });
+  assert.equal(comparison(1, 0)?.percent, undefined);
+  assert.equal(comparison(1, undefined), undefined);
+  assert.deepEqual(comparison(-50, -100), { delta: 50, percent: 50 });
+});
+
+test('production records include unsold food and count each closing failure only once', () => {
+  const save = makeSave();
+  const shift = cook(save, startShift(save, random), 2);
+  shift.slots[0] = { phase: 'cook', flavor: 'beans', since: -100000, quality: 95 };
+  shift.slots[1] = { phase: 'batter' };
+  const annual = report(settle(save, shift), 1);
+  assert.equal(annual.made, 2);
+  assert.equal(annual.failed, 1);
+  assert.equal(annual.waste, 4);
+  assert.equal(annual.products.find(p => p.id === 'beans')?.discarded, 3);
+});
+
+test('QA-001: completed runs cannot resume a stale prep checkpoint', () => {
+  for (const cash of [29999, 30000]) {
+    const prep = { ...makeSave(), day: 300, cash };
+    const shift = startShift(prep, random);
+    const closed = settle(prep, shift);
+    for (const save of [closed, { ...closed, phase: 'prep' }, { ...closed, phase: 'prep', endReason: undefined }]) {
+      const recovered = decodeGame(JSON.stringify({ schema: 3, save, shift, titles: {} }));
+      assert.equal(recovered.save?.phase, 'runComplete');
+      assert.equal(recovered.shift, undefined);
+      assert.equal(recovered.save?.endReason, closed.endReason);
+      assert.equal(report(recovered.save!).survived, cash === 30000 ? 300 : 299);
+    }
+  }
+});
+
+test('QA-001: shift snapshots preserve orders, inventory, timers, receipts and automatic close', () => {
+  for (const [index, equippedTitle] of ([undefined, 'recovery', 'failure'] as const).entries()) {
+    const stats = { ...defaultStats, cooking: 5 + index, capital: 5 - index };
+    const fresh = newGame({ ...character, stats })!;
+    assert.equal(shiftDuration(fresh.schedule), 330000);
+    assert.equal(fresh.cash, 125200 - 20000 * index);
+    assert.deepEqual(fresh.recipes?.active, ['beans', 'cream']);
+    const save = buyIngredients({ ...fresh, equippedTitle }, 'batter');
+    const reload = (shift: Shift) => {
+      const copy = decodeGame(encodeGame(save, {}, shift));
+      assert.deepEqual(copy.shift, JSON.parse(JSON.stringify(shift)));
+      return copy.shift!;
+    };
+    let shift = reload(startShift(save, random));
+    for (const ingredient of ['batter', 'beans', 'batter'] as const) shift = operateSlot(save, shift, 5, ingredient);
+    shift = reload(tick(save, shift, 1000, random));
+    assert.equal(shift.slots[5]?.phase, 'cook');
+    shift = reload(cook(save, shift, 3));
+    const customer = shift.customers[0]!;
+    shift = reload(sell(save, shift, customer.id));
+    assert.equal(shift.stats.sold, 3);
+    assert.equal(shift.food.beans.length, 0);
+    assert.equal(sell(save, shift, customer.id), shift);
+    const before = reload(tick(save, shift, shift.duration - shift.elapsed - 1, random));
+    const end = tick(save, before, 1, random);
+    const closed = settle(save, end);
+    const day = closed.history[0]!;
+    const refund = index === 2 ? 40 : 0;
+    assert.deepEqual(day.expenses, forecastShift(save).expenses);
+    assert.equal(day.cashFlow?.failureRefund, refund);
+    assert.equal(day.ingredientCost, 800 - refund);
+    assert.equal(day.operatingProfit, day.revenue - 800 + refund);
+    assert.equal(closed.cash, save.cash + day.revenue + refund - day.expenses!.total);
+    const next = nextDay(closed, random);
+    assert.equal(next.day, 2);
+    assert.equal(nextDay(next, random), next);
+  }
+});
+
+test('QA-001: 300 trading days reconcile all five ledgers and preserve read-only growth history', () => {
+  let save: Save = { ...makeSave(), cash: 7000000 };
+  for (let day = 1; day <= 300; day++) {
+    if (day === 61) save = purchaseRecipe(save, 'chocolate');
+    if (save.ingredients.beans < 3) save = buyIngredients(save, 'beans');
+    if (save.ingredients.batter < 3) save = buyIngredients(save, 'batter');
+    const shift = cook(save, startShift(save, random), 3);
+    const paid = sell(save, shift, shift.customers[0]!.id);
+    assert.equal(paid.stats.sold, 3);
+    save = settle(save, paid);
+    if (day < 300) save = day % 60 ? nextDay(save, random) : nextYear(save, random);
+  }
+  assert.equal(save.endReason, 'survived');
+  const raw = encodeGame(save, {});
+  const years = [1, 2, 3, 4, 5].map(year => report(save, year));
+  const final = report(save);
+  assert.equal(final.revenue, 600000);
+  assert.equal(final.sold, 900);
+  assert.equal(final.totalInvestment, 30000);
+  assert.ok(years[1]!.recipes?.includes('chocolate'));
+  assert.equal(final.mandatory, 5580000);
+  for (const key of ['revenue', 'operating', 'profit', 'paid', 'change', 'purchases', 'sold', 'made'] as const) {
+    assert.equal(years.reduce((sum, y) => sum + y[key]!, 0), final[key], key);
+  }
+  for (const [index, y] of years.entries()) {
+    const days = save.history.slice(index * 60, index * 60 + 60);
+    assert.equal(y.opening, index ? years[index - 1]!.cash : 7000000);
+    assert.equal(y.cash, days[59]!.cash);
+    assert.equal(y.change, y.revenue! - y.purchases! - y.totalInvestment! - y.paid!);
+    assert.equal(y.profit, days.reduce((sum, d) => sum + d.profit, 0));
+    assert.equal(y.operating, days.reduce((sum, d) => sum + d.operatingProfit!, 0));
+    assert.equal(y.revenue, days.reduce((sum, d) => sum + d.revenue, 0));
+    assert.deepEqual(report(save, index + 1), y);
+  }
+  assert.equal(encodeGame(save, {}), raw);
+});
+
+test('QA-001: queued checkpoints, write failure, double taps and fresh runs use the real Zustand actions', async () => {
+  const path = require.resolve('@react-native-async-storage/async-storage');
+  const original = require.cache[path];
+  let disk: string | null = null;
+  let fail = false;
+  let hold: Promise<void> | undefined;
+  const storage = {
+    getItem: async () => disk,
+    setItem: async (_key: string, value: string) => {
+      await hold;
+      if (fail) throw new Error('injected storage failure');
+      disk = value;
+    },
+  };
+  require.cache[path] = { exports: storage, loaded: true } as NodeModule;
+  try {
+    const { useGame } = require('../src/stores/game') as typeof import('../src/stores/game');
+    const state = useGame.getState;
+    await state().load();
+    assert.ok(await state().create(character));
+    const opening = state().save!;
+    const sale = cook(opening, startShift(opening, random), 3);
+    useGame.setState({ shift: sale });
+    state().serve(sale.customers[0]!.id);
+    await new Promise(resolve => setImmediate(resolve));
+    const receipt = decodeGame(disk);
+    assert.equal(receipt.shift?.stats.sold, 3);
+    assert.equal(receipt.shift?.food.beans.length, 0);
+    assert.ok(await state().close());
+    const awarded = decodeGame(disk);
+    assert.deepEqual(report(awarded.save!, 1).titles, ['firstSale']);
+    assert.ok(awarded.titles.firstSale);
+    assert.ok(await state().next());
+    assert.deepEqual(report(state().save!, 1).titles, ['firstSale']);
+    assert.ok(await state().create(character));
+    assert.deepEqual(state().titles, awarded.titles);
+
+    const beforeEquipment: string | null = disk;
+    const rich = { ...makeSave(), stallLevel: 5 as const, cash: 500000 };
+    useGame.setState({ save: rich });
+    const quote = equipmentQuote(rich);
+    fail = true;
+    assert.equal(await state().purchaseEquipment(quote), false);
+    assert.equal(state().save, rich);
+    assert.equal(disk, beforeEquipment);
+    fail = false;
+    assert.deepEqual(await Promise.all([state().purchaseEquipment(quote), state().purchaseEquipment(quote)]), [true, false]);
+    assert.equal(decodeGame(disk).save?.equipment.length, 2);
+    for (let n = 2; n < 6; n++) assert.ok(await state().purchaseEquipment(equipmentQuote(state().save!)));
+    useGame.setState({ loaded: false, save: null });
+    await state().load();
+    state().start();
+    assert.equal(await state().purchaseEquipment(equipmentQuote(state().save!)), false);
+    state().slot(35, 'batter');
+    state().slot(35, 'beans');
+    state().slot(35, 'batter');
+    state().step(10000);
+    state().suspend();
+    const snapshot = JSON.parse(JSON.stringify(state().shift));
+    state().step(20000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(decodeGame(disk).shift, snapshot);
+    useGame.setState({ loaded: false, save: null, shift: null });
+    await state().load();
+    assert.ok(state().paused);
+    assert.deepEqual(state().shift, snapshot);
+    state().pause();
+    state().step(999999);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state().save?.history[0]?.wasteBreakdown?.burnt, 1);
+    assert.ok(await state().create(character));
+    assert.equal(state().save?.equipment.length, 1);
+    assert.ok(state().titles.firstSale);
+    const good = disk;
+    const funded = { ...makeSave(), cash: 750000 };
+    useGame.setState({ save: funded, shift: startShift(funded) });
+    assert.equal(await state().expand(1, 2), false);
+    useGame.setState({ shift: null });
+    fail = true;
+    assert.equal(await state().expand(1, 2), false);
+    assert.equal(state().save, funded);
+    assert.equal(await state().orderIngredients({ batter: 1 }), false);
+    assert.equal(disk, good);
+    fail = false;
+    assert.deepEqual(await Promise.all([state().expand(1, 2), state().expand(1, 2)]), [true, false]);
+    useGame.setState({ loaded: false, save: null });
+    await state().load();
+    assert.equal(state().save?.cash, 500000);
+    assert.equal(await state().expand(1, 2), false);
+    assert.ok(await state().expand(2, 3));
+    assert.equal(decodeGame(disk).save?.cash, 0);
+    assert.equal(decodeGame(disk).save?.expansions.length, 2);
+    assert.ok(await state().create(character));
+    assert.equal(state().save?.stallLevel, 1);
+    assert.deepEqual(state().save?.expansions, []);
+    assert.ok(state().titles.firstSale);
+    for (const [day, cash] of [[1, 100000], [60, 100000], [300, 29999], [300, 30000]] as const) {
+      const prep = { ...makeSave(), day, cash, year: Math.ceil(day / 60) };
+      useGame.setState({ save: prep, shift: null, paused: false });
+      state().start();
+      state().slot(0, 'batter');
+      state().suspend();
+      const frozen = state().shift;
+      state().step(600000);
+      assert.equal(state().shift, frozen);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(decodeGame(disk).shift, JSON.parse(JSON.stringify(frozen)));
+      const before: string | null = disk;
+      fail = true;
+      assert.equal(await state().close(), false);
+      assert.equal(disk, before);
+      assert.equal(state().paused, true);
+      fail = false;
+      let release!: () => void;
+      hold = new Promise<void>(resolve => { release = resolve; });
+      state().suspend();
+      await new Promise(resolve => setImmediate(resolve));
+      const pending = state().close();
+      assert.equal(await state().close(), false);
+      assert.equal(disk, before);
+      release();
+      assert.ok(await pending);
+      hold = undefined;
+      const closed = decodeGame(disk);
+      assert.equal(closed.shift, undefined);
+      assert.equal(closed.save?.history.length, 1);
+      assert.equal(closed.save?.cash, Math.max(0, cash - dailyExpenses(prep).total));
+      if (day < 300) {
+        const advance = day === 1 ? state().next : state().nextSeason;
+        assert.deepEqual(await Promise.all([advance(), advance()]), [true, false]);
+        assert.equal(decodeGame(disk).save?.day, day + 1);
+      } else {
+        state().start();
+        assert.equal(state().shift, null);
+        assert.equal(closed.save?.endReason, cash === 30000 ? 'survived' : 'bankrupt');
+        const stamp = { date: '2026-12-13', year: 1, day: 1 };
+        const titles = { firstSale: stamp, snowSeller: stamp, failure: stamp };
+        useGame.setState({ titles, newTitles: ['snowSeller'] });
+        assert.ok(await state().create(character));
+        assert.deepEqual(state().newTitles, []);
+        assert.deepEqual(decodeGame(disk).titles, titles);
+        assert.deepEqual(decodeGame(disk).save, JSON.parse(JSON.stringify(newGame(character))));
+      }
+    }
+  } finally {
+    if (original) require.cache[path] = original;
+    else delete require.cache[path];
+  }
+});
+
+const install = (s: Save) => installGrill(s, equipmentQuote(s));
+
+test('equipment approvals, boundaries and annual ledger', () => {
+  const base = { ...makeSave(), cash: 50000 };
+  assert.equal(install(base), base);
+  const two = { ...base, stallLevel: 2 as const };
+  const short = { ...two, cash: 49999 };
+  assert.equal(install(short), short);
+  const broke = install(two);
+  assert.equal(broke.cash, 0);
+  assert.equal(install({ ...broke, cash: 50000 }).equipment.length, 2);
+  const closed = settle(broke, startShift(broke));
+  assert.equal(closed.endReason, 'bankrupt');
+  assert.equal(install(closed), closed);
+  assert.equal(closed.history[0]?.profit, -dailyExpenses(two).total);
+  for (const [stallLevel, count] of [[1,1],[2,2],[3,3],[4,4],[5,6]] as const) {
+    let save: Save = { ...base, day: 60, stallLevel, cash: 900000 };
+    for (let i = 1; i < count; i++) {
+      const quote = equipmentQuote(save);
+      save = installGrill(save, quote);
+      assert.equal(installGrill(save, quote), save);
+    }
+    assert.equal(install(save), save);
+    assert.equal(save.cash, 900000 - (count - 1) * 50000);
+    const shift = startShift(save);
+    assert.equal(new Set(shift.slots.map(s => s.slotId)).size, count * 6);
+    const end = settle(save, shift);
+    assert.equal(end.history[0]?.cashFlow?.equipment, (count - 1) * 50000);
+    assert.equal(report(end, 1).equipmentCost, (count - 1) * 50000);
+    assert.equal(report(end).equipmentPurchases.length, count - 1);
+    assert.deepEqual(nextYear(end).equipment, save.equipment);
+  }
+});
+
+test('six grills share stock, preserve independent slots, reject replay and close once', () => {
+  let save: Save = { ...makeSave(), stallLevel: 5, cash: 900000, ingredients: { batter: 36, beans: 30, cream: 6 } };
+  for (let i = 1; i < 6; i++) save = install(save);
+  let shift = startShift(save, random);
+  for (let i = 0; i < 36; i++) {
+    const target = shift.slots[i]!;
+    shift = operateSlot(save, shift, target);
+    assert.equal(operateSlot(save, shift, target), shift);
+    shift = operateSlot(save, shift, i, i < 6 ? 'cream' : 'beans');
+    shift = operateSlot(save, shift, i);
+  }
+  assert.equal(shift.ingredients.batter, 0);
+  const timing = cookTiming(save.currentStats.cooking);
+  shift = tick(save, shift, timing.ready, random);
+  shift = operateSlot(save, shift, 0);
+  assert.equal(shift.slots[6]?.phase, 'cook');
+  assert.ok(shift.customers.length);
+  const restored = decodeGame(encodeGame(save, {}, shift));
+  assert.deepEqual(restored.shift, JSON.parse(JSON.stringify(shift)));
+  shift = restored.shift!;
+  for (let i = 1; i < 36; i++) shift = operateSlot(save, shift, i);
+  shift = tick(save, shift, timing.ready, random);
+  for (const target of shift.slots) {
+    shift = operateSlot(save, shift, target);
+    assert.equal(operateSlot(save, shift, target), shift);
+  }
+  assert.equal(shift.food.beans.length, 30);
+  assert.equal(shift.food.cream.length, 6);
+  assert.equal(operateSlot(save, shift, 35), shift);
+  const result = settle(save, shift).history[0]!;
+  assert.equal(result.wasteBreakdown?.unsold, 36);
+  assert.equal(result.upkeep, 36000);
+  const failure: Save = { ...save, equippedTitle: 'failure' };
+  let burnt = tick(failure, restored.shift!, timing.burn, random);
+  const target = burnt.slots[35]!;
+  burnt = operateSlot(failure, burnt, target);
+  assert.equal(operateSlot(failure, burnt, target), burnt);
+  const loss = settle(failure, burnt).history[0]!;
+  assert.equal(loss.wasteBreakdown?.burnt, 36);
+  assert.equal(loss.cashFlow?.failureRefund, 30 * 40 + 6 * 44);
+  assert.equal(loss.cashFlow?.failureRefund, settle(failure, tick(failure, restored.shift!, timing.burn)).history[0]?.cashFlow?.failureRefund);
+});
+
+test('legacy expanded stall restores a single active grill without new costs', () => {
+  const save = expandStall(expandStall({ ...makeSave(), cash: 900000 }, 1, 2), 2, 3);
+  let shift = startShift(save, random);
+  for (const id of ['batter','beans','batter'] as const) shift = operateSlot(save, shift, 4, id);
+  shift = tick(save, shift, 3000, random);
+  const old = JSON.parse(encodeGame(save, {}, shift));
+  delete old.save.equipment;
+  for (const slot of old.shift.slots) { delete slot.equipmentId; delete slot.slotId; delete slot.startedAt; }
+  const restored = decodeGame(JSON.stringify(old));
+  assert.deepEqual(restored.save, JSON.parse(JSON.stringify(save)));
+  assert.deepEqual(restored.shift, JSON.parse(JSON.stringify(shift, (k,v) => k === 'startedAt' ? undefined : v)));
+});
+
+test('each active flavor uses the same single golden-hands window on both grills', () => {
+  for (const flavor of recipeIds) {
+    const base = makeSave();
+    const save = install({ ...base, cash: 150000, stallLevel: 2, equippedTitle: 'goldenHands',
+      ingredients: { ...base.ingredients, [flavor]: 2 },
+      recipes: { ...recipeState(base), unlocked: [...recipeIds], active: [flavor] } });
+    let shift = startShift(save, random);
+    for (const i of [0, 6]) {
+      for (const id of ['batter', flavor, 'batter'] as const) shift = operateSlot(save, shift, i, id);
+    }
+    const ideal = cookTiming(save.currentStats.cooking, 0.15).ideal;
+    for (let side = 0; side < 2; side++) {
+      shift = tick(save, shift, ideal, random);
+      for (const i of [0, 6]) shift = operateSlot(save, shift, i);
+    }
+    assert.deepEqual(shift.food[flavor], [90, 90]);
+    assert.equal(settle(save, shift).history[0]?.production?.[flavor]?.best, 2);
+  }
+});
+
+test('last day separates all investments and honors the last shared portion', () => {
+  const save = install(purchaseRecipe(expandStall({ ...makeSave(), day: 300, year: 5, cash: 500000,
+    ingredients: { batter: 1, beans: 1, cream: 0 } }, 1, 2), 'chocolate'));
+  const shift = operateSlot(save, startShift(save), 6);
+  assert.equal(operateSlot(save, shift, 0), shift);
+  const final = settle(save, shift);
+  assert.equal(final.endReason, 'survived');
+  assert.equal(final.cash, 170000 - dailyExpenses(save).total);
+  assert.equal(install(final), final);
+  assert.equal(report(final).equipmentCost, 50000);
+  assert.equal(final.history[0]?.cashFlow?.investment, 330000);
+  assert.equal(final.history[0]?.wasteBreakdown?.unfinished, 1);
 });

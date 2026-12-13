@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { equipmentQuote, installGrill, expandStall } from '../engine/economy';
+import type { StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
@@ -7,14 +9,22 @@ import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setS
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
+function recordTitles(save: Save, found: TitleId[]): Save {
+  const growth = save.growth;
+  return { ...save, runTitles: [...(save.runTitles ?? []), ...found],
+    growth: growth && { ...growth, titles: { ...growth.titles, ...Object.fromEntries(found.map(id => [id, save.day])) } } };
+}
+
 const key = 'winter-stall.save';
 
 type State = {
+  purchaseEquipment(request: ReturnType<typeof equipmentQuote>): Promise<boolean>;
+  expand(from: StallLevel, to: StallLevel): Promise<boolean>;
   save: Save | null; shift: Shift | null; loaded: boolean; busy: boolean; paused: boolean; error: string | null;
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
-  start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number, ingredient: Ingredient): void;
+  start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
   completeRecipeEvent(event: RecipeEvent): Promise<boolean>;
@@ -30,11 +40,21 @@ export const useGame = create<State>((set, get) => {
     return pending;
   }
 
+  // Keep only the latest pending shift while storage is busy. A prep/close
+  // commit always queues behind this write and cannot be replaced by it.
+  let queuedShift: (() => string) | undefined;
   function checkpoint() {
     const { save, shift, busy, titles } = get();
     if (!save || !shift || busy) return;
     checkpointElapsed = shift.elapsed;
-    void write(encodeGame(save, titles, shift)).catch(() => {
+    const pending = !!queuedShift;
+    queuedShift = () => encodeGame(save, titles, shift);
+    if (pending) return;
+    writes = writes.then(() => {
+      const snapshot = queuedShift!;
+      queuedShift = undefined;
+      return AsyncStorage.setItem(key, snapshot());
+    }).catch(() => {
       const current = get();
       if (current.save === save && current.shift && !current.busy) set({ error: '영업 중 저장에 실패했습니다.' });
     });
@@ -47,9 +67,9 @@ export const useGame = create<State>((set, get) => {
       const career = careerState(save);
       if (save.cash < titleTargets.lowCash && !career.hadLowCash) save = { ...save, career: { ...career, hadLowCash: true } };
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
-      if (found.length) save = { ...save, runTitles: [...(save.runTitles ?? []), ...found] };
+      if (found.length) save = recordTitles(save, found);
       await write(encodeGame(save, collection));
-      set({ save, titles: collection, newTitles: [...get().newTitles, ...found],
+      set({ save, titles: collection, newTitles: save.day === 1 && save.phase === 'prep' && endShift ? found : [...get().newTitles, ...found],
         ...(endShift ? { shift: null, paused: false } : {}) });
       return true;
     } catch {
@@ -91,7 +111,7 @@ export const useGame = create<State>((set, get) => {
         const { collection, found } = save ? collectTitles(titles, save, new Date().toISOString())
           : { collection: titles, found: [] };
         if (save) {
-          if (found.length) save = { ...save, runTitles: [...(save.runTitles ?? []), ...found] };
+          if (found.length) save = recordTitles(save, found);
           const migrated = encodeGame(save, collection, shift);
           if (migrated !== raw) await write(migrated);
         }
@@ -107,6 +127,8 @@ export const useGame = create<State>((set, get) => {
       const save = newGame(character);
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
     },
+    purchaseEquipment: request => update(save => installGrill(save, request)),
+    expand: (from, to) => update(save => expandStall(save, from, to)),
     orderIngredients: order => update(save => buyIngredientOrder(save, order)),
     unlockRecipe: id => update(save => purchaseRecipe(save, id)),
     menu: ids => update(save => selectRecipes(save, ids)),
@@ -135,12 +157,7 @@ export const useGame = create<State>((set, get) => {
       }
     },
     slot(index, ingredient) {
-      const previous = get().shift;
-      if (play((save, shift) => operateSlot(save, shift, index, ingredient))) {
-        const next = get().shift;
-        if (next?.ingredients !== previous?.ingredients || next?.food !== previous?.food ||
-            next?.cash !== previous?.cash) checkpoint();
-      }
+      if (play((save, shift) => operateSlot(save, shift, index, ingredient))) checkpoint();
     },
     serve(id) {
       if (play((save, shift) => sell(save, shift, id))) checkpoint();

@@ -9,3 +9,6 @@ coverage/
 expo-env.d.ts
 */balance/*
 */DEV*
+!docs/development/
+docs/development/*
+!docs/development/DEV-006-report.md

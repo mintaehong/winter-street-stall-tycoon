@@ -1,6 +1,6 @@
 import { winterDate } from '../src/engine/calendar';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Note, Row, Scene, Screen } from '../src/components/ui';
 import { useGame } from '../src/stores/game';
@@ -11,6 +11,14 @@ export default function Title() {
   const { loaded, busy, save, error, load } = useGame();
   const [panel, setPanel] = useState<'settings' | 'collection' | 'confirm' | null>(null);
 
+  const { confirm } = useLocalSearchParams<{ confirm?: string }>();
+  useEffect(() => {
+    if (confirm === 'new' && save?.phase === 'runComplete') {
+      setPanel('confirm');
+      router.setParams({ confirm: '' });
+    }
+  }, [confirm, save?.phase, router]);
+
   return <Screen>
     <Scene tall>
       <View style={title.banner}>
@@ -19,7 +27,7 @@ export default function Title() {
       </View>
     </Scene>
     <Button disabled={!loaded || busy} onPress={() => save ? setPanel('confirm') : router.push('/create')}>새로운 게임</Button>
-    <Button secondary disabled={!save || busy} onPress={() => router.push('/game')}>
+    <Button secondary disabled={!save || busy} onPress={() => router.push(save?.phase === 'runComplete' ? '/game?result=final' : '/game')}>
       {save?.phase === 'runComplete' ? '결과 확인' : '이어하기'}{save ? ' · ' + winterDate(save.day) : ''}
     </Button>
     <Row>

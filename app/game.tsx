@@ -1,10 +1,9 @@
-import { useRouter } from 'expo-router';
-import { balance } from '../src/config/balance';
-import { titles } from '../src/config/progression';
-import { completedDays, winterDate } from '../src/engine/calendar';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Book } from '../src/features/Report';
+import { winterDate } from '../src/engine/calendar';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import { useEffect } from 'react';
-import { Button, colors, Heading, Note, Row, Scene, Screen, won } from '../src/components/ui';
+import { useEffect, useState } from 'react';
+import { Button, colors, Note, Row, Scene, Screen, won } from '../src/components/ui';
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
 import { Settlement } from '../src/features/Settlement';
@@ -14,7 +13,9 @@ import { useGame } from '../src/stores/game';
 
 export default function Game() {
   const router = useRouter();
-  const { save, shift, error, loaded } = useGame();
+  const params = useLocalSearchParams<{ result?: string }>();
+  const [page, setPage] = useState<{ day: number; view: 'daily' | 'annual' | 'final' }>();
+  const { save, shift, error, loaded, nextSeason, busy } = useGame();
   useShiftClock();
   useEffect(() => {
     if (!shift) return;
@@ -36,27 +37,32 @@ export default function Game() {
   const result = lastResult?.day === save.day ? lastResult : undefined;
   if (save.phase === 'prep') return <><Prep save={save} onTitle={() => router.dismissTo('/')} /><TitleAwards /></>;
   const bankrupt = save.endReason === 'bankrupt';
+  const ended = save.phase === 'runComplete';
+  const boundary = ended || save.phase === 'yearComplete';
+  const view = boundary && page?.day === save.day ? page.view : ended && params.result === 'final' ? 'final' : 'daily';
+  const show = (view: 'daily' | 'annual' | 'final') => setPage({ day: save.day, view });
+  if (view !== 'daily') return <Book key={view} save={save} mode={view} busy={busy} error={error}
+    back={() => show('daily')} title={() => router.dismissTo('/')}
+    proceed={() => {
+      if (view === 'final') router.dismissTo('/?confirm=new');
+      else if (ended) show('final');
+      else void nextSeason();
+    }} />;
   const summary = <View style={styles.sign}>
     <Text style={styles.day}>{winterDate(save.day)}</Text>
-    <Text numberOfLines={1} style={styles.name}>{save.character.shop}</Text>
+    <Text style={styles.name}>{save.character.shop}</Text>
     <Text style={styles.cash}>{won(save.cash)}</Text>
   </View>;
-  return <Screen>
+  return <Screen key={view}>
     <Scene>{summary}</Scene>
     <Row>
       <Button secondary onPress={() => router.dismissTo('/')}>타이틀</Button>
-      {bankrupt && <Button onPress={() => router.push('/create')}>새로운 게임</Button>}
     </Row>
     {error && <Note error>{error}</Note>}
-    {save.phase === 'runComplete' && <>
-      <Heading>{bankrupt ? '포장마차의 불이 꺼졌습니다.' : balance.run.years + '년간의 겨울 장사를 마쳤습니다!'}</Heading>
-      {bankrupt && <Note>{winterDate(save.bankruptcyDay ?? save.day)} 폐업 · 오늘의 필수 지출을 모두 납부하지 못했습니다.</Note>}
-      <Note>생존 영업일 {save.survivedDays ?? completedDays(save)}일 · 완료 영업일 {completedDays(save)}일</Note>
-      <Note>최종 보유 자금 {won(save.cash)}</Note>
-      <Note>누적 매출 {won(save.totalRevenue)} · 누적 판매 {save.totalSold}개</Note>
-      <Note>이번 회차 획득 칭호 · {save.runTitles?.map(id => titles[id].name).join(' · ') || '없음'}</Note>
-    </>}
-    {result && <Settlement result={result} save={save} />}
+      {result ? <Settlement result={result} save={save} /> : <Note>하루 정산 데이터 없음</Note>}
+      {boundary && <Button onPress={() => show(bankrupt ? 'final' : 'annual')}>
+        {bankrupt ? '폐업 결과 및 회차 최종 정산' : '연말 정산'}
+      </Button>}
     <TitleAwards />
   </Screen>;
 }

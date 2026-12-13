@@ -47,6 +47,7 @@ export function purchaseRecipe(save: Save, id: Flavor): Save {
   if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase' ||
     state.unlocked.includes(id) || save.cash < rule.cost) return save;
   return { ...save, cash: save.cash - rule.cost,
+    growth: save.growth && { ...save.growth, recipes: { ...save.growth.recipes, [id]: save.day } },
     prepSpending: { ...save.prepSpending, investment: (save.prepSpending?.investment ?? 0) + rule.cost },
     recipes: { ...state, unlocked: [...state.unlocked, id] } };
 }
@@ -61,7 +62,9 @@ export function completeRecipeEvent(save: Save, event: RecipeEvent): Save {
     const rule = recipes[id].unlock;
     return rule.kind === 'event' && rule.event === event.id && !state.unlocked.includes(id);
   });
-  return { ...save, recipes: { ...state, events: [...state.events, event.id], unlocked: [...state.unlocked, ...unlocked] } };
+  return { ...save, growth: save.growth && { ...save.growth, recipes: { ...save.growth.recipes,
+    ...Object.fromEntries(unlocked.map(id => [id, save.day])) } },
+    recipes: { ...state, events: [...state.events, event.id], unlocked: [...state.unlocked, ...unlocked] } };
 }
 
 export function selectRecipes(save: Save, ids: Flavor[]): Save {

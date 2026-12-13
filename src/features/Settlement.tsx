@@ -6,16 +6,14 @@ import { bundleKey } from '../engine/game';
 import { recipeName } from '../engine/progression';
 import { balance } from '../config/balance';
 import { durationLabel, winterDate } from '../engine/calendar';
-import { dailyExpenses } from '../engine/economy';
 import type { Result, Save } from '../types/game';
 
 export function Settlement({ result, save }: { result: Result; save: Save }) {
-  const { next, nextSeason, busy } = useGame();
+  const { next, busy } = useGame();
   const waste = result.wasteBreakdown;
   const mixed = result.mixedSales;
   const { phase } = save;
   const { expenses, payment, cashFlow } = result;
-  const nextExpenses = phase === 'yearComplete' ? dailyExpenses(save, save.day + 1) : undefined;
   const operations = [
     ['총매출', won(result.revenue)], ['판매한 붕어빵', result.sold + '개'],
     ...(mixed ? [
@@ -47,6 +45,8 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
   const outcome = [
     ['순이익', won(result.profit)],
     ...(cashFlow ? [['준비 시작 보유 자금', won(cashFlow.openingCash)], ['재료 구매 지출', won(cashFlow.ingredientPurchases)],
+      ...(cashFlow.equipment ? [['투자 중 조리기구', won(cashFlow.equipment)]] : []),
+      ...(cashFlow.expansion ? [['투자 중 가게 확장', won(cashFlow.expansion)]] : []),
       ['투자 지출', won(cashFlow.investment)], ['제조 실패 환급', won(cashFlow.failureRefund)], ['실제 보유 자금 변화', won(cashFlow.change)]] : []),
     ...(payment ? [['납부 직전 보유 자금', won(payment.cashBefore)], ['실제 지급 가능 금액', won(payment.available)],
       ['실제 납부 금액', won(payment.paid)], ['미납 금액', won(payment.unpaid)],
@@ -61,14 +61,7 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     <Heading>{winterDate(result.day)} 정산</Heading>
     {result.elapsedMs !== undefined && <Note>실제 영업 {durationLabel(result.elapsedMs)}</Note>}
     {phase === 'yearComplete' && <Note>{result.year}년 차 {balance.run.daysPerYear}일 영업 완료</Note>}
-    {nextExpenses && <View>
-      <Note>다음 해 일일 필수 지출</Note>
-      <Note>생활비 {won(result.living)} → {won(nextExpenses.living)}</Note>
-      <Note>가게 유지비 {won(result.upkeep ?? 0)} → {won(nextExpenses.upkeep)}</Note>
-      <Note>합계 {won(expenses?.total ?? result.living + (result.upkeep ?? 0))} → {won(nextExpenses.total)}</Note>
-      <Note>다음 해부터 일일 생활비 {won(nextExpenses.living - result.living)} 증가</Note>
-    </View>}
-    {phase !== 'runComplete' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}
+    {phase === 'settlement' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}
     {result.unlockedRecipes?.map(id => <Text key={id} style={styles.value}>새 레시피 획득 · {recipes[id].name}</Text>)}
     {sections.map(([label, rows]) => <View key={label}>
       <Heading>{label}</Heading>
@@ -82,12 +75,11 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     {mixed?.byBundle?.map(row => <Note key={bundleKey(row.bundle)}>
       {recipeName(row.bundle)} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
     </Note>)}
-    {phase === 'yearComplete' && <Button disabled={busy} onPress={() => void nextSeason()}>다음 해 시작</Button>}
     {phase === 'settlement' && <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>}
   </>;
 }
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6,
-    borderBottomWidth: 1, borderColor: colors.line },
-  value: { color: colors.gold, fontWeight: '800' },
+    flexWrap: 'wrap', borderBottomWidth: 1, borderColor: colors.line },
+  value: { maxWidth: '100%', color: colors.gold, fontWeight: '800' },
 });

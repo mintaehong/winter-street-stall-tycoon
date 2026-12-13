@@ -5,7 +5,7 @@ const { readFile, mkdir } = require('node:fs/promises');
 const { resolve, extname, sep } = require('node:path');
 const { chromium } = require('playwright-core');
 
-const root = resolve('dist');
+const root = resolve(process.env.WEB_BUILD || 'dist');
 const contentTypes = { '.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.json': 'application/json' };
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -33,6 +33,82 @@ async function run() {
       await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: resolve(process.env.SCREENSHOT_DIR, name + '.png'), fullPage: true });
     };
+    if (process.env.DEV_006) {
+      const save = require('./dev006.cjs')(5);
+      const { startShift, operateSlot, tick } = require('../.test-build/src/engine/game');
+      const { encodeGame } = require('../.test-build/src/stores/checkpoint');
+      let shift = startShift(save, () => 0);
+      for (let i = 0; i < 36; i++) {
+        for (const id of ['batter', 'beans', 'batter']) shift = operateSlot(save, shift, i, id);
+      }
+      shift = tick(save, shift, 3000, () => 0);
+      await page.addInitScript(data => {
+        if (!localStorage.getItem('winter-stall.save')) localStorage.setItem('winter-stall.save', data);
+      }, encodeGame(save, {}, shift));
+      page.setDefaultTimeout(7000);
+      await page.goto('http://127.0.0.1:' + server.address().port + '/game');
+      await button('영업 재개').waitFor();
+      const device = n => page.getByRole('button', { name: new RegExp('틀 ' + n + ' ·') });
+      for (const n of [6, 1, 3, 5, 4, 2, 6]) {
+        await device(n).click();
+        await device(n).filter({ hasText: '✓' }).waitFor();
+      }
+      await button('영업 재개').click();
+      await button('1번 슬롯 뒤집기').click();
+      await device(1).click();
+      await button('1번 슬롯 뒤집기').waitFor();
+      await device(6).filter({ hasText: '완성 1' }).waitFor();
+      await button('일시 정지').click();
+      await snapshot('dev006');
+      await page.reload();
+      await button('영업 재개').waitFor();
+      await device(6).filter({ hasText: '완성 1' }).waitFor();
+      assert.deepEqual(errors, []);
+      console.log('DEV-006 web OK');
+      return;
+    }
+    if (process.env.DEV_005) {
+      const { defaultStats } = require('../.test-build/src/config/balance');
+      const { newGame } = require('../.test-build/src/engine/game');
+      const { encodeGame } = require('../.test-build/src/stores/checkpoint');
+      const url = 'http://127.0.0.1:' + server.address().port;
+      const save = newGame({ owner: '겨울', shop: '눈꽃', stats: defaultStats });
+      await page.addInitScript(data => {
+        if (!localStorage.getItem('winter-stall.save')) localStorage.setItem('winter-stall.save', data);
+      }, encodeGame({ ...save, cash: process.env.DEV_005 === 'equipment' ? 800000 : 750000 }, {}));
+      await page.goto(url + '/game');
+      page.setDefaultTimeout(8000);
+      await button('설정').click();
+      const manager = page.getByRole('button', { name: /가게 관리/ });
+      if (process.env.DEV_005 === 'release') {
+        await button('타이틀').waitFor();
+        assert.equal(await manager.count(), 0);
+      } else {
+        await manager.click();
+        for (const level of [2, 3]) {
+          await button('확장 검토').click();
+          await page.getByRole('button', { name: new RegExp('Lv.' + level + ' 확장 확정') }).click();
+          await page.getByText(/확장 완료/).waitFor();
+        }
+        if (process.env.DEV_005 === 'equipment') {
+          await button('붕어빵 틀 구매 검토').click();
+          await button('50,000원 결제하고 2번에 설치').click();
+          await page.getByText(/2번 붕어빵 틀 설치 완료/).waitFor();
+        }
+        await page.reload();
+        await button('설정').click();
+        await manager.click();
+        if (process.env.DEV_005 === 'equipment') await page.getByText(/조리기구 2.3대 · 빈 공간 1곳 · 제조 12칸/).waitFor();
+        await page.getByText(/보유 자금 0원 · 하루 필수 지출 20,000원/).waitFor();
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.QA_001) {
+      await require('./qa001.cjs')(page, 'http://127.0.0.1:' + server.address().port, snapshot);
+      assert.deepEqual(errors, []);
+      return;
+    }
     const start = async () => {
       await button('영업 시작').click();
       await heading('붕어빵 제조').waitFor();
@@ -507,17 +583,36 @@ async function run() {
       await heading(year + '년 차 · 겨울 60일 정산').waitFor();
       const reloaded = await page.evaluate(() => localStorage.getItem('winter-stall.save'));
       assert.equal(reloaded, settled);
+      await button('연말 정산').click();
+      await heading(year + '년 차 연말 정산').waitFor();
+      await page.waitForTimeout(400);
+      await snapshot('annual-' + year);
       if (day === 60) {
-        await page.getByText('1년 차 60일 영업 완료', { exact: true }).waitFor();
+        await button('다음 해 필수 지출').click();
+        await heading('다음 해 일일 필수 지출').waitFor();
         await button('다음 해 시작').click();
+        await button('설정').click();
+        await button('연차별 경영 기록').click();
+        await heading('2년 차 경영 현황 · 0일').waitFor();
+        await button('1년차').click();
+        await heading('1년 차 경영 기록 · 60일').waitFor();
+        await page.waitForTimeout(400);
+        await snapshot('history');
+        await button('손익 및 현금 흐름').click();
+        assert.equal(await button('다음 해 시작').count(), 0);
+        await button('이전 화면으로').click();
+        await button('닫기').click();
         await page.getByText('2년 차 · 겨울 1일', { exact: true }).waitFor();
         await page.reload();
         await page.getByText('2년 차 · 겨울 1일', { exact: true }).waitFor();
       } else {
+        await button('최종 생존 결과 보기').click();
         await heading('5년간의 겨울 장사를 마쳤습니다!').waitFor();
         assert.equal(await button('다음 날 준비').count(), 0);
         assert.equal(await button('다음 해 시작').count(), 0);
         assert.equal(await button('영업 시작').count(), 0);
+        await page.waitForTimeout(400);
+        await snapshot('survived');
       }
     }
     await page.evaluate(() => {
@@ -552,6 +647,7 @@ async function run() {
     await page.reload();
     await button('영업 재개').waitFor();
     await button('영업 마감').click();
+    await button('폐업 결과 및 회차 최종 정산').click();
     await heading('포장마차의 불이 꺼졌습니다.').waitFor();
     const closed = await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')));
     assert.equal(closed.save.endReason, 'bankrupt');
@@ -560,13 +656,17 @@ async function run() {
     assert.equal(closed.save.survivedDays, 299);
     assert.equal(closed.shift, undefined);
     await page.reload();
+    await button('폐업 결과 및 회차 최종 정산').click();
     await heading('포장마차의 불이 꺼졌습니다.').waitFor();
     assert.equal(await button('다음 날 준비').count(), 0);
     assert.equal(await button('다음 해 시작').count(), 0);
-    await button('타이틀').click();
+    await page.waitForTimeout(400);
+    await snapshot('bankrupt');
+    await button('타이틀로').click();
     await button('결과 확인 · 5년 차 · 겨울 60일').click();
     await heading('포장마차의 불이 꺼졌습니다.').waitFor();
-    await button('새로운 게임').click();
+    await button('다시 도전하기').click();
+    await button('새 가게 만들기').click();
     await heading('새 가게 만들기').waitFor();
     await page.getByLabel('사장님 이름').fill('하늘');
     await page.getByLabel('가게 이름').fill('다시 겨울');
