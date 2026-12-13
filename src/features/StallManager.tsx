@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { useState } from 'react';
 import { Button, Note, won } from '../components/ui';
-import { stallAt, stalls } from '../config/stalls';
+import { baseStorageKg, stallAt, stalls } from '../config/stalls';
 import { equipmentTypes, grill, slotLayout, usedSpace } from '../config/equipment';
 import { equipmentQuote, dailyExpenses } from '../engine/economy';
 import { useGame } from '../stores/game';
@@ -32,6 +32,7 @@ export function StallManager({ save }: { save: Save }) {
       <Note>보유 자금 {won(save.cash)} · 하루 필수 지출 {won(now.total)}</Note>
       <Note>생활비 {won(now.living)} · 유지비 {won(now.upkeep)}</Note>
       <Note>조리기구 {save.equipment.length}/{current.maxCookingEquipment}대 · 빈 공간 {free}곳 · 제조 {slots}칸</Note>
+      <Note>대기 {current.maxQueueSize}명 · 공용 보관 {baseStorageKg * current.storageMultiplier}kg</Note>
       {save.equipment.map(item => <Note key={item.id}>{item.position}번 · {equipmentTypes[item.type].name} · {equipmentTypes[item.type].slots}칸</Note>)}
       {free >= grill.space ? <>
         <Note>빈 공간 {equipmentQuote(save).position}번 · {grill.name} {won(grill.price)}</Note>
@@ -61,8 +62,9 @@ export function StallManager({ save }: { save: Save }) {
         <Note>{cash < 0 ? '자금 부족 · ' + won(-cash) + ' 더 필요' :
           '잔액으로 하루 필수 지출 약 ' + (cash / after.total).toFixed(1) + '일분을 감당할 수 있습니다.'}</Note>
         <Note>장비비·재료비·미래 매출 제외. 확장 후 축소와 환불은 불가능합니다.</Note>
-        <Note>확장 시 설치 공간이 늘어납니다. 장비는 별도 구매하며 손님 수는 그대로입니다.</Note>
-        <Note>확장 후 조리기구 {next.maxCookingEquipment}대 · 개발 예정 한도 · 대기 {next.maxQueueSize}명 · 음식 분류 {next.maxFoodTypes}종 · 직원 {next.maxEmployees}명 · 보관 {next.storageMultiplier}배</Note>
+        <Note>확장 시 설치 공간이 늘어납니다. 장비는 별도 구매하며 방문 확률은 그대로입니다.</Note>
+        <Note>조리기구 +{next.maxCookingEquipment - current.maxCookingEquipment}대 · 대기 +{next.maxQueueSize - current.maxQueueSize}명 · 보관 +{baseStorageKg * (next.storageMultiplier - current.storageMultiplier)}kg</Note>
+        <Note>개발 예정 · 음식 분류 {next.maxFoodTypes}종 · 직원 {next.maxEmployees}명</Note>
         {!quote && approval === save ? <>
           <Button disabled={busy} onPress={async () => {
             if (useGame.getState().save !== save) return;

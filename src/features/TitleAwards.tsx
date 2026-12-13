@@ -8,7 +8,7 @@ import { titleEffects as art } from '../components/titleEffects';
 import { titles, type TitleId } from '../config/progression';
 import { useGame } from '../stores/game';
 
-const fonts = { AwardBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf') };
+const fonts = { AwardBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 
 export function TitleAwards() {
   const id = useGame(state => state.newTitles[0]);

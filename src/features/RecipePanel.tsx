@@ -12,12 +12,12 @@ import { masteryProgress, recipeState, sellingLimit } from '../engine/progressio
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 
-const bean = require('../../assets/pocha/ui004a/food_red_bean.png');
-const custard = require('../../assets/pocha/ui004a/food_custard.png');
+const bean = require('../../assets/pocha/preparation/popups/food_red_bean.png');
+const custard = require('../../assets/pocha/preparation/popups/food_custard.png');
 const image = (id: RecipeId) => id === 'beans' ? bean : id === 'cream' ? custard : recipeArt(id)?.cut;
 const fonts = {
-  RecipeRegular: require('../../assets/pocha/ui003/fonts/NanumSquareRoundR.ttf'),
-  RecipeBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf'),
+  RecipeRegular: require('../../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
+  RecipeBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
 };
 const artwork = [...Object.values(art), ...recipeCutAssets, bean, custard];
 export const preloadRecipePanel = () => Asset.loadAsync(artwork);

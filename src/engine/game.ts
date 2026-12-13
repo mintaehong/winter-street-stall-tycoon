@@ -1,3 +1,4 @@
+import { stallAt, baseStorageKg } from '../config/stalls';
 import { balance, ingredientKeys, unitCost, type Flavor, type Ingredient } from '../config/balance';
 import { recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
 import { careerState, ingredientAllowed, operatingHours, pendingMastery, pieceCount, recipeCounts,
@@ -40,10 +41,22 @@ export function ingredientOrderCost(save: Save, order: IngredientOrder) {
     total + (order[ingredient] ?? 0) * fish.purchaseLot * prices[ingredient], 0) * (1 - titleEffect(save, 'comebackCapital')));
 }
 
+export const packageKg = (id: Ingredient) => id === 'batter' ? 5 : id === 'beans' ? 3 : 1;
+
+export function storage(save: Save, order: IngredientOrder = {}) {
+  // Compare in kg ? portions per package to avoid fractional boundary errors.
+  const used = ingredientKeys.reduce((sum, id) => sum + packageKg(id) * (save.ingredients[id] ?? 0), 0);
+  const ordered = ingredientKeys.reduce((sum, id) => sum + packageKg(id) * (order[id] ?? 0), 0);
+  const max = baseStorageKg * stallAt(save.stallLevel).storageMultiplier;
+  const remaining = (max - ordered) * fish.purchaseLot - used;
+  return { max, used: used / fish.purchaseLot, ordered, remaining: remaining / fish.purchaseLot };
+}
+
 export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
   if (save.phase !== 'prep' || !Object.entries(order).every(([key, quantity]) =>
     ingredientKeys.includes(key as Ingredient) && Number.isSafeInteger(quantity) && quantity >= 0 &&
     (quantity === 0 || ingredientAllowed(save, key as Ingredient)))) return save;
+  if (storage(save, order).remaining < 0) return save;
   const cost = ingredientOrderCost(save, order);
   if (!Number.isSafeInteger(cost) || cost === 0 || save.cash < cost) return save;
   const prices = ingredientPrices(save);
@@ -423,8 +436,10 @@ export function startShift(save: Save, random = Math.random): Shift {
       rate: singleBundle ? 100 - singleBundle.pricePercent : save.schedule.mixedDiscount ?? 0,
       ...(singleBundle ? { bundle: singleBundle } : {}),
       ...(bundles.length > 1 ? { byBundle: bundles.map(bundle => ({ bundle, bundles: 0, revenue: 0, discount: 0 })) } : {}) } } : {}),
-    customers: [], arrivals, nextArrivalIndex: 0, returnVisits, returnCandidates: [],
+    completed: [], customers: [], arrivals, nextArrivalIndex: 0, returnVisits, returnCandidates: [],
     stats: { revenue: 0, sold: 0, ingredientCost: 0, burnt: 0, poorQuality: 0,
+      traffic: { level: save.stallLevel, overflow: 0, timedOut: 0, closing: 0, peak: 0,
+        personMs: 0, fullMs: 0, serviceMs: 0, missedEstimate: 0 },
       visits: 0, buyers: 0, lost: 0, satisfactionTotal: 0, soldByFlavor: { beans: 0, cream: 0 } },
   };
 }
@@ -510,6 +525,22 @@ export function operateSlot(save: Save, shift: Shift, target: number | Slot, ing
   return shift;
 }
 
+// Price the rejected opportunity without consuming gameplay random draws.
+function expectedPayment(shift: Shift, schedule: Schedule, returning?: CustomerType) {
+  const types = customer.types.filter(type => !returning || type.id === returning);
+  let total = 0;
+  for (const type of types) {
+    shift.orderOffersByType[type.id].forEach((offers, i) => {
+      for (const offer of offers) {
+        const units = offer.fixed ? 1 : customer.orderUnits[i]!;
+        const items = recipeCounts(recipeIds, id => (offer.items[id] ?? 0) * units, 0);
+        total += offer.chance * orderPrice(schedule, { items, bundleOrder: offer.fixed });
+      }
+    });
+  }
+  return total / types.length / customer.orderUnits.length;
+}
+
 export function tick(save: Save, shift: Shift, delta: number, random = Math.random): Shift {
   if (!Number.isFinite(delta) || delta <= 0 || shift.elapsed >= shift.duration) return shift;
   const elapsed = Math.min(shift.duration, shift.elapsed + delta);
@@ -517,15 +548,30 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
   let customers = [...shift.customers];
   let nextArrivalIndex = shift.nextArrivalIndex;
   const { personality } = save.currentStats;
+  const limit = stallAt(save.stallLevel).maxQueueSize;
+  const traffic = stats.traffic && { ...stats.traffic };
+  if (traffic) stats.traffic = traffic;
+  let completed = shift.completed;
+  let cursor = shift.elapsed;
   const expire = (time: number) => {
+    if (traffic) {
+      for (const c of customers) traffic.personMs += Math.min(time, c.deadline) - cursor;
+      if (customers.length >= limit) traffic.fullMs += Math.min(time, ...customers.map(c => c.deadline)) - cursor;
+      cursor = time;
+      for (const c of customers) if (c.deadline <= time) {
+        traffic.timedOut++;
+        completed = [...(completed ?? []), { ...c, paid: 0, at: c.deadline, outcome: 'timeout' }];
+      }
+    }
     const active = customers.filter(entry => entry.deadline > time);
     stats.lost += customers.length - active.length;
     customers = active;
   };
-  for (const arrival of shift.arrivals.slice(nextArrivalIndex)) {
+  while (nextArrivalIndex < shift.arrivals.length) {
+    const arrival = shift.arrivals[nextArrivalIndex]!;
     if (arrival > elapsed) break;
     expire(arrival);
-    if (customers.length < customer.queueLimit) {
+    if (customers.length < limit) {
       const returnType = shift.returnVisits[arrival];
       const type = returnType === undefined
         ? customer.types[Math.floor(random() * customer.types.length)]!
@@ -543,11 +589,15 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
         deadline: arrival + customer.patienceMs + personality * customer.personalityPatienceMs + type.patience,
         satisfaction: customer.maximumSatisfaction, returning: returnType !== undefined,
       });
+      if (traffic) traffic.peak = Math.max(traffic.peak, customers.length);
+    } else if (traffic) {
+      traffic.overflow++;
+      traffic.missedEstimate += expectedPayment(shift, save.schedule, shift.returnVisits[arrival]);
     }
     nextArrivalIndex++;
   }
   expire(elapsed);
-  return { ...shift, elapsed, nextArrivalIndex, customers, stats };
+  return { ...shift, elapsed, nextArrivalIndex, customers, completed, stats };
 }
 
 export function sell(save: Save, shift: Shift, id: number): Shift {
@@ -595,8 +645,10 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
     food: recipeCounts(recipeState(save).active, id => (shift.food[id] ?? []).slice(entry.items[id] ?? 0), []),
     returnCandidates: satisfaction >= customer.returnVisit.minimumSatisfaction
       ? [...shift.returnCandidates, entry.type] : shift.returnCandidates,
+    completed: [...(shift.completed ?? []), { ...entry, paid: payment, at: shift.elapsed, outcome: 'sold' }],
     customers: shift.customers.filter(item => item.id !== id), stats: {
-      ...shift.stats, buyers: shift.stats.buyers + 1, sold: shift.stats.sold + entry.quantity,
+      ...shift.stats, traffic: shift.stats.traffic && { ...shift.stats.traffic,
+        serviceMs: shift.stats.traffic.serviceMs + shift.elapsed - entry.arrival }, buyers: shift.stats.buyers + 1, sold: shift.stats.sold + entry.quantity,
       revenue: shift.stats.revenue + payment, soldByFlavor: recipeCounts(recipeIds.filter(id => soldIds.includes(id) || (shift.stats.soldByFlavor?.[id] ?? 0) > 0),
         id => (shift.stats.soldByFlavor?.[id] ?? 0) + (entry.items[id] ?? 0), 0),
       revenueByFlavor: recipeCounts(recipeIds.filter(id => recipeMetrics?.[id]?.revenue), id => recipeMetrics?.[id]?.revenue ?? 0, 0), satisfactionTotal: shift.stats.satisfactionTotal + satisfaction,
@@ -634,7 +686,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
     }
   }
   const stats = {
-    ...shiftStats, ingredientCost: shiftStats.ingredientCost - refund, lost: shiftStats.lost + shift.customers.length,
+    ...shiftStats, traffic: shiftStats.traffic && { ...shiftStats.traffic, closing: shift.customers.length }, ingredientCost: shiftStats.ingredientCost - refund, lost: shiftStats.lost + shift.customers.length,
     waste: wasteBreakdown.burnt + wasteBreakdown.poorQuality + wasteBreakdown.unsold + wasteBreakdown.unfinished,
   };
   const { living, upkeep } = expenses;

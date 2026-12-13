@@ -62,12 +62,12 @@ async function run() {
       await button('1번 슬롯 뒤집기').click();
       await device(1).click();
       await button('1번 슬롯 뒤집기').waitFor();
-      await device(6).filter({ hasText: '완성 1' }).waitFor();
+      await page.getByRole('button', { name: /틀 6 · .*완성 1 ·/ }).waitFor();
       await button('일시 정지').click();
       await snapshot('dev006');
       await page.reload();
       await button('영업 재개').waitFor();
-      await device(6).filter({ hasText: '완성 1' }).waitFor();
+      await page.getByRole('button', { name: /틀 6 · .*완성 1 ·/ }).waitFor();
       assert.deepEqual(errors, []);
       console.log('DEV-006 web OK');
       return;

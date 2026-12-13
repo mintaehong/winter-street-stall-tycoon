@@ -13,4 +13,5 @@ export const stalls = [
   stall(5, '전설의 포장마차', 1_300_000, 36_000, 6, 15, 6, 5, 12),
 ] as const;
 
+export const baseStorageKg = 18;
 export const stallAt = (level: StallLevel) => stalls[level - 1]!;

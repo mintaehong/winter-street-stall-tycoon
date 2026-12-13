@@ -4,6 +4,7 @@ import { completedDays, durationLabel, totalOperatingDays, winterDate } from '..
 import type { ReactNode } from 'react';
 import { pochaArt } from '../components/pochaArt';
 import { useFonts } from 'expo-font';
+import { stallAt, baseStorageKg } from '../config/stalls';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, ImageBackground } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, colors, Heading, Note, time, won } from '../components/ui';
@@ -20,7 +21,7 @@ const titles = {
 };
 export type PrepPanel = keyof typeof titles | 'ingredients' | 'recipes' | 'collection';
 
-const fonts = { PrepBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf') };
+const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 const menu = [
   ['ingredients', '재료 · 재고', prepArt.icon_sales_basket],
   ['prices', '판매 가격', prepArt.icon_coin_gold],
@@ -59,6 +60,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           </View>
           <Text accessibilityRole="header" accessibilityLabel="영업 준비" style={styles.shop}>Lv.{save.stallLevel}  {save.character.shop}</Text>
           <Text style={styles.cash}>{won(save.cash)}</Text>
+          <Note>대기 {stallAt(save.stallLevel).maxQueueSize}명 · 재료 보관 {baseStorageKg * stallAt(save.stallLevel).storageMultiplier}kg</Note>
           <Note>필수 지출 {won(forecast.expenses.total)} · 생활비 {won(forecast.expenses.living)} · 유지비 {won(forecast.expenses.upkeep)}</Note>
           <Pressable accessibilityRole="button" accessibilityLabel="예상 영업 상세보기" onPress={() => select('forecast')} style={styles.forecast}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>

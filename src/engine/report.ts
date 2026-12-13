@@ -70,6 +70,17 @@ export function report(save: Save, year?: number) {
     otherInvestment: aggregate(r => r.cashFlow?.otherInvestment),
     totalInvestment: aggregate(r => r.cashFlow?.investment), refunds: aggregate(r => r.cashFlow?.failureRefund),
     opening, cash, change: cash === undefined || opening === undefined ? undefined : cash - opening,
+    attempts: aggregate(r => r.traffic && r.visits + r.traffic.overflow),
+    overflow: aggregate(r => r.traffic?.overflow), timedOut: aggregate(r => r.traffic?.timedOut),
+    closing: aggregate(r => r.traffic?.closing),
+    completion: visits && aggregate(r => r.traffic && r.buyers) !== undefined
+      ? 100 * rows.reduce((sum, r) => sum + r.buyers, 0) / visits : undefined,
+    levels: complete && rows.every(r => r.traffic) ? Array.from(new Set(rows.map(r => r.traffic!.level))).map(level => {
+      const group = rows.filter(r => r.traffic!.level === level);
+      const sum = (read: (r: Result) => number) => group.reduce((n, r) => n + read(r), 0);
+      return { level, days: group.length, visits: sum(r => r.visits), buyers: sum(r => r.buyers),
+        overflow: sum(r => r.traffic!.overflow), revenue: sum(r => r.revenue) };
+    }) : undefined,
     visits, averageVisits: visits === undefined ? undefined : visits / days,
     buyers: aggregate(r => r.buyers), lost: aggregate(r => r.lost), waste: aggregate(r => r.waste),
     made, failed, best, success: made !== undefined && failed !== undefined && made + failed ? 100 * made / (made + failed) : undefined,

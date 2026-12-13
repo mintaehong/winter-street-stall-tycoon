@@ -55,12 +55,15 @@ function Details({ save, year, r, initialSection = -1 }: { save: Save; year?: nu
       <Fold key={label} title={year && index === 3 ? '신규 ' + label : label} hint={hints[index]!} icon={icons[index]!}
         expanded={open === index} toggle={() => setOpen(open === index ? -1 : index)}>
           {index === 0 && <Lines rows={[
-            ['완료 영업일', r.days, '일'], ['생존 영업일', r.survived, '일'], ['판매', r.sold, '개'], ['방문', r.visits, '명'], ['구매', r.buyers, '명'], ['이탈', r.lost, '명'],
+            ['완료 영업일', r.days, '일'], ['생존 영업일', r.survived, '일'], ['판매', r.sold, '개'], ['입장', r.visits, '명'], ['구매', r.buyers, '명'], ['입장 후 이탈', r.lost, '명'],
+            ['방문 시도', r.attempts, '명'], ['만석', r.overflow, '명'], ['시간 초과', r.timedOut, '명'],
+            ['마감 미처리', r.closing, '명'], ['주문 완료율', r.completion, '%'],
             ['제조 성공', r.made, '개'], ['제조 실패', r.failed, '개'], ['제조 성공률', r.success, '%'],
             ['최고 품질', r.best, '개'], ['폐기 (실패 포함)', r.waste, '개'], ['흑자', r.positive, '일'], ['적자', r.negative, '일'],
             ['일평균 방문', r.averageVisits, '명'], ['일평균 매출', average(r.revenue)], ['일평균 순이익', average(r.profit)],
             ['최고 일매출', r.peakRevenue], ['최고 일영업이익', r.peakOperating], ['최고 일순이익', r.peakProfit],
           ]} />}
+          {index === 0 && (r.levels?.map(v => <Note key={v.level}>Lv.{v.level} · {v.days}일 · 입장 {v.visits}명 · 구매 {v.buyers}명 · 만석 {v.overflow}명 · 매출 {format(v.revenue)}</Note>) ?? <Note>규모별 실적 데이터 없음</Note>)}
           {index === 1 && <>
             <Note>손익 · 실패와 폐기 손실은 재료 원가에 포함됩니다.</Note>
             <Lines rows={[
@@ -285,8 +288,8 @@ type BookProps = {
   proceed?: () => void; title?: () => void; busy?: boolean; error?: string | null;
 };
 const fonts = {
-  LedgerRegular: require('../../assets/pocha/ui003/fonts/NanumSquareRoundR.ttf'),
-  LedgerBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf'),
+  LedgerRegular: require('../../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
+  LedgerBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
 };
 
 export function Book({ save, mode, back, proceed, title, busy, error }: BookProps) {

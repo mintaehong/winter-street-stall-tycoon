@@ -32,7 +32,16 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
       ['마감 때 남은 완성품', waste.unsold + '개'],
       ['마감 때 제조 중', waste.unfinished + '개'],
     ] : []),
-    ['방문 고객', result.visits + '명'], ['구매 고객', result.buyers + '명'], ['이탈 고객', result.lost + '명'],
+    ...(result.traffic ? [
+      ['방문 시도', result.visits + result.traffic.overflow + '명'], ['만석', result.traffic.overflow + '명'],
+      ['시간 초과', result.traffic.timedOut + '명'], ['마감 미처리', result.traffic.closing + '명'],
+      ['평균 / 최대 대기', (result.elapsedMs ? (result.traffic.personMs / result.elapsedMs).toFixed(1) : '—') + ' / ' + result.traffic.peak + '명'],
+      ['만석 시간 비율', result.elapsedMs ? (100 * result.traffic.fullMs / result.elapsedMs).toFixed(1) + '%' : '—'],
+      ['주문 완료율', result.visits ? (100 * result.buyers / result.visits).toFixed(1) + '%' : '—'],
+      ['평균 구매 대기', result.buyers ? (result.traffic.serviceMs / result.buyers / 1000).toFixed(1) + '초' : '—'],
+      ['만석 예상 결제액 (참고)', won(Math.round(result.traffic.missedEstimate))],
+    ] : [['방문·이탈 상세', '데이터 없음']]),
+    ['입장 고객', result.visits + '명'], ['구매 고객', result.buyers + '명'], ['입장 후 이탈', result.lost + '명'],
     ['고객 평균 만족도', result.buyers ? result.satisfaction + '점' : '—'],
   ];
   const mandatory = [

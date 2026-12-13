@@ -15,3 +15,6 @@ docs/development/*
 !docs/development/DEV-006.1-report.md
 !docs/development/DEV-006.1/
 !tests/dev006.cjs
+docs/development/*
+
+*.zip

@@ -12,7 +12,9 @@ module.exports = async (page, url, snapshot) => {
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(250);
+      if (screen === 'rush' && width === 568) await page.getByText('1–3', { exact: true }).waitFor();
       for (const control of controls) {
+        if (screen === 'tail') await control.scrollIntoViewIfNeeded();
         const box = await control.boundingBox();
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.width >= 44 && box.height >= 44 &&
           box.x + box.width <= width + 0.5 && box.y + box.height <= height + 0.5,
@@ -31,6 +33,93 @@ module.exports = async (page, url, snapshot) => {
   await button('새로운 게임').waitFor();
   await capture('title', [button('새로운 게임')]);
   let save = newGame({ owner: '겨울', shop: '눈꽃 붕어빵', stats: defaultStats });
+  if (process.env.LANDSCAPE === 'followup') {
+    await page.setViewportSize({ width: 844, height: 390 });
+    for (const [name, state] of [['saved', save], ['result', { ...save, phase: 'runComplete', endReason: 'bankrupt' }]]) {
+      await page.evaluate(data => localStorage.setItem('winter-stall.save', data), encodeGame(state, {}));
+      await page.reload();
+      await page.getByRole('button', { name: name === 'saved' ? /^이어하기 ·/ : /^결과 확인 ·/ }).waitFor();
+      await page.waitForTimeout(300);
+      await snapshot(name + '-844x390');
+    }
+    for (const [name, cash, batter] of [['funds', 5000, 24], ['exact', 125200, 12]]) {
+      await seed({ ...save, cash, ingredients: { batter, beans: 30, cream: 0 } });
+      await button('재료 주문 · 보유 재고').click();
+      const add = button('반죽 주문 수량 늘리기');
+      await add.click();
+      await add.click();
+      if (name === 'exact') await add.click();
+      await page.getByText(name === 'exact' ? /보관 한도 도달/ : /자금 5,000원 부족/).waitFor();
+      assert.equal(await button('주문하기').isEnabled(), name === 'exact');
+      await snapshot(name + '-844x390');
+      await button('반죽 주문 수량 줄이기').click();
+      assert.ok(await button('주문하기').isEnabled());
+      await page.goto(url);
+      await button('새로운 게임').waitFor();
+    }
+    const large = require('./dev006.cjs')(5);
+    let rush = startShift(large);
+    rush.arrivals = Array.from({ length: 15 }, (_, i) => i + 1);
+    rush = tick(large, rush, 100);
+    const timing = cookTiming(large.currentStats.cooking);
+    rush = tick(large, rush, timing.burn);
+    Object.assign(rush.slots[0], { phase: 'cook', flavor: 'beans', since: rush.elapsed - timing.ideal, quality: 90 });
+    Object.assign(rush.slots[1], { phase: 'flipped', flavor: 'beans', since: rush.elapsed - timing.ready, quality: 90 });
+    Object.assign(rush.slots[2], { phase: 'burnt' });
+    rush.customers[14].deadline = rush.elapsed + 4000;
+    rush.customers[14].items = { beans: 2, cream: 1 };
+    rush.customers[14].quantity = 3;
+    await page.setViewportSize({ width: 568, height: 320 });
+    await seed(large, rush);
+    await button('영업 재개').waitFor();
+    await page.getByRole('button', { name: /틀 1 .*뒤집기 1 · 완성 1 · 위험 1 · 탐 1/ }).waitFor();
+    await button('다음 주문').click();
+    await page.waitForTimeout(650);
+    await page.getByText('13–15', { exact: true }).waitFor();
+    await page.getByText('4초 !', { exact: true }).waitFor();
+    await snapshot('urgent-568x320');
+    return;
+  }
+  if (process.env.LANDSCAPE === 'capacity') {
+    assert.ok(await button('이어하기').isDisabled());
+    await button('설정').click();
+    await button('닫기').click();
+    await seed(save);
+    await button('재료 주문 · 보유 재고').click();
+    const add = button('반죽 주문 수량 늘리기');
+    await add.click();
+    await add.click();
+    assert.ok(await button('주문하기').isEnabled());
+    await add.click();
+    assert.ok(await button('주문하기').isDisabled());
+    await capture('storage', [button('주문하기')]);
+    await button('반죽 주문 수량 줄이기').click();
+    assert.ok(await button('주문하기').isEnabled());
+    await page.goto(url);
+    await button('새로운 게임').waitFor();
+    const large = require('./dev006.cjs')(5);
+    large.ingredients = { batter: 1350, beans: 1350, cream: 0 };
+    let rush = startShift(large);
+    rush.arrivals = Array.from({ length: 16 }, (_, i) => i + 1);
+    for (let i = 0; i < 36; i++) for (const id of ['batter', 'beans', 'batter']) rush = operateSlot(large, rush, i, id);
+    rush = tick(large, rush, 100);
+    await seed(large, rush);
+    await button('영업 재개').waitFor();
+    const orders = page.getByRole('button', { name: /번째 주문/ });
+    assert.equal(await orders.count(), 15);
+    await capture('rush', [orders.first(), button('영업 재개'), button('영업 마감'),
+      ...await page.getByRole('button', { name: /^\d+번 슬롯/ }).all(),
+      ...await page.getByRole('button', { name: /^틀 \d+ ·/ }).all(), button('슈크림 선택')]);
+    await page.getByRole('button', { name: /틀 6 · 제조/ }).click();
+    await capture('tail', [orders.last()]);
+    await button('이전 주문').click();
+    await page.waitForTimeout(500);
+    const before = (await orders.last().boundingBox()).x;
+    await button('다음 주문').click();
+    await page.waitForTimeout(500);
+    assert.ok((await orders.last().boundingBox()).x < before);
+    return;
+  }
   await seed(save);
   await button('영업 시작').waitFor();
   await capture('prep', [button('영업 시작'), button('설정')]);
@@ -60,7 +149,7 @@ module.exports = async (page, url, snapshot) => {
   const slots = page.getByRole('button', { name: /^\d+번 슬롯/ });
   const orders = page.getByRole('button', { name: /번째 주문/ });
   assert.equal(await slots.count(), 6);
-  assert.equal(await orders.count(), balance.customer.queueLimit);
+  assert.equal(await orders.count(), 3);
   await capture('service', [...await slots.all(), ...await orders.all(), button('영업 재개'), button('영업 마감')]);
 
   await page.clock.install();

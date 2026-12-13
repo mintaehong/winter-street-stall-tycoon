@@ -60,7 +60,7 @@ export const balance = {
       { label: '밤', from: 20, to: 24, perHour: 0.85 },
     ],
     priceSensitivity: 1.25, forecastServiceShare: 0.55,
-    queueLimit: 5, patienceMs: 32_000, personalityPatienceMs: 1_100, orderUnits: [1, 1, 1, 2],
+    patienceMs: 32_000, personalityPatienceMs: 1_100, orderUnits: [1, 1, 1, 2],
     minimumSatisfaction: 0, maximumSatisfaction: 100, personalityBonus: 2, waitPenalty: 30,
     returnVisit: { minimumSatisfaction: 80, chance: 0.55, dailyLimit: 2, fromProgress: 0.2, untilProgress: 0.8 },
     types: [

@@ -9,7 +9,7 @@ import { hours, randomStats, remaining } from '../src/engine/character';
 import { recipeIds, titleTargets } from '../src/config/progression';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes } from '../src/engine/progression';
-import { bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
+import { storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
 import type { Save, Shift } from '../src/types/game';
 
 const character = { owner: '하늘', shop: '눈꽃 골목', stats: defaultStats };
@@ -351,7 +351,7 @@ test('orders require complete quantities and cannot be sold twice or after expir
   assert.equal(arrived.stats.visits, 2);
   assert.deepEqual(arrived.customers.map(customer => customer.id), [1, 2]);
   const crowd = { ...start, arrivals: Array.from({ length: 6 }, (_, index) => 20_000 + index * 100) };
-  assert.equal(tick(save, crowd, 21_000, random).customers.length, balance.customer.queueLimit);
+  assert.equal(tick(save, crowd, 21_000, random).customers.length, 3);
   assert.equal(entry.quantity, 3);
   assert.equal(sell(save, arrived, entry.id), arrived);
   const cooked = cook(save, arrived, 3);
@@ -1272,4 +1272,58 @@ test('last day separates all investments and honors the last shared portion', ()
   assert.equal(report(final).equipmentCost, 50000);
   assert.equal(final.history[0]?.cashFlow?.investment, 330000);
   assert.equal(final.history[0]?.wasteBreakdown?.unfinished, 1);
+});
+
+test('capacity by level, atomic mixed orders and immediate expansion', () => {
+  for (const stallLevel of [1, 2, 3, 4, 5] as const) {
+    const save = { ...makeSave(), cash: 5000000, stallLevel, ingredients: { batter: 0, beans: 0, cream: 0 } };
+    const max = [18, 36, 72, 126, 216][stallLevel - 1]!;
+    const order = { batter: 1, beans: 1, cream: max - 8 };
+    assert.equal(storage(save, order).remaining, 0);
+    assert.equal(buyIngredientOrder(save, { ...order, beans: 2 }), save);
+    const full = buyIngredientOrder(save, order);
+    assert.equal(storage(full).used, max);
+    assert.equal(buyIngredients(full, 'cream'), full);
+    if (stallLevel === 1) {
+      const larger = expandStall(full, 1, 2);
+      assert.deepEqual(larger.ingredients, full.ingredients);
+      assert.equal(storage(larger).remaining, 18);
+      assert.notEqual(buyIngredients(larger, 'beans'), larger);
+    }
+  }
+});
+
+test('customer identity, independent deadlines, admission and checkpoint accounting', () => {
+  for (const stallLevel of [1, 2, 3, 4, 5] as const) {
+    const save = { ...makeSave(), stallLevel };
+    const n = [3, 5, 7, 10, 15][stallLevel - 1]!;
+    const arrivals = Array.from({ length: n + 2 }, (_, i) => i + 1);
+    let s = tick(save, { ...startShift(save), arrivals, returnVisits: {} }, n + 1, () => 0);
+    assert.equal(s.customers.length, n);
+    assert.equal(s.stats.traffic!.overflow, 1);
+    assert.ok(s.stats.traffic!.missedEstimate > 0);
+    s.food.beans = Array(12).fill(90);
+    const target = s.customers[1]!;
+    s = sell(save, s, target.id);
+    assert.equal(s.completed![0]!.paid, s.stats.revenue);
+    assert.equal(sell(save, s, target.id), s);
+    s = tick(save, s, 1, () => 0);
+    assert.equal(s.customers.length, n);
+    const restored = decodeGame(encodeGame(save, {}, s)).shift!;
+    assert.deepEqual(restored.customers, s.customers);
+    assert.equal(sell(save, restored, target.id), restored);
+    const deadline = s.customers[0]!.deadline;
+    s = tick(save, { ...restored, arrivals: [...arrivals, deadline] }, deadline - s.elapsed, () => 0);
+    assert.equal(s.customers.length, n);
+    assert.equal(s.stats.traffic!.timedOut, 1);
+    const closed = settle(save, s);
+    const r = report(closed);
+    assert.equal(r.attempts, n + 3);
+    assert.equal(r.closing, n);
+    assert.equal(r.buyers, 1);
+    assert.equal(r.timedOut, 1);
+    assert.equal(r.overflow, 1);
+    delete closed.history[0]!.traffic;
+    assert.equal(report(closed).attempts, undefined);
+  }
 });

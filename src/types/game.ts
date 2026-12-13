@@ -13,7 +13,12 @@ export type Schedule = {
   open: number; close: number; price?: number; unitPrices?: FlavorMap<number>;
   mixedDiscount?: number; bundle?: Bundle; bundles?: Bundle[];
 };
+export type Traffic = {
+  level: StallLevel; overflow: number; timedOut: number; closing: number;
+  peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
+};
 export type DayStats = {
+  traffic?: Traffic;
   revenue: number; sold: number; ingredientCost: number; waste: number;
   soldByFlavor?: FlavorMap<number>;
   revenueByFlavor?: FlavorMap<number>;
@@ -97,6 +102,7 @@ export type Shift = {
   foodCosts?: FlavorMap<number[]>;
   soldIngredientCost?: number; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
+  completed?: (Customer & { paid: number; at: number; outcome: 'sold' | 'timeout' })[];
   customers: Customer[]; arrivals: number[]; nextArrivalIndex: number;
   returnVisits: Partial<Record<number, CustomerType>>; returnCandidates: CustomerType[];
   mixedSales?: MixedSales;

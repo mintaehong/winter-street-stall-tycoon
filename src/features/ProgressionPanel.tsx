@@ -12,8 +12,8 @@ import { useGame } from '../stores/game';
 import type { Save, TitleCollection } from '../types/game';
 
 const fonts = {
-  CollectionBold: require('../../assets/pocha/ui003/fonts/NanumSquareRoundB.ttf'),
-  CollectionRegular: require('../../assets/pocha/ui003/fonts/NanumSquareRoundR.ttf'),
+  CollectionBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
+  CollectionRegular: require('../../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
 };
 const artwork = Object.values(art);
 const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium' });
