@@ -1,3 +1,4 @@
+import { fameEnabled } from '../config/fame';
 import { balance, ingredientKeys, type Flavor, type Ingredient } from '../config/balance';
 import { basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
 import type { Career, FlavorMap, RecipeMetrics, RecipeProgress, Save, Shift, TitleCollection } from '../types/game';
@@ -28,7 +29,12 @@ export function recordRecipe(metrics: RecipeProgress['metrics'] | undefined, id:
   return { ...metrics, [id]: next };
 }
 
-export function masteryProgress(save: Save, metric: 'sold' | 'best', shift?: Shift) {
+export function masteryProgress(save: Save, metric: 'sold' | 'best' | 'made', shift?: Shift) {
+  if (metric === 'made') {
+    const made = (metrics: Shift['recipeMetrics']) =>
+      Object.values(metrics ?? {}).reduce((sum, row) => sum + row.made, 0);
+    return made(recipeState(save).metrics) + made(shift?.recipeMetrics);
+  }
   if (metric === 'sold') return save.totalSold + (shift?.stats.sold ?? 0);
   return careerState(save).bestMade + Object.values(shift?.recipeMetrics ?? {}).reduce((sum, row) => sum + row.best, 0);
 }
@@ -37,7 +43,9 @@ export function pendingMastery(save: Save, shift?: Shift) {
   const state = recipeState(save);
   return productRecipes(save.productId ?? 'fish').filter(id => {
     const rule = recipes[id].unlock;
-    return rule.kind === 'mastery' && !state.unlocked.includes(id) && masteryProgress(save, rule.metric, shift) >= rule.count;
+    return rule.kind === 'mastery' && !state.unlocked.includes(id) && (
+      masteryProgress(save, rule.metric, shift) >= rule.count ||
+      ('alternativeMade' in rule && masteryProgress(save, 'made', shift) >= rule.alternativeMade));
   });
 }
 
@@ -106,6 +114,7 @@ export function earnedTitles(save: Save): TitleId[] {
   const career = careerState(save);
   const last = save.history.at(-1);
   const unlocked: TitleId[] = [];
+  if (fameEnabled && career.initialStats.location === 1 && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
   if (save.totalSold >= 1) unlocked.push('firstSale');
   if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');
   if (career.initialStats.capital === 1 && netAssets(save) >= titleTargets.assets) unlocked.push('comebackCapital');

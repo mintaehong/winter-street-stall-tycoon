@@ -1,4 +1,6 @@
 ﻿import { useState } from 'react';
+import { stageAt } from '../engine/fame';
+import { fameEnabled } from '../config/fame';
 import { Image, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Button, won } from '../components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -63,6 +65,15 @@ function Details({ save, year, r, initialSection = -1 }: { save: Save; year?: nu
             ['일평균 방문', r.averageVisits, '명'], ['일평균 매출', average(r.revenue)], ['일평균 순이익', average(r.profit)],
             ['최고 일매출', r.peakRevenue], ['최고 일영업이익', r.peakOperating], ['최고 일순이익', r.peakProfit],
           ]} />}
+          {index === 0 && fameEnabled && <>
+            <Lines rows={[
+              [year ? '연초 유명세' : '시작 유명세', r.fameStart, '점'],
+              [year ? '연말 유명세' : '종료 유명세', r.fameEnd, '점'],
+              ['유명세 변화', r.fameChange, '점'], [year ? '연간 최고 유명세' : '회차 최고 유명세', r.famePeak, '점'],
+            ]} />
+            <Note>최고 단계 · {r.famePeak === undefined ? missing : stageAt(r.famePeak).name}</Note>
+            {year && <Note>회차 최고 · {r.runPeak === undefined ? missing : r.runPeak + '점 (' + stageAt(r.runPeak).name + ')'}</Note>}
+          </>}
           {index === 0 && (r.levels?.map(v => <Note key={v.level}>Lv.{v.level} · {v.days}일 · 입장 {v.visits}명 · 구매 {v.buyers}명 · 만석 {v.overflow}명 · 매출 {format(v.revenue)}</Note>) ?? <Note>규모별 실적 데이터 없음</Note>)}
           {index === 1 && <>
             <Note>손익 · 실패와 폐기 손실은 재료 원가에 포함됩니다.</Note>

@@ -280,7 +280,8 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                 {remaining < 0 ? '! 보관 용량 ' + kg(-remaining) + ' 초과' : remaining === 0 ? '보관 한도 도달' : '남은 용량 ' + kg(remaining)}
                 {shortCash ? ' · 자금 ' + won(orderTotal - save.cash) + ' 부족' : ''}
               </Label>
-              {(remaining < 0 || shortCash) && <Label style={styles.footerNote}>주문 수량을 줄여 주세요.</Label>}
+              {(remaining < 0 || shortCash) && <Label style={styles.footerNote}>{storageKg > max
+                ? '기존 재료는 유지됩니다. 재고를 사용해 공간을 확보하세요.' : '주문 수량을 줄여 주세요.'}</Label>}
             </View>}
             {(receipt || error) && shopping && <Label accessibilityLiveRegion="polite" style={[styles.receipt, error ? styles.red : styles.green]}>
               {error ?? receipt}

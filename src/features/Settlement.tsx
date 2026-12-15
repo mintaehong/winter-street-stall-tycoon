@@ -1,3 +1,5 @@
+import { fameEnabled } from '../config/fame';
+import { stageAt } from '../engine/fame';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Heading, Note, won } from '../components/ui';
 import { recipeIds, recipes } from '../config/progression';
@@ -12,7 +14,19 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
   const mixed = result.mixedSales;
   const { phase } = save;
   const { expenses, payment, cashFlow } = result;
+  const f = fameEnabled ? result.fame : undefined;
+  const signed = (n: number) => (n > 0 ? '+' : '') + n;
   const operations = [
+    ...(f ? [
+      ['오늘의 유명세 변화', signed(f.delta)],
+      ['개점 → 마감', f.start + ' → ' + f.score + '점'],
+      ...(f.gain - f.loss !== f.delta ? [['점수 한도 조정', signed(f.delta - f.gain + f.loss)]] : []),
+      ['정상 판매', signed(f.sales)], [f.service < 0 ? '낮은 주문 완료율' : '주문 처리', signed(f.service)],
+      [f.qualityCarry === undefined ? '제조 품질' : '판매품 품질', signed(f.quality)],
+      ...(f.qualityCarry === undefined ? [] : [['품질 이월', f.qualityCarry.toFixed(3) + '점'],
+        ['일일 획득 한도 조정', signed(f.gain - f.sales - Math.max(f.service, 0) - f.quality)]]), ['제조 실패', signed(f.failure)],
+      [stageAt(f.start) === stageAt(f.score) ? '단계 유지' : f.delta > 0 ? '단계 상승' : '단계 하락', stageAt(f.score).name],
+    ] : []),
     ['총매출', won(result.revenue)], ['판매한 붕어빵', result.sold + '개'],
     ...(mixed ? [
       ['조합 판매', mixed.bundles + '묶음'],

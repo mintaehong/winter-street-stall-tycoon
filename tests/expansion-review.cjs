@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict');
+const { defaultStats } = require('../.test-build/src/config/balance');
+const { newGame } = require('../.test-build/src/engine/game');
+const { encodeGame } = require('../.test-build/src/stores/checkpoint');
+
+module.exports = async (page, url, snapshot) => {
+  const save = newGame({owner:'겨울',shop:'검수',stats:defaultStats});
+  save.cash=200000;
+  const button = name => page.getByRole('button',{name});
+  await page.addInitScript(data => localStorage.setItem('winter-stall.save',data),encodeGame(save,{}));
+  page.setDefaultTimeout(8000);
+  for (const [width,height] of [[568,320],[667,375],[844,390],[932,430],[1024,768]]) {
+    await page.setViewportSize({width,height});
+    await page.goto(url+'/game');
+    await button('가게 관리').waitFor();
+    await snapshot('prep-'+width);
+    await button('가게 관리').click();
+    await button('확장 검토').waitFor();
+    await snapshot('manager-'+width);
+    await button('확장 검토').click();
+    const approve = button('150,000원 결제하고 Lv.2 확장 확정');
+    const hold = button('확장 보류');
+    const bounds = async b => {
+      const r=await b.boundingBox();
+      assert.ok(r && r.x>=0 && r.x+r.width<=width && r.y>=0 && r.y+r.height<=height);
+      return r.y;
+    };
+    const y = await bounds(approve);
+    await bounds(hold);
+    await snapshot('expansion-'+width);
+    await button('계획 +1대').click();
+    await page.getByText(/84,000원 부족/).waitFor();
+    await page.getByText(/임시 예비금/).scrollIntoViewIfNeeded();
+    assert.equal(await bounds(approve),y);
+    await snapshot('reserve-'+width);
+    await hold.click();
+    await button('확장 검토').click();
+    await button('계획 +1대').click();
+    await approve.click();
+    await page.getByText(/천막 노점 확장 완료/).waitFor();
+    const result=await page.evaluate(()=>JSON.parse(localStorage.getItem('winter-stall.save')).save);
+    assert.equal(result.cash,50000);
+    assert.equal(result.equipment.length,1);
+    assert.equal(result.expansions.length,1);
+    await page.getByText(/1일차 · Lv.1/).scrollIntoViewIfNeeded();
+    await snapshot('history-'+width);
+    await button('닫기').click();
+    await button('영업 시작').click();
+    await button('2홈 동시 조작').click();
+    const pair = action => button('1+4번 슬롯 '+action).first();
+    await button('반죽 선택').click();
+    await pair('반죽 넣기').click();
+    await button('팥 선택').click();
+    await pair('팥 넣기').click();
+    await button('반죽 선택').click();
+    await pair('반죽 덮기').click();
+    await snapshot('pair-'+width);
+    await pair('뒤집기').click();
+    for (const i of [1,4]) await button(i+'번 슬롯 완성 · 회수').click();
+    await page.getByText('완성 재고 2개').waitFor();
+    console.log(width,'OK');
+  }
+};

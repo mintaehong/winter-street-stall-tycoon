@@ -1,3 +1,5 @@
+import { initialFame, influx, scoreDay, qualityCredit } from './fame';
+import { fameEnabled } from '../config/fame';
 import { stallAt, baseStorageKg } from '../config/stalls';
 import { balance, ingredientKeys, unitCost, type Flavor, type Ingredient } from '../config/balance';
 import { recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
@@ -19,7 +21,7 @@ export function newGame(character: Character): Save | null {
   const { initialStock } = fish;
   const { owner, shop, stats } = character;
   return {
-    equipment: [starter()], stallLevel: 1, expansions: [],
+    fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash: finance.baseCash + (stats.capital - 1) * finance.capitalStep - finance.machine - initialStock * unitCost,
@@ -162,7 +164,7 @@ export function currentWeather(save: Save) {
   return weather[save.weather ?? 'clear'];
 }
 
-function planVisits(save: Save) {
+function planVisits(save: Save, growth = influx(save)) {
   const { looks, location, luck } = save.currentStats;
   const baseline = balance.character.base;
   const traffic = customer.arrivalBase + looks * customer.looksChance + location * customer.locationChance;
@@ -177,7 +179,7 @@ function planVisits(save: Save) {
     const from = Math.max(open, band.from);
     const to = Math.min(close, band.to);
     const hours = to - from;
-    return { label: band.label, from, to, expected: hours * band.perHour * demand,
+    return { label: band.label, from, to, expected: hours * band.perHour * demand * growth.multiplier,
       startMs: (from - open) * msPerHour, spanMs: hours * msPerHour };
   });
 }
@@ -399,14 +401,18 @@ export function startShift(save: Save, random = Math.random): Shift {
   const bundles = getBundles(save.schedule);
   const singleBundle = bundles.length === 1 ? bundles[0] : undefined;
   const visitWindowMs = customer.visitWindowMinutes * clock.realMs / clock.gameMinutes;
-  for (const period of planVisits(save)) {
+  const growth = influx(save);
+  for (const period of planVisits(save, growth)) {
     if (period.spanMs <= 0) continue;
     const windows = Math.ceil(period.spanMs / visitWindowMs);
     const windowMs = period.spanMs / windows;
-    const chance = period.expected / windows;
+    // Preserve the original Bernoulli draw below one visitor per window.
+    const expected = period.expected / windows;
+    const guaranteed = Math.floor(expected);
     for (let index = 0; index < windows; index++) {
-      if (random() < chance) {
-        const offset = 0.25 + random() * 0.5;
+      const count = guaranteed + Number(random() < expected - guaranteed);
+      for (let n = 0; n < count; n++) {
+        const offset = (n + 0.25 + random() * 0.5) / count;
         arrivals.push(period.startMs + (index + offset) * windowMs);
       }
     }
@@ -426,7 +432,7 @@ export function startShift(save: Save, random = Math.random): Shift {
     arrivals.sort((left, right) => left - right);
   }
   return {
-    elapsed: 0, duration,
+    elapsed: 0, duration, openingUpkeep: stallAt(save.stallLevel).upkeep,
     cash: save.cash, ingredients: { ...save.ingredients }, ingredientLots: stockLots(save),
     slots: slotLayout(save.equipment).map(ids => ({ ...empty(), ...ids })),
     food: recipeCounts(recipeState(save).active, id => save.finishedReserve?.[id] ?? [], []),
@@ -436,8 +442,8 @@ export function startShift(save: Save, random = Math.random): Shift {
       rate: singleBundle ? 100 - singleBundle.pricePercent : save.schedule.mixedDiscount ?? 0,
       ...(singleBundle ? { bundle: singleBundle } : {}),
       ...(bundles.length > 1 ? { byBundle: bundles.map(bundle => ({ bundle, bundles: 0, revenue: 0, discount: 0 })) } : {}) } } : {}),
-    completed: [], customers: [], arrivals, nextArrivalIndex: 0, returnVisits, returnCandidates: [],
-    stats: { revenue: 0, sold: 0, ingredientCost: 0, burnt: 0, poorQuality: 0,
+    influx: growth, completed: [], customers: [], arrivals, nextArrivalIndex: 0, returnVisits, returnCandidates: [],
+    stats: { ...(fameEnabled ? { qualitySum: 0, qualityCount: 0 } : {}), revenue: 0, sold: 0, ingredientCost: 0, burnt: 0, poorQuality: 0,
       traffic: { level: save.stallLevel, overflow: 0, timedOut: 0, closing: 0, peak: 0,
         personMs: 0, fullMs: 0, serviceMs: 0, missedEstimate: 0 },
       visits: 0, buyers: 0, lost: 0, satisfactionTotal: 0, soldByFlavor: { beans: 0, cream: 0 } },
@@ -462,6 +468,28 @@ function productQuality(slot: { since: number; quality: number }, elapsed: numbe
   const late = Math.max(0, elapsed - slot.since - cookTiming(skill, graceBonus).ideal);
   const penalty = early ? fish.earlyTapQualityPenalty : late / 1000 * fish.delayPenaltyPerSecond;
   return Math.max(0, slot.quality - penalty);
+}
+
+export function operatePair(save: Save, shift: Shift, targets: readonly Slot[], ingredient: Ingredient): { shift: Shift; error?: string } {
+  const reject = (error: string) => ({ shift, error });
+  const [a, b] = targets;
+  if (!fameEnabled || shift.elapsed >= shift.duration) return reject('조작 불가');
+  if (targets.length !== 2 || !a || !b || a === b || !a.equipmentId || a.equipmentId !== b.equipmentId ||
+      !targets.every(slot => shift.slots.includes(slot))) return reject('같은 틀의 두 홈만 선택하세요');
+  if (a.phase !== b.phase) return reject('제조 상태가 달라요 · 개별 조작 사용');
+  if (a.phase === 'flipped' || targets.some(slot =>
+    slotStatus(slot, shift.elapsed, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt'))
+    return reject('회수·폐기는 개별 조작만 가능');
+  if ((a.phase === 'empty' || a.phase === 'batter') && (shift.ingredients[ingredient] ?? 0) < 2)
+    return reject('재료 부족 · 2개 필요');
+  // Stage both immutable transitions before committing any inventory changes.
+  let next = shift;
+  for (const slot of targets) {
+    const updated = operateSlot(save, next, slot, ingredient);
+    if (updated === next) return reject('재료 선택을 확인하세요');
+    next = updated;
+  }
+  return { shift: next };
 }
 
 export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
@@ -647,7 +675,12 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
       ? [...shift.returnCandidates, entry.type] : shift.returnCandidates,
     completed: [...(shift.completed ?? []), { ...entry, paid: payment, at: shift.elapsed, outcome: 'sold' }],
     customers: shift.customers.filter(item => item.id !== id), stats: {
-      ...shift.stats, traffic: shift.stats.traffic && { ...shift.stats.traffic,
+      ...shift.stats,
+      ...(fameEnabled ? {
+        qualityCount: (shift.stats.qualityCount ?? 0) + soldFood.length,
+        qualitySum: soldFood.reduce((sum, q) => sum + qualityCredit(q), shift.stats.qualitySum ?? 0),
+      } : {}),
+      traffic: shift.stats.traffic && { ...shift.stats.traffic,
         serviceMs: shift.stats.traffic.serviceMs + shift.elapsed - entry.arrival }, buyers: shift.stats.buyers + 1, sold: shift.stats.sold + entry.quantity,
       revenue: shift.stats.revenue + payment, soldByFlavor: recipeCounts(recipeIds.filter(id => soldIds.includes(id) || (shift.stats.soldByFlavor?.[id] ?? 0) > 0),
         id => (shift.stats.soldByFlavor?.[id] ?? 0) + (entry.items[id] ?? 0), 0),
@@ -656,8 +689,8 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
-export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save)): Save {
-  if (save.phase !== 'prep' || save.day > totalOperatingDays || save.history.at(-1)?.day === save.day) return save;
+export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep)): Save {
+  if (shift.influx.day !== save.day || save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.history.some(r => r.day === save.day)) return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
   const active = recipeState(save).active;
   const wasteBreakdown = { burnt, poorQuality, unsold: active.reduce((sum, id) => sum + (shift.food[id]?.length ?? 0), 0), unfinished: 0 };
@@ -704,8 +737,13 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
     const waste = (discarded.get(id) ?? 0) + failed;
     return made || waste ? [[id, { made, failed, best, discarded: waste }]] : [];
   }));
+  const metricsToday = Object.values(shiftMetrics ?? {});
+  const fame = fameEnabled ? scoreDay({ ...save.fame, score: shift.influx.score }, save.day, {
+    ...stats, made: metricsToday.reduce((n, row) => n + row.made, 0),
+    failed: wasteBreakdown.burnt + wasteBreakdown.poorQuality,
+  }) : undefined;
   const result = {
-    production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
+    fame: fame?.change, production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
     returnCandidates: shift.returnCandidates,
     mixedSales: shift.mixedSales,
     expiredIngredientCost,
@@ -728,7 +766,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save))
     id => save.finishedReserve?.[id] ?? [], []);
   const phase = bankrupt ? 'runComplete' : settlementPhase(save.day);
   const growth = save.growth ?? { since: save.day + 1, recipes: {}, titles: {} };
-  const next: Save = { ...save, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+  const next: Save = { ...save, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
     ingredientValues: undefined, phase, career, finishedReserve, prepSpending: undefined,
     survivedDays: save.day - Number(bankrupt),
     ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

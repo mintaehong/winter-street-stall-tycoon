@@ -1,4 +1,5 @@
 import { grill, usedSpace } from '../config/equipment';
+import { recentBusiness } from './report';
 import { balance } from '../config/balance';
 import type { DailyMandatoryExpenses, ExpensePayment, Save } from '../types/game';
 import { operatingYear, winterDay, totalOperatingDays } from './calendar';
@@ -46,10 +47,10 @@ export function expandStall(save: Save, from: StallLevel, to: StallLevel): Save 
       expansion: (spending?.expansion ?? 0) + next.cost } };
 }
 
-export function dailyExpenses(save: Save, day = save.day): DailyMandatoryExpenses {
+export function dailyExpenses(save: Save, day = save.day, upkeep = stallAt(save.stallLevel).upkeep): DailyMandatoryExpenses {
   const year = Math.min(finance.laterLiving.length + 1, operatingYear(day));
   const baseLiving = year === 1 ? finance.living : finance.laterLiving[year - 2]!;
-  return mandatoryExpenses(baseLiving, Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), stallAt(save.stallLevel).upkeep);
+  return mandatoryExpenses(baseLiving, Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), upkeep);
 }
 
 export function payExpenses(cashBefore: number, expenses: DailyMandatoryExpenses): ExpensePayment {
@@ -63,4 +64,20 @@ export function payExpenses(cashBefore: number, expenses: DailyMandatoryExpenses
 export function profitAndLoss(revenue: number, ingredientCost: number, expiredCost: number, expenses: DailyMandatoryExpenses) {
   const operatingProfit = revenue - ingredientCost - expiredCost;
   return { operatingProfit, profit: operatingProfit - expenses.total };
+}
+
+export function expansionPreview(save: Save, plannedGrills = 0) {
+  const next = stalls.at(save.stallLevel);
+  if (!next) return;
+  const available = next.maxCookingEquipment - usedSpace(save.equipment);
+  const count = Math.max(0, Math.min(available, Math.floor(plannedGrills)));
+  const equipment = count * grill.price;
+  const afterExpansion = save.cash - next.cost;
+  const balanceAfter = afterExpansion - equipment;
+  const expenses = dailyExpenses({ ...save, stallLevel: next.level });
+  const recent = recentBusiness(save);
+  // Round only the final reserve to a whole won.
+  const reserve = Math.ceil(expenses.total * 7 + (recent.spending ?? 0) * 3);
+  return { next, available, count, equipment, afterExpansion, balanceAfter, expenses, recent, reserve,
+    shortfall: Math.max(0, reserve - balanceAfter), surplus: Math.max(0, balanceAfter - reserve) };
 }

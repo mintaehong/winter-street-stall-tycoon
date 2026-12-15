@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { equipmentQuote, installGrill, expandStall } from '../engine/economy';
-import type { StallLevel } from '../config/stalls';
+import { starter } from '../config/equipment';
+import { operatingYear } from '../engine/calendar';
+import { defaultStats } from '../config/balance';
+import { stallAt, type StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
+import { buyIngredientOrder, newGame, nextDay, nextYear, operatePair, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
@@ -15,15 +18,21 @@ function recordTitles(save: Save, found: TitleId[]): Save {
     growth: growth && { ...growth, titles: { ...growth.titles, ...Object.fromEntries(found.map(id => [id, save.day])) } } };
 }
 
-const key = 'winter-stall.save';
+declare const __DEV__: boolean;
+const primary = 'winter-stall.save';
+const sandbox = primary + '.qa002';
+type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  testing: boolean;
+  review(request: Review | 'resume' | 'exit'): Promise<boolean>;
   purchaseEquipment(request: ReturnType<typeof equipmentQuote>): Promise<boolean>;
   expand(from: StallLevel, to: StallLevel): Promise<boolean>;
   save: Save | null; shift: Shift | null; loaded: boolean; busy: boolean; paused: boolean; error: string | null;
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
+  pair(targets: readonly Shift['slots'][number][], ingredient: Ingredient): string | undefined;
   start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
@@ -32,6 +41,7 @@ type State = {
 };
 
 export const useGame = create<State>((set, get) => {
+  let key = primary;
   let writes = Promise.resolve();
   let checkpointElapsed = 0;
   function write(snapshot: string) {
@@ -95,6 +105,45 @@ export const useGame = create<State>((set, get) => {
   }
 
   return {
+    testing: false,
+    async review(request) {
+      if (typeof __DEV__ === 'undefined' || !__DEV__ || get().busy || get().shift || get().save?.phase !== 'prep') return false;
+      set({ busy: true, error: null });
+      try {
+        await writes;
+        const target = request === 'exit' ? primary : sandbox;
+        let raw: string | null;
+        if (typeof request === 'string') {
+          raw = await AsyncStorage.getItem(target);
+        } else {
+          const { day, cash, level, count, score, load } = request;
+          if (!Object.values(request).every(Number.isSafeInteger) || day < 1 || day > 300 ||
+              cash < 0 || cash > 999999999999 || !stallAt(level) || count < 1 || count > stallAt(level).maxCookingEquipment ||
+              score < 0 || score > 1000 || load < 0 || load > 100) throw Error('Invalid review setup');
+          const save = newGame({ owner: '검수', shop: '검수 전용', stats: defaultStats })!;
+          const equipment = Array.from({length: count}, (_,i) =>
+            i ? { ...starter(), id: 'test-' + i, position: i+1, price: 0 } : starter());
+          Object.assign(save, { day, year: operatingYear(day), cash, equipment, stallLevel: level,
+            ingredients: { batter: 100, beans: 100, cream: 50 } });
+          Object.assign(save.fame, { score, peak: score });
+          const shift = load ? tick(save, { ...startShift(save),
+            arrivals: Array.from({length: load}, (_,i) => i+1), returnVisits: {} }, load) : undefined;
+          raw = encodeGame(save, {}, shift);
+        }
+        const { save, titles, shift } = decodeGame(raw);
+        if (!save) throw Error('Missing checkpoint');
+        if (typeof request !== 'string') await AsyncStorage.setItem(target, raw!);
+        key = target;
+        checkpointElapsed = shift?.elapsed ?? 0;
+        set({ testing: key === sandbox, save, titles, shift: shift ?? null, paused: !!shift, newTitles: [] });
+        return true;
+      } catch {
+        set({ error: '검수 전환 실패 · 저장 여부와 값을 확인하세요.' });
+        return false;
+      } finally {
+        set({ busy: false });
+      }
+    },
     save: null, shift: null, loaded: false, busy: false, paused: false, error: null, titles: {}, newTitles: [],
     async load() {
       if (get().loaded || get().busy) return;
@@ -155,6 +204,15 @@ export const useGame = create<State>((set, get) => {
         if (shift.elapsed >= shift.duration) void get().close();
         else if (shift.elapsed - checkpointElapsed >= balance.run.autosaveMs) checkpoint();
       }
+    },
+    pair(targets, ingredient) {
+      let error: string | undefined;
+      if (play((save, shift) => {
+        const result = operatePair(save, shift, targets, ingredient);
+        error = result.error;
+        return result.shift;
+      })) checkpoint();
+      return error;
     },
     slot(index, ingredient) {
       if (play((save, shift) => operateSlot(save, shift, index, ingredient))) checkpoint();

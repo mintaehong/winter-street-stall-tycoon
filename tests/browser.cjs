@@ -33,6 +33,16 @@ async function run() {
       await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: resolve(process.env.SCREENSHOT_DIR, name + '.png'), fullPage: true });
     };
+    if (process.env.QA_002) {
+      await require('./qa002.cjs')(page, 'http://127.0.0.1:' + server.address().port, snapshot);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.EXPANSION_REVIEW) {
+      await require('./expansion-review.cjs')(page, 'http://127.0.0.1:' + server.address().port, snapshot);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.LANDSCAPE) {
       await require('./landscape.cjs')(page, 'http://127.0.0.1:' + server.address().port, snapshot);
       assert.deepEqual(errors, []);
@@ -80,16 +90,30 @@ async function run() {
       const save = newGame({ owner: '겨울', shop: '눈꽃', stats: defaultStats });
       await page.addInitScript(data => {
         if (!localStorage.getItem('winter-stall.save')) localStorage.setItem('winter-stall.save', data);
-      }, encodeGame({ ...save, cash: process.env.DEV_005 === 'equipment' ? 800000 : 750000 }, {}));
+      }, encodeGame({ ...save, cash: process.env.DEV_005 === 'equipment' ? 450000 : 400000 }, {}));
       await page.goto(url + '/game');
       page.setDefaultTimeout(8000);
+      if (process.env.DEV_005 === 'release') {
+        await button('영업 시작').waitFor();
+        assert.equal(await button('가게 관리').count(), 0);
+      }
       await button('설정').click();
       const manager = page.getByRole('button', { name: /가게 관리/ });
       if (process.env.DEV_005 === 'release') {
         await button('타이틀').waitFor();
         assert.equal(await manager.count(), 0);
+        assert.equal(await button('개발 검수').count(), 0);
+        await button('닫기').click();
+        await button('영업 시작').click();
+        await button('반죽 선택').waitFor();
+        assert.equal(await button('2홈 동시 조작').count(), 0);
+        await button('영업 마감').click();
+        await button('다음 날 준비').waitFor();
+        const end = await page.evaluate(()=>JSON.parse(localStorage.getItem('winter-stall.save')).save);
+        assert.equal(end.history[0].fame,undefined);
+        assert.equal(end.history[0].qualityCount,undefined);
       } else {
-        await manager.click();
+        await page.getByRole('button', {name:/가게 관리 .*열기/}).click();
         for (const level of [2, 3]) {
           await button('확장 검토').click();
           await page.getByRole('button', { name: new RegExp('Lv.' + level + ' 확장 확정') }).click();
@@ -102,9 +126,9 @@ async function run() {
         }
         await page.reload();
         await button('설정').click();
-        await manager.click();
+        await page.getByRole('button', {name:/가게 관리 .*열기/}).click();
         if (process.env.DEV_005 === 'equipment') await page.getByText(/조리기구 2.3대 · 빈 공간 1곳 · 제조 12칸/).waitFor();
-        await page.getByText(/보유 자금 0원 · 하루 필수 지출 20,000원/).waitFor();
+        await page.getByText(/보유 자금 0원 · 하루 필수 지출 14,000원/).waitFor();
       }
       assert.deepEqual(errors, []);
       return;

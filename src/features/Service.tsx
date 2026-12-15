@@ -24,8 +24,8 @@ const cutArt = (id: typeof recipeIds[number]) => id === 'beans' ? ui.fish_cut_re
   : id === 'cream' ? ui.fish_cut_custard : recipeArt(id)?.cut;
 const centers = [[23.5, 25.5], [50.7, 25.5], [77.7, 25.5], [23.5, 60.5], [51, 60.5], [79.5, 60.5]] as const;
 
-function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients, selected, onPress }:
-  { slot: Slot; index: number; elapsed: number; skill: number; grace: number; disabled: boolean;
+function CookingSlot({ paired, slot, index, elapsed, skill, grace, disabled, ingredients, selected, onPress }:
+  { paired: boolean; slot: Slot; index: number; elapsed: number; skill: number; grace: number; disabled: boolean;
     ingredients: Ingredients; selected: Ingredient | null; onPress: () => void }) {
   const status = slotStatus(slot, elapsed, skill, grace);
   const filling = selected && selected !== 'batter' ? selected : null;
@@ -44,6 +44,8 @@ function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients
   const caption = feedback === 'poorQuality' ? '품질 미달 · 폐기'
     : feedback === 'early' ? (status === 'empty' ? '일찍 회수함' : '일찍 뒤집음')
       : (status === 'empty' || status === 'filled') && selected !== 'batter' ? '반죽 선택' : label;
+  const both = paired && slot.phase !== 'flipped' && status !== 'burnt';
+  const number = both ? (index % 3 + 1) + '+' + (index % 3 + 4) : index + 1;
   const blocked = disabled || (status === 'empty' && (selected !== 'batter' || ingredients.batter <= 0))
     || (status === 'batter' && (!filling || (ingredients[filling] ?? 0) <= 0))
     || (status === 'filled' && selected !== 'batter');
@@ -55,14 +57,14 @@ function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients
   const detail = waiting || action;
   const badge = late ? ui.icon_danger : status === 'turn' ? ui.icon_turn
     : status === 'ready' ? ui.icon_ready : status === 'burnt' ? ui.icon_burnt : undefined;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${index + 1}번 슬롯 ${label}`}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${number}번 슬롯 ${label}`}
     accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onPress}
     style={({ pressed }) => [styles.slot, { left: `${x - 13}%`, top: `${y - 17}%` }, action && styles.slotAction, (late || feedback) && styles.slotLate, pressed && styles.pressed]}>
     {status !== 'empty' && <View style={styles.foodWindow}>
       <Image source={source} resizeMode="contain" fadeDuration={0} style={styles.back} />
     </View>}
     {badge && <Image source={badge} style={styles.badge} />}
-    <Text maxFontSizeMultiplier={1.25} style={styles.index}>{index + 1}</Text>
+    <Text maxFontSizeMultiplier={1.25} style={styles.index}>{number}</Text>
     {flavor && <Text maxFontSizeMultiplier={1.25} numberOfLines={1} style={styles.slotFlavor}>{recipes[flavor].short}</Text>}
     <View style={styles.slotFooter}>
       <Text maxFontSizeMultiplier={1.15} accessibilityLiveRegion={feedback ? 'polite' : 'none'} style={[
@@ -164,7 +166,9 @@ function canServe(shift: Shift, entry: Shift['customers'][number]) {
 }
 
 export function Service({ save, shift }: { save: Save; shift: Shift }) {
-  const { busy, paused, slot, pause, close } = useGame();
+  const [paired, setPaired] = useState(false);
+  const [warning, warn] = useState('');
+  const { pair, busy, paused, slot, pause, close } = useGame();
   const roomy = useWindowDimensions().width >= 740;
   const [device, setDevice] = useState(save.equipment[0]!.id);
   const [target, choose] = useState<number>();
@@ -180,6 +184,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const minutes = save.schedule.open * 60 + shift.elapsed * balance.clock.gameMinutes / balance.clock.realMs;
   const ended = shift.elapsed >= shift.duration;
   const blocked = paused || busy || ended;
+  const multiple = save.equipment.length > 1;
+  const pairToggle = __DEV__ && <Pressable accessibilityRole="button" accessibilityLabel="2홈 동시 조작"
+          accessibilityState={{ selected: paired }} disabled={blocked}
+          style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', borderRadius: 8, backgroundColor: paired ? '#31583e' : '#63391d' }}
+          onPress={() => { setPaired(!paired); warn(''); }}>
+          <Text style={[styles.info, { fontSize: 12 }]}>{paired ? '✓ 2홈 동시' : '개별 → 2홈'}</Text>
+        </Pressable>;
   return <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={ui.service_alley} resizeMode="cover"  style={{ flex: 1 }}>
     <View style={[styles.hud, roomy && { paddingHorizontal: 14 }]}>
       <Image source={ui.hud_wood} resizeMode="stretch" style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }} />
@@ -218,7 +229,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <ServiceArt part="lights" style={{ height: '30%', top: '12%' }} />
       <Orders target={target} choose={choose} limit={stallAt(save.stallLevel).maxQueueSize} shift={shift} schedule={save.schedule} blocked={blocked} />
     </View>
-    {save.equipment.length > 1 && <View style={styles.devices}>
+    {multiple && <View style={styles.devices}>
       {save.equipment.map(item => {
         const skill = save.currentStats.cooking;
         const grace = titleEffect(save, 'goldenHands');
@@ -242,7 +253,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           { icon: ui.icon_burnt, label: '탐', count: burnt },
         ].filter(a => a.count);
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`틀 ${item.position} · 제조 ${working} · 빈칸 ${empty} · 뒤집기 ${turn} · 완성 ${ready} · 위험 ${danger} · 탐 ${burnt}`} accessibilityState={{ selected: active }}
-          onPress={() => setDevice(item.id)} style={[styles.device, active && styles.chosen]}>
+          onPress={() => { warn(''); setDevice(item.id); }} style={[styles.device, active && styles.chosen]}>
           <Image source={ui.grill_tab} resizeMode="stretch" style={styles.back} />
           {active && <Image source={ui.grill_selected} resizeMode="stretch" style={styles.back} />}
           <Text style={styles.deviceText}>{active ? '✓ ' : ''}틀 {item.position}</Text>
@@ -256,6 +267,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           </Text>}
         </Pressable>;
       })}
+      {pairToggle}
     </View>}
     <View style={styles.counter}>
       <ServiceArt part="counter" />
@@ -272,13 +284,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           const unavailable = blocked || empty;
           return <Pressable key={ingredient} accessibilityRole="button" accessibilityLabel={ingredientLabels[ingredient] + ' 선택'}
             aria-selected={isSelected} accessibilityState={{ disabled: unavailable }} disabled={unavailable}
-            onPress={() => setSelected(ingredient)}
+            onPress={() => { warn(''); setSelected(ingredient); }}
             style={[styles.pantryFilling, isSelected && styles.pantrySelected, empty && styles.pantryEmpty]}>
             {!isSelected && (active.length > 2 || !roomy) && <ServiceArt part="paper" />}
             <View style={styles.iconLabel}>
               {icon && <Image source={icon} resizeMode="contain" fadeDuration={0} style={{ width: roomy ? 50 : 36, height: roomy ? 50 : 36 }} />}
             </View>
-            <View style={{ flexShrink: 1 }}><Text maxFontSizeMultiplier={1.25} style={styles.pantryText} numberOfLines={1}>{ingredientLabels[ingredient]}</Text>
+            <View style={{ flexShrink: 1 }}><Text maxFontSizeMultiplier={1.25} style={styles.pantryText} numberOfLines={2}>{ingredient === 'batter' ? ingredientLabels.batter : recipes[ingredient].short}</Text>
             <Text maxFontSizeMultiplier={1.25} style={[styles.pantryAmount, empty && { color: '#b62914' }]}>{ingredient === 'batter' && amount === 0 && hasReservedBatter ? '윗반죽 남음' : amount + '개'}</Text></View>
           </Pressable>;
         })}
@@ -288,12 +300,26 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
         <ServiceArt part="heat" style={{ top: '66%' }} />
         <ServiceArt part="grill" />
       <View accessibilityRole="header" accessibilityLabel="붕어빵 제조" style={styles.griddle}>
-        {visible.map((value, index) => <CookingSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}
+        {visible.map((value, index) => <CookingSlot paired={paired} key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}
           skill={save.currentStats.cooking} grace={titleEffect(save, 'goldenHands')} disabled={blocked}
-          ingredients={shift.ingredients} selected={selected} onPress={() => slot(value, selected ?? 'batter')} />)}
+          ingredients={shift.ingredients} selected={selected} onPress={() => {
+            const ingredient = selected ?? 'batter';
+            if (paired && value.phase !== 'flipped' &&
+                slotStatus(value, shift.elapsed, save.currentStats.cooking, titleEffect(save, 'goldenHands')) !== 'burnt') {
+              warn(pair([value, visible[(index + 3) % 6]!], ingredient) ?? '');
+            } else {
+              warn('');
+              slot(value, ingredient);
+            }
+          }} />)}
+        {paired && <Text pointerEvents="none" style={[styles.info, { position: 'absolute', bottom: 0, alignSelf: 'center',
+          fontSize: 12, backgroundColor: warning ? '#962c15' : '#483020', paddingHorizontal: 6, borderRadius: 5 }]}>
+          {warning || '세로 2홈 동시 · 회수와 폐기는 개별'}
+        </Text>}
       </View>
       </View>
       <View style={{ width: '23%', gap: 1 }}>
+        {!multiple && pairToggle}
         <View style={{ flex: 1, paddingHorizontal: 7, paddingBottom: 4 }}>
           <ServiceArt part="shelf" />
           <Text style={[styles.info, { paddingTop: 3, fontSize: 11, backgroundColor: '#613012', alignSelf: 'center', paddingHorizontal: 6, borderRadius: 5 }]}>완성 재고 {foodCount}개</Text>
@@ -302,7 +328,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           {active.map(id => <View key={id} style={[styles.stock, roomy && { minHeight: 34 }]}>
             <ServiceArt part="paper" />
             <Image source={cutArt(id)} resizeMode="contain" style={roomy ? { width: 42, height: 30 } : { width: 18, height: 20 }} />
-            <Text maxFontSizeMultiplier={1.25} numberOfLines={1} adjustsFontSizeToFit style={[styles.bold, { flexShrink: 1, fontSize: roomy ? 13 : 11 }]}>{recipes[id].short} · 완성 {shift.food[id]?.length ?? 0}개</Text>
+            <Text maxFontSizeMultiplier={1.25} numberOfLines={2} adjustsFontSizeToFit style={[styles.bold, { flexShrink: 1, fontSize: roomy ? 13 : 11 }]}>{recipes[id].short} · 완성 {shift.food[id]?.length ?? 0}개</Text>
           </View>)}
           <Text maxFontSizeMultiplier={1.25} style={[styles.info, { backgroundColor: '#4d2216dd', fontSize: roomy ? 13 : 11 }]}>보유 {won(shift.cash)}</Text>
         </ScrollView>

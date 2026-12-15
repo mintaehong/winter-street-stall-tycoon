@@ -1,3 +1,7 @@
+import { ReviewMenu } from './ReviewMenu';
+import { stages, fameEnabled } from '../config/fame';
+import { influx, stageAt } from '../engine/fame';
+import { slotLayout } from '../config/equipment';
 import { StallManager } from './StallManager';
 import { Records } from './Report';
 import { completedDays, durationLabel, totalOperatingDays, winterDate } from '../engine/calendar';
@@ -17,7 +21,7 @@ import { prepArt } from './prepLayout';
 
 const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
-  hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정',
+  hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', manager: '가게 관리', review: '개발 검수',
 };
 export type PrepPanel = keyof typeof titles | 'ingredients' | 'recipes' | 'collection';
 
@@ -44,6 +48,9 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const closing = time(save.schedule.close * 60);
   const { active } = recipeState(save);
   const demand = active.reduce((sum, id) => sum + (forecast.demandByFlavor[id] ?? 0), 0);
+  const growth = influx(save);
+  const next = stages.find(s => s.min > growth.score);
+  const slots = slotLayout(save.equipment).length;
   const shortage = forecast.sold < demand;
   const missing = [
     demand > save.ingredients.batter ? '반죽' : '',
@@ -60,6 +67,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           </View>
           <Text accessibilityRole="header" accessibilityLabel="영업 준비" style={styles.shop}>Lv.{save.stallLevel}  {save.character.shop}</Text>
           <Text style={styles.cash}>{won(save.cash)}</Text>
+          {fameEnabled && <Note>유명세 {growth.score} · {stageAt(growth.score).name} · {next ? '다음 단계까지 ' + (next.min - growth.score) + '점' : '최고 단계'}</Note>}
           <Note>대기 {stallAt(save.stallLevel).maxQueueSize}명 · 재료 보관 {baseStorageKg * stallAt(save.stallLevel).storageMultiplier}kg</Note>
           <Note>필수 지출 {won(forecast.expenses.total)} · 생활비 {won(forecast.expenses.living)} · 유지비 {won(forecast.expenses.upkeep)}</Note>
           <Pressable accessibilityRole="button" accessibilityLabel="예상 영업 상세보기" onPress={() => select('forecast')} style={styles.forecast}>
@@ -95,9 +103,12 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           </Pressable>;
         })}
       </ScrollView>
-      <Button disabled={busy} onPress={start}>영업 시작</Button>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {__DEV__ && <Button secondary onPress={() => select('manager')}>가게 관리</Button>}
+        <View style={{ flex: 1 }}><Button disabled={busy} onPress={start}>영업 시작</Button></View>
+      </View>
     </View>
-    {panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'recipes' || panel === 'collection'
+    {panel === 'manager' && __DEV__ ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'recipes' || panel === 'collection'
       ? details : panel && <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="fade" onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <View style={styles.dialog} accessibilityViewIsModal>
@@ -106,9 +117,16 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
             <Button compact secondary label="닫기" onPress={close}>×</Button>
           </View>
           <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody} keyboardShouldPersistTaps="handled">
+            {panel === 'forecast' && fameEnabled && <>
+              <Note>일반 방문 수요 · 규모 ×{growth.size} · 유명세 ×{growth.fame} · 적용 ×{Number(growth.multiplier.toFixed(3))}</Note>
+              <Note>틀 {save.equipment.length}대 · 동시에 {slots}개 제조 · 최대 대기 {stallAt(save.stallLevel).maxQueueSize}명</Note>
+              <Note>예상 방문은 판매를 보장하지 않습니다.</Note>
+              {demand > slots && <Note>예상 수요를 채우려면 최소 {Math.ceil(demand / slots)}판이 필요해요. 손님이 몰리기 전에 구워 두세요.</Note>}
+            </>}
             {panel === 'menu' ? <><Button secondary onPress={onTitle}>타이틀</Button>
-              {__DEV__ && <StallManager save={save} />}
-              <Records save={save} /></> : details}
+              {__DEV__ && <Button secondary onPress={() => select('manager')}>가게 관리 · Lv.{save.stallLevel} 열기</Button>}
+              {__DEV__ && <Button secondary onPress={() => select('review')}>개발 검수</Button>}
+              <Records save={save} /></> : panel === 'review' && __DEV__ ? <ReviewMenu close={close} /> : details}
             {error && <Note error>{error}</Note>}
           </ScrollView>
         </View>

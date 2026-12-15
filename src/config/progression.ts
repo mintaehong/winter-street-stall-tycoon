@@ -1,7 +1,9 @@
+import { fameEnabled } from './fame';
+
 export type Unlock =
   | { kind: 'basic' }
   | { kind: 'purchase'; cost: number }
-  | { kind: 'mastery'; metric: 'sold' | 'best'; count: number }
+  | { kind: 'mastery'; metric: 'sold' | 'best'; count: number; alternativeMade?: number }
   | { kind: 'event'; event: 'grandmotherRecipe' | 'chocolateTrend'; requirement: string };
 
 export type Recipe = {
@@ -24,7 +26,7 @@ export const recipes = {
   sweetPotato: { product: 'fish', name: '고구마 붕어빵', short: '고구마', ingredient: '고구마 앙금', image: 'sweetPotato',
     unlock: { kind: 'mastery', metric: 'sold', count: 300 }, cost: 400, price: 1500, demand: 70, sns: 0.9, shelfLife: 7 },
   creamCheese: { product: 'fish', name: '크림치즈 붕어빵', short: '크림치즈', ingredient: '크림치즈', image: 'creamCheese',
-    unlock: { kind: 'mastery', metric: 'best', count: 200 }, cost: 800, price: 3000, demand: 50, sns: 1.5, shelfLife: 4 },
+    unlock: { kind: 'mastery', metric: 'best', count: 200, alternativeMade: 500 }, cost: 800, price: 3000, demand: 50, sns: 1.5, shelfLife: 4 },
   injeolmi: { product: 'fish', name: '인절미 붕어빵', short: '인절미', ingredient: '인절미 속재료', image: 'injeolmi',
     unlock: { kind: 'event', event: 'grandmotherRecipe', requirement: '단골 할머니의 레시피 전수' },
     cost: 450, price: 2000, demand: 65, sns: 1.2, shelfLife: 5 },
@@ -58,7 +60,7 @@ export const titles = {
 
 export type TitleId = keyof typeof titles;
 export const titleIds = Object.keys(titles) as TitleId[];
-export const plannedTitles: readonly TitleId[] = ['goldenHands', 'marketing', 'angel', 'goodLuck', 'wordOfMouth'];
+export const plannedTitles: readonly TitleId[] = ['goldenHands', 'marketing', 'angel', 'goodLuck', ...(fameEnabled ? [] : ['wordOfMouth'] as const)];
 export const normalTitles = ['goldenHands', 'noSleep', 'angel', 'marketing'] as const satisfies readonly TitleId[];
 export const hiddenTitles = ['comebackCapital', 'snowSeller', 'failure', 'recovery', 'goodLuck', 'wordOfMouth'] as const satisfies readonly TitleId[];
 export const titleTargets = { snowRevenue: 50000, assets: 100000000, failure: 100, longDays: 30,

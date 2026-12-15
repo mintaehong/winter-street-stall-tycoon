@@ -31,6 +31,7 @@ module.exports = async function qa(page, url, snapshot) {
     for (const el of nodes) el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * 1.3 + 'px';
   });
   await page.goto(url);
+  await button('새로운 게임').waitFor();
   let save = newGame({ owner: '하'.repeat(16), shop: '눈'.repeat(16), stats: defaultStats });
   save.cash = 900000000000;
   let current;

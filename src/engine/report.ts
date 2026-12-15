@@ -43,6 +43,9 @@ export function report(save: Save, year?: number) {
   const failed = aggregate(r => r.wasteBreakdown?.poorQuality === undefined ? undefined :
     r.wasteBreakdown.burnt + r.wasteBreakdown.poorQuality);
   const best = aggregate(r => r.production && Object.values(r.production).reduce((n, p) => n + p.best, 0));
+  const fameStart = byDay.get(first)?.fame?.start;
+  const fameEnd = byDay.get(last)?.fame?.score;
+  const famePeak = aggregate(r => r.fame && Math.max(r.fame.start, r.fame.score), true);
   const opening = byDay.get(first)?.cashFlow?.openingCash;
   const cash = year ? byDay.get(last)?.cash : save.cash;
   const visits = aggregate(r => r.visits);
@@ -52,6 +55,10 @@ export function report(save: Save, year?: number) {
   for (const id of recipeIds) if (inRange(growth?.recipes[id] ?? 0)) recipes.add(id);
   const titles = (Object.keys(growth?.titles ?? {}) as TitleId[]).filter(id => inRange(growth!.titles[id]!));
   return {
+    fameStart, fameEnd, famePeak,
+    runPeak: save.history.length === completedDays(save) && save.history.every(row => row.fame)
+      ? save.fame.peak : undefined,
+    fameChange: aggregate(r => r.fame?.delta),
     days, survived: days - Number(save.endReason === 'bankrupt' && inRange(save.bankruptcyDay ?? save.day)),
     complete, tracked, products, recipes: year ? [...recipes] : save.recipes?.unlocked,
     titles: year ? titles : save.runTitles,
@@ -88,4 +95,22 @@ export function report(save: Save, year?: number) {
     peakRevenue: aggregate(r => r.revenue, true), peakOperating: aggregate(r => r.operatingProfit, true),
     peakProfit: aggregate(r => r.profit, true),
   };
+}
+
+// Use one closed ledger per day. Missing cash flow on legacy rows is not a zero purchase.
+export function recentBusiness(save: Save) {
+  const last = completedDays(save);
+  const rows = [...new Map(save.history.filter(r => r.day > last - 7 && r.day <= last)
+    .map(r => [r.day, r])).values()];
+  const average = (read: (r: Result) => Value) => {
+    const values = rows.map(read);
+    if (values.length && values.every((v): v is number => v !== undefined && Number.isFinite(v)))
+      return values.reduce((sum, v) => sum + v, 0) / values.length;
+  };
+  const visits = average(r => r.visits);
+  const buyers = average(r => r.buyers);
+  return { visits, sold: average(r => r.sold),
+    completion: visits && buyers !== undefined ? 100 * buyers / visits : undefined,
+    days: rows.length, profit: average(r => r.profit),
+    spending: average(r => r.cashFlow?.ingredientPurchases) };
 }

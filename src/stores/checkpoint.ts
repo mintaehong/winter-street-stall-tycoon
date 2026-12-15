@@ -1,8 +1,11 @@
+import { recipeState, pendingMastery } from '../engine/progression';
+import { stages } from '../config/fame';
+import { initialFame } from '../engine/fame';
 import { completedDays, operatingYear, settlementPhase, totalOperatingDays } from '../engine/calendar';
 import type { Save, Shift, TitleCollection } from '../types/game';
 
 import { starter, slotLayout } from '../config/equipment';
-import { stallAt } from '../config/stalls';
+import { legacyStalls, stallAt } from '../config/stalls';
 
 type StoredGame = { schema: 3; save: Save | null; titles: TitleCollection; shift?: Shift };
 type LegacyEnvelope = { schema: 2; save: Save | null; titles: TitleCollection };
@@ -20,6 +23,13 @@ export function decodeGame(raw: string | null): StoredGame {
       !['prep', 'settlement', 'yearComplete', 'runComplete'].includes(save.phase)) throw new Error('Invalid save');
 
   const day = Math.min(save.day, totalOperatingDays);
+  const fame = save.fame ?? initialFame(day);
+  fame.qualityCarry ??= 0;
+  if (!Number.isFinite(fame.qualityCarry) || fame.qualityCarry < 0 || fame.qualityCarry >= 1)
+    throw new Error('Invalid fame carry');
+  const validScore = (n: number) => Number.isInteger(n) && n >= 0 && n <= stages.at(-1)!.min;
+  if (!validScore(fame.score) || !validScore(fame.peak) || fame.peak < fame.score || !fame.reached)
+    throw new Error('Invalid fame');
   const bankrupt = save.endReason === 'bankrupt' || save.history.at(-1)?.bankrupt === true;
   // A persisted close takes precedence over a stale prep phase and its shift.
   const settled = save.history.some(row => row.day === day);
@@ -39,6 +49,19 @@ export function decodeGame(raw: string | null): StoredGame {
       equipment.some((item, i) => item.position !== i + 1 || !item.id) ||
       new Set(equipment.map(item => item.id)).size !== equipment.length) throw new Error('Invalid installation');
   if (shift) {
+    shift.stats.qualityCount ??= 0;
+    shift.stats.qualitySum ??= 0;
+    const { qualityCount, qualitySum, sold } = shift.stats;
+    if (!Number.isSafeInteger(qualityCount) || qualityCount < 0 || qualityCount > sold ||
+        !Number.isFinite(qualitySum) || qualitySum < 0 || qualitySum > qualityCount)
+      throw new Error('Invalid sold quality');
+    shift.openingUpkeep ??= legacyStalls[(save.stallLevel ?? 1) - 1]!.upkeep;
+    if (!Number.isSafeInteger(shift.openingUpkeep) || shift.openingUpkeep < 0)
+      throw new Error('Invalid opening upkeep');
+    shift.influx ??= { day, score: fame.score, size: 1, fame: 1, multiplier: 1 };
+    if (shift.influx.day !== day || shift.influx.score !== fame.score ||
+        ![shift.influx.size, shift.influx.fame, shift.influx.multiplier].every(n => Number.isFinite(n) && n > 0))
+      throw new Error('Invalid opening demand');
     const layout = slotLayout(equipment);
     if (shift.slots.length !== layout.length) throw new Error('Invalid slot count');
     shift.slots = shift.slots.map((slot, i) => {
@@ -48,9 +71,14 @@ export function decodeGame(raw: string | null): StoredGame {
       return { ...slot, ...ids };
     });
   }
+  // Grant the new alternative from completed production, never replay a past settlement.
+  if (!ended && pendingMastery(save).includes('creamCheese')) {
+    const recipes = recipeState(save);
+    save.recipes = { ...recipes, unlocked: [...recipes.unlocked, 'creamCheese'] };
+  }
   return {
     schema: 3, titles: envelope.titles,
-    save: { ...save, equipment, day, year: operatingYear(day), phase,
+    save: { ...save, fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

@@ -18,6 +18,7 @@ export type Traffic = {
   peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
 };
 export type DayStats = {
+  qualityCount?: number; qualitySum?: number;
   traffic?: Traffic;
   revenue: number; sold: number; ingredientCost: number; waste: number;
   soldByFlavor?: FlavorMap<number>;
@@ -41,6 +42,7 @@ export type Expansion = {
 };
 export type PrepSpending = { equipment?: number; ingredients?: number; investment?: number; expansion?: number };
 export type Result = DayStats & {
+  fame?: Omit<ReturnType<typeof import('../engine/fame').scoreDay>['change'], 'qualityCarry'> & { qualityCarry?: number };
   day: number; year: number; satisfaction: number; living: number; profit: number; cash: number;
   wasteBreakdown?: WasteBreakdown;
   returnCandidates?: CustomerType[];
@@ -58,6 +60,7 @@ export type Result = DayStats & {
   bankrupt?: boolean;
 };
 export type Save = {
+  fame: import('../engine/fame').Fame;
   equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
   productId?: string;
@@ -96,6 +99,8 @@ export type Customer = {
   bundleOrder?: boolean;
 };
 export type Shift = {
+  openingUpkeep?: number;
+  influx: ReturnType<typeof import('../engine/fame').influx>;
   elapsed: number; duration: number; cash: number; ingredients: Ingredients; slots: Slot[];
   ingredientLots: IngredientLots;
   food: FlavorMap<number[]>;

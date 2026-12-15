@@ -148,6 +148,8 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
               const active = state.active.includes(id);
               const enough = rule.kind === 'purchase' && save.cash >= rule.cost;
               const progress = rule.kind === 'mastery' ? Math.min(rule.count, masteryProgress(save, rule.metric)) : 0;
+              const fraction = rule.kind !== 'mastery' ? 0 : Math.min(1, Math.max(progress / rule.count,
+                'alternativeMade' in rule ? masteryProgress(save, 'made') / rule.alternativeMade : 0));
               const label = active ? '판매 중' : owned ? (included ? '추가 예정' : '해금 완료')
                 : rule.kind === 'purchase' ? enough ? '구매 가능' : '자금 부족' : '잠금';
               const badge = owned ? art.badge_green : rule.kind === 'purchase'
@@ -169,8 +171,10 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
                     {rule.kind === 'event' && !owned && <Text style={styles.small}>{rule.requirement}</Text>}
                     {rule.kind === 'mastery' && <><Text style={styles.small}>
                       {rule.metric === 'sold' ? '누적 판매' : '최고 품질 제조'} {progress} / {rule.count}개
-                    </Text><View style={styles.progress}><Frame source={art.progress_track} />
-                      {progress > 0 && <Frame source={art.progress_fill} style={{ width: progress / rule.count * 100 + '%' }} />}
+                    </Text>{'alternativeMade' in rule && <Text style={styles.small}>
+                      또는 정상 제조 {Math.min(rule.alternativeMade, masteryProgress(save, 'made'))} / {rule.alternativeMade}개
+                    </Text>}<View style={styles.progress}><Frame source={art.progress_track} />
+                      {fraction > 0 && <Frame source={art.progress_fill} style={{ width: fraction * 100 + '%' }} />}
                     </View></>}
                   </View>
                 </Pressable>
@@ -207,6 +211,9 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
             <Text style={styles.detailTitle}>{selected.name}</Text>
             <Text style={styles.description}>{unlockLabels[selected.unlock.kind]}
               {selected.unlock.kind === 'event' ? ' · ' + selected.unlock.requirement : ''}</Text>
+            {'alternativeMade' in selected.unlock && <Text style={styles.description}>
+              최고 품질 {selected.unlock.count}개 또는 정상 품질 이상 {selected.unlock.alternativeMade}개 누적 제조
+            </Text>}
             <View style={styles.metrics}>
               <Frame source={art.value_tile} />
               {screen.type === 'confirm' ? <>

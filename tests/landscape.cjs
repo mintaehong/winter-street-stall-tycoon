@@ -33,6 +33,24 @@ module.exports = async (page, url, snapshot) => {
   await button('새로운 게임').waitFor();
   await capture('title', [button('새로운 게임')]);
   let save = newGame({ owner: '겨울', shop: '눈꽃 붕어빵', stats: defaultStats });
+  if (process.env.LANDSCAPE === 'fame') {
+    save.fame = { score: 599, peak: 599, reached: { 0: 1, 100: 21, 300: 46 } };
+    save.stallLevel = 2;
+    await seed(save);
+    await page.getByText(/유명세 599 · 동네 맛집/).waitFor();
+    await capture('fame', [button('영업 시작')]);
+    await button('예상 영업 상세보기').click();
+    await page.getByText(/적용 ×1.76/).waitFor();
+    await capture('influx', [button('닫기')]);
+    await button('닫기').click();
+    const shift = startShift(save);
+    Object.assign(shift.stats, { buyers: 4, visits: 4, sold: 12 });
+    await seed(settle(save, shift));
+    await page.getByText('단계 상승', { exact: true }).waitFor();
+    await page.getByText('지역 명물', { exact: true }).waitFor();
+    await capture('fame-close', []);
+    return;
+  }
   if (process.env.LANDSCAPE === 'followup') {
     await page.setViewportSize({ width: 844, height: 390 });
     for (const [name, state] of [['saved', save], ['result', { ...save, phase: 'runComplete', endReason: 'bankrupt' }]]) {
@@ -48,7 +66,7 @@ module.exports = async (page, url, snapshot) => {
       const add = button('반죽 주문 수량 늘리기');
       await add.click();
       await add.click();
-      if (name === 'exact') await add.click();
+      if (name === 'exact') { await add.click(); await button('슈크림 주문 수량 늘리기').click(); await button('반죽 주문 수량 늘리기').click(); }
       await page.getByText(name === 'exact' ? /보관 한도 도달/ : /자금 5,000원 부족/).waitFor();
       assert.equal(await button('주문하기').isEnabled(), name === 'exact');
       await snapshot(name + '-844x390');
@@ -89,6 +107,8 @@ module.exports = async (page, url, snapshot) => {
     const add = button('반죽 주문 수량 늘리기');
     await add.click();
     await add.click();
+    await add.click();
+    await add.click();
     assert.ok(await button('주문하기').isEnabled());
     await add.click();
     assert.ok(await button('주문하기').isDisabled());
@@ -107,7 +127,7 @@ module.exports = async (page, url, snapshot) => {
     await button('영업 재개').waitFor();
     const orders = page.getByRole('button', { name: /번째 주문/ });
     assert.equal(await orders.count(), 15);
-    await capture('rush', [orders.first(), button('영업 재개'), button('영업 마감'),
+    await capture('rush', [button('2홈 동시 조작'),orders.first(), button('영업 재개'), button('영업 마감'),
       ...await page.getByRole('button', { name: /^\d+번 슬롯/ }).all(),
       ...await page.getByRole('button', { name: /^틀 \d+ ·/ }).all(), button('슈크림 선택')]);
     await page.getByRole('button', { name: /틀 6 · 제조/ }).click();
