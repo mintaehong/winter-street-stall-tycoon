@@ -42,7 +42,7 @@ export const basicRecipes = (product: string) => productRecipes(product).filter(
 export const defaultRecipes = basicRecipes('fish');
 export const recipeMaterials = (id: RecipeId) => ({ batter: 1, [id]: 1 });
 export const recipeDefinition = (id: RecipeId): Recipe => recipes[id];
-export const progression = { sellLimits: [2, 3, 4, 6, 8], grandmotherAffinity: 80, bestQuality: 90 } as const;
+export const progression = { menuLimitsByCooking: [2, 2, 2, 3, 3, 4, 4, 6, 6, 8], grandmotherAffinity: 80, bestQuality: 90 } as const;
 
 export const titles = {
   firstSale: { name: '첫 손님', icon: 'receipt', hidden: false, condition: '붕어빵 1개 판매', passive: '없음', effect: 0 },

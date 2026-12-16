@@ -19,6 +19,7 @@ export function Picture({ source, size = 32 }: { source: number; size?: number }
 
 // Logical source width, height and fixed edge widths from the 3x manifest.
 const slices = {
+  bundle_ledger: [780, 155, 145 / 3, 83 / 3, 34 / 3],
   year_end_report_frame: [366, 376, 15, 24, 30],
   summary_card: [350, 145, 12, 12, 12],
   button_primary: [350, 99, 15, 35 / 3, 35 / 3],

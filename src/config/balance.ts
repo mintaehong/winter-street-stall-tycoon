@@ -31,9 +31,10 @@ export const balance = {
     shelfLifeDays: { batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
     flavors: recipeRecord(id => recipes[id].short), creamOrderChance: 0.4,
     mixedBundle: {
-      baseChance: 0.35, maxDiscount: 30, discountSensitivity: 4, maxPieces: 6,
+      baseChance: 0.35, maxDiscount: 30, discountSensitivity: 4, minPieces: 3, maxPieces: 6,
+      wordOfMouth: { strength: 2, scaleDivisor: 3, cap: 0.10 },
       registeredBaseWeight: 0.32, discountEffect: 10, minRegisteredDiscount: 0, maxRegisteredDiscount: 50,
-      defaultRegisteredDiscount: 10, discountStep: 1, maxOrderProbability: 0.85,
+      defaultRegisteredDiscount: 0, discountStep: 1, maxOrderProbability: 0.85,
       discountSensitivityByType: {
         student: 1.5, university: 1.3, family: 1.3, resident: 1,
         senior: 0.9, couple: 0.8, office: 0.7, tourist: 0.5, foodie: 0.3,

@@ -7,6 +7,8 @@ export const colors = {
   background: '#161422', panel: '#262135', line: '#51415a', cream: '#fff1dd',
   muted: '#c7afbe', gold: '#ffc364', ink: '#30190f', red: '#ffac99', green: '#bfe58b',
 };
+export const promotionPercent = (bonus: number) => bonus > 0 && bonus < 0.001
+  ? '0.1% 미만' : Number((bonus * 100).toFixed(1)) + '%';
 export const won = (amount: number) => amount.toLocaleString('ko-KR') + '원';
 export const time = (minutes: number) =>
   String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(Math.floor(minutes % 60)).padStart(2, '0');

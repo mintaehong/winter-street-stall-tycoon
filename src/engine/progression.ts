@@ -12,7 +12,31 @@ export const careerState = (save: Save): Career => save.career ?? {
     sum + (day.wasteBreakdown?.burnt ?? 0) + (day.wasteBreakdown?.poorQuality ?? 0), 0),
   maxDays: 0, hadLowCash: save.cash < titleTargets.lowCash || save.history.some(day => day.cash < titleTargets.lowCash),
 };
-export const sellingLimit = (level = 1) => progression.sellLimits[Math.min(progression.sellLimits.length, Math.max(1, level)) - 1]!;
+export function sellingLimit(save: Save) {
+  const limits = progression.menuLimitsByCooking;
+  const skill = Math.max(1, Math.min(limits.length, Math.floor(save.currentStats.cooking)));
+  return limits[skill - 1]!;
+}
+
+export function menuIssue(save: Save, ids: readonly Flavor[] = recipeState(save).active) {
+  const limit = sellingLimit(save);
+  if (!ids.length) return '판매 메뉴를 한 종류 이상 선택해 주세요.';
+  if (ids.length > limit) return `제조 실력 ${save.currentStats.cooking}에서는 ${limit}종까지 판매할 수 있어요. ${ids.length - limit}종을 빼 주세요.`;
+  if (new Set(ids).size !== ids.length) return '같은 메뉴를 두 번 선택할 수 없어요.';
+  const { unlocked } = recipeState(save);
+  if (ids.some(id => !unlocked.includes(id) || !recipeIds.includes(id))) return '보유한 레시피만 판매할 수 있어요.';
+  return null;
+}
+
+// A replacement is atomic even at capacity. Old over-limit drafts can be reduced one slot at a time.
+export function editMenuSlot(save: Save, draft: Flavor[], index: number, id: Flavor | null) {
+  if (save.phase !== 'prep' || !Number.isInteger(index) || index < 0 || index > draft.length) return draft;
+  if (id === null) return draft.length > 1 && index < draft.length ? draft.filter((_, i) => i !== index) : draft;
+  if (draft.includes(id)) return draft;
+  const next = [...draft];
+  next[index] = id;
+  return menuIssue(save, next) ? draft : next;
+}
 export const ingredientAllowed = (save: Save, ingredient: Ingredient) => ingredient === 'batter' || recipeState(save).unlocked.includes(ingredient);
 export const recipeName = (items: FlavorMap<number>, singleUnit = false) => {
   const ordered = recipeIds.filter(id => (items[id] ?? 0) > 0);
@@ -77,8 +101,7 @@ export function completeRecipeEvent(save: Save, event: RecipeEvent): Save {
 
 export function selectRecipes(save: Save, ids: Flavor[]): Save {
   const state = recipeState(save);
-  if (save.phase !== 'prep' || !ids.length || ids.length > sellingLimit() ||
-    new Set(ids).size !== ids.length || ids.some(id => !state.unlocked.includes(id))) return save;
+  if (save.phase !== 'prep' || menuIssue(save, ids)) return save;
   return { ...save, recipes: { ...state, active: [...ids], menuConfigured: true } };
 }
 

@@ -11,8 +11,9 @@ import { balance, defaultStats, statKeys, unitCost, type Flavor } from '../src/c
 import { hours, randomStats, remaining } from '../src/engine/character';
 import { recipeIds, titleTargets } from '../src/config/progression';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
-  purchaseRecipe, recipeState, selectRecipes } from '../src/engine/progression';
-import { storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operatePair, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
+  purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
+import { closePromotion, canPromoteBundle, todayPromotion } from '../src/engine/bundlePromotion';
+import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleCapacity, storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operatePair, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
 import type { Save, Shift } from '../src/types/game';
 
 const character = { owner: '하늘', shop: '눈꽃 골목', stats: defaultStats };
@@ -121,7 +122,8 @@ test('nine recipes share purchase, mastery and event rules without unlocking the
     save = bought;
   }
   assert.deepEqual(recipeState(save).active, ['beans', 'cream']);
-  assert.equal(selectRecipes(save, ['beans', 'chocolate', 'cheese']), save);
+  assert.deepEqual(selectRecipes(save, ['beans', 'chocolate', 'cheese']).recipes?.active, ['beans', 'chocolate', 'cheese']);
+  assert.equal(selectRecipes(save, ['beans', 'chocolate', 'cheese', 'pizza']), save);
   assert.equal(selectRecipes(save, ['dubai']), save);
   assert.equal(completeRecipeEvent(save, { id: 'grandmotherRecipe', affinity: 79 }), save);
   assert.equal(completeRecipeEvent(save, { id: 'chocolateTrend', qualified: false }), save);
@@ -1157,9 +1159,23 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
         assert.ok(await state().create(character));
         assert.deepEqual(state().newTitles, []);
         assert.deepEqual(decodeGame(disk).titles, titles);
-        assert.deepEqual(decodeGame(disk).save, JSON.parse(JSON.stringify(newGame(character))));
+        const fresh: Save = decodeGame(disk).save!;
+        assert.ok(fresh.runId && fresh.runId !== closed.save?.runId);
+        assert.deepEqual(fresh, JSON.parse(JSON.stringify({ ...newGame(character), runId: fresh.runId })));
       }
     }
+    const fixture = promotionFixture(4);
+    useGame.setState({ ...fixture, paused: true, busy: false });
+    const prior = disk;
+    fail = true;
+    assert.equal(await state().close(), false);
+    assert.equal(disk, prior);
+    fail = false;
+    assert.ok(await state().close());
+    assert.equal(decodeGame(disk).save?.history[0]?.bundlePromotion?.multiplierBonus, .1);
+    assert.equal(await state().close(), false);
+    assert.ok(await state().next());
+    assert.equal(todayPromotion(decodeGame(disk).save!)?.multiplierBonus, .1);
   } finally {
     if (original) require.cache[path] = original;
     else delete require.cache[path];
@@ -1758,4 +1774,256 @@ test('QA-002: 300 days of real sales, replenishment, expansion, recovery and cas
     assert.ok(points>0 && save.fame.peak>0);
     console.log('QA-002', {expand,investment,purchases,mandatory,revenue,points,peak:save.fame.peak,cash:save.cash});
   }
+});
+
+function promotionFixture(n: number, rate = 10, day = 1, unitPrices = { beans: 700, cream: 800 }) {
+  const base = buyIngredients(newGame(character)!, 'cream');
+  const bundle = { beans: 3, cream: 2, pricePercent: 100 - rate };
+  const save = setSchedule({ ...base, day, year: Math.ceil(day / 60) },
+    { ...base.schedule, unitPrices, bundles: [bundle] });
+  let shift: Shift = { ...startShift(save, () => .01), arrivals: Array.from({ length: n }, (_, i) => i * 2 + 1),
+    food: { beans: Array(20).fill(95), cream: Array(20).fill(95) } };
+  for (let i = 0; i < n; i++) {
+    shift = tick(save, shift, 2, random);
+    const buyer = shift.customers[0]!;
+    assert.ok(buyer.bundleOrder);
+    shift = sell(save, shift, buyer.id);
+  }
+  return { save, shift };
+}
+
+test('B1 preserves inactive pairs, filters smaller offers and distributes only the maximum-based chance', () => {
+  const { save } = promotionFixture(0);
+  const pair = { beans: 1, cream: 1, pricePercent: 85 };
+  const legacy = { ...save.schedule, bundles: [pair] };
+  assert.equal(setSchedule(save, legacy), save);
+  const old = decodeGame(encodeGame({ ...save, schedule: legacy }, {})).save!;
+  assert.deepEqual(old.schedule.bundles, [pair]);
+  assert.equal(forecastShift(old, true).bundleChance, 0);
+  assert.equal(setSchedule(old, { ...legacy, bundles: [] }).schedule.bundles?.length, 0);
+  const bundles = [3,4,5,6].map(n => ({ beans: n - 1, cream: 1, pricePercent: n === 3 ? 100 : 50 }));
+  const active = setSchedule(old, { ...legacy, bundles });
+  const markets = startShift(active, random).orderOffersByType.resident;
+  const offers = markets[0]!.filter(x => x.fixed);
+  assert.equal(offers.length, 4);
+  const weights = [.32, .96, .96, .96];
+  offers.forEach((offer, i) => assert.ok(Math.abs(offer.chance - .96 / 1.96 * weights[i]! / 3.2) < 1e-10));
+  assert.deepEqual(markets[3]!.filter(x => x.fixed).map(x => x.items.beans), [5]);
+  assert.ok(forecastShift(active, true).discount > 0);
+  for (const [batter, beans, cream, count] of [[9,10,10,1],[30,5,20,1],[30,20,3,1],[30,20,0,0]] as const) {
+    assert.equal(bundleCapacity({ ...active, ingredients: { batter, beans, cream } }, { beans: 3, cream: 2 }), count);
+  }
+});
+
+test('W1 credits actual benefit once per buyer, scales from 0 to 4 and caps at ten percent', () => {
+  for (let n = 0; n <= 4; n++) {
+    const { shift } = promotionFixture(n, 2);
+    const promo = closePromotion({ ...shift, completed: [...shift.completed!, ...shift.completed!] }, 'run', false);
+    assert.equal(promo.eligibleBuyers, n);
+    assert.equal(promo.referenceTotal, 3700 * n);
+    assert.equal(promo.creditedDiscount, 74 * n);
+    assert.ok(Math.abs(promo.multiplierBonus - .04 * Math.max(0,n-1)/3) < 1e-10);
+  }
+  const check = (rate: number, beans: number, cream: number) =>
+    closePromotion(promotionFixture(4, rate, 1, { beans, cream }).shift, 'run', false);
+  assert.equal(check(0,700,800).discountedBuyers, 0);
+  assert.equal(check(50,700,800).multiplierBonus, .1);
+  const inflated = check(50,1400,1600);
+  assert.equal(inflated.actualDiscount, 14800);
+  assert.equal(inflated.eligibleBuyers, 0);
+  assert.equal(check(20,800,900).creditedDiscount, 340 * 4);
+});
+
+test('W1 excludes unpaid and expired orders and combines different paid sets with regular sales', () => {
+  const { save: base } = promotionFixture(0,10,1,{beans:600,cream:700});
+  const save = setSchedule(base, { ...base.schedule, bundles: [...base.schedule.bundles!, { beans: 2, cream: 1, pricePercent: 80 }] });
+  let shift = tick(save, { ...startShift(save, random), arrivals: [1,2,3,4], food: { beans: Array(20).fill(95), cream: Array(20).fill(95) } }, 5, random);
+  shift.customers[1] = { ...shift.customers[1]!, items: { beans: 2, cream: 1 }, quantity: 3 };
+  shift.customers[2] = { ...shift.customers[2]!, items: { beans: 3, cream: 0 }, quantity: 3, bundleOrder: false };
+  for (const c of shift.customers.slice(0,3)) shift = sell(save, shift, c.id);
+  const promo = closePromotion(shift, 'run', false);
+  assert.equal(promo.buyers, 3);
+  assert.equal(promo.referenceTotal, 8000);
+  assert.equal(promo.eligibleBuyers, 2);
+  assert.equal(promo.creditedDiscount, 700);
+  assert.deepEqual(closePromotion(tick(save, shift, 90000, random), 'run', false), promo);
+});
+
+test('W1 survives a checkpoint and year boundary once, never crosses runs or terminal settlements', () => {
+  for (const day of [1,60,300]) {
+    const { save, shift } = promotionFixture(4,10,day);
+    const closed = settle(save, shift);
+    assert.equal(settle(closed, shift), closed);
+    assert.equal(settle(save, { ...shift, runId: 'other' }), save);
+    assert.equal(settle(save, { ...shift, cash: 0 }).history[0]?.bundlePromotion?.multiplierBonus, 0);
+    assert.equal(closed.history[0]?.bundlePromotion?.multiplierBonus, day === 300 ? 0 : .1);
+    if (day === 300) continue;
+    const restored = decodeGame(encodeGame(closed, {})).save!;
+    const next = (day === 60 ? nextYear : nextDay)(restored, random);
+    const today = setSchedule(next, { ...next.schedule, bundles: [], unitPrices: { beans: 900, cream: 900 } });
+    assert.equal(todayPromotion(today)?.multiplierBonus, .1);
+    assert.equal(todayPromotion({ ...today, runId: 'new' }), undefined);
+    const legacy = { ...today, history: today.history.map(r => ({ ...r, bundlePromotion: undefined })) };
+    assert.ok(forecastShift(today).visitors > forecastShift(legacy).visitors);
+    const opened = startShift(today, () => .18);
+    const baseline = startShift(legacy, () => .18);
+    assert.deepEqual(opened.returnVisits, baseline.returnVisits);
+    // Integrate across visit-window thresholds. One draw need not produce an extra visitor.
+    const attempts = (s: Save) => Array.from({ length: 100 }, (_, i) => {
+      const h = startShift(s, () => (i + .5) / 100);
+      return h.arrivals.length - Object.keys(h.returnVisits).length;
+    }).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(attempts(today) / attempts(legacy) - 1.1) < .02);
+    assert.deepEqual(decodeGame(encodeGame(today, {}, opened)).shift?.arrivals, opened.arrivals);
+    assert.equal(todayPromotion(nextDay(settle(today, opened), random))?.multiplierBonus, 0);
+  }
+});
+
+test('draft preview matches each actual market with competing bundles held fixed', () => {
+  const { save } = promotionFixture(0);
+  const draft = { beans: 2, cream: 2, pricePercent: 90 };
+  const other = { beans: 3, cream: 3, pricePercent: 85 };
+  const rows = bundleChoicePreview(save, [other, draft], draft);
+  assert.equal(rows.length, 6);
+  for (const field of ['base', 'current'] as const) {
+    const bundles = [other, { ...draft, pricePercent: field === 'base' ? 100 : 90 }];
+    const markets = startShift(setSchedule(save, { ...save.schedule, bundles }), random).orderOffersByType;
+    for (const row of rows) {
+      const offers = markets[row.id][row.pieces === 3 ? 0 : 3]!;
+      assert.equal(row[field], offers.find(o => o.fixed && o.items.beans === 2)?.chance ?? 0);
+      assert.ok(row[field] < offers.filter(o => o.fixed).reduce((sum, o) => sum + o.chance, 0));
+    }
+  }
+  const alone = bundleChoicePreview(save, [draft], draft).find(r => r.id === 'resident' && r.pieces === 3)!;
+  assert.equal((alone.base * 100).toFixed(1), '13.8');
+  assert.equal((alone.current * 100).toFixed(1), '24.2');
+  const empty = { ...save, ingredients: { beans: 1, cream: 0, batter: 3 } };
+  assert.deepEqual(missingBundleIngredients(empty, draft), ['반죽','팥앙금','슈크림']);
+  assert.deepEqual(setSchedule(empty, { ...save.schedule, bundles: [draft] }).schedule.bundles, [draft]);
+});
+
+test('only bundles with a real discount below the reference price can earn word of mouth', () => {
+  const items = { beans: 2, cream: 1 };
+  assert.equal(canPromoteBundle(items, 2100, 2100), false);
+  assert.equal(canPromoteBundle(items, 4400, 2200), false);
+  assert.equal(canPromoteBundle(items, 2500, 2000), true);
+  assert.equal(canPromoteBundle(items, 2200, 1980), true);
+});
+
+test('UI-007-6.1 menu capacity uses current cooking alone across all skill levels', () => {
+  const base = makeSave();
+  const limits = [2, 2, 2, 3, 3, 4, 4, 6, 6, 8];
+  for (const [i, limit] of limits.entries()) {
+    const save: Save = { ...base, currentStats: { ...base.currentStats, cooking: i + 1 },
+      recipes: { ...recipeState(base), unlocked: [...recipeIds] } };
+    assert.equal(sellingLimit(save), limit);
+    assert.equal(sellingLimit({ ...save, stallLevel: 5, equippedTitle: 'goldenHands' }), limit);
+    const menu = recipeIds.slice(0, limit);
+    const selected = selectRecipes(save, menu);
+    assert.deepEqual(recipeState(selected).active, menu);
+    assert.equal(selectRecipes(save, recipeIds.slice(0, limit + 1)), save);
+    assert.equal(menuIssue(selected), null);
+    const shift = startShift(selected, random);
+    const forecast = forecastShift(selected);
+    assert.deepEqual(shift.orderOffers.map(offer => recipeIds.find(id => offer.items[id])), menu);
+    for (const id of menu) assert.ok((forecast.demandByFlavor[id] ?? 0) > 0);
+    assert.equal(shift.influx.multiplier, startShift(base, random).influx.multiplier);
+  }
+});
+
+test('UI-007-6.1 owned recipes allow atomic draft swaps, removal and addition only in prep', () => {
+  const base = makeSave();
+  const save = purchaseRecipe({ ...base, cash: 65200, currentStats: { ...base.currentStats, cooking: 3 } }, 'chocolate');
+  assert.equal(save.cash, 35200);
+  const original = recipeState(save).active;
+  assert.deepEqual(original, ['beans', 'cream']);
+  assert.ok(recipeState(save).unlocked.includes('chocolate'));
+  for (const invalid of [[], ['cream', 'cream'], ['pizza'], ['cream', 'beans', 'chocolate']] as Flavor[][]) {
+    assert.equal(selectRecipes(save, invalid), save);
+  }
+  assert.equal(editMenuSlot(save, original, 1, 'beans'), original);
+  assert.equal(editMenuSlot(save, original, 2, 'chocolate'), original);
+  assert.equal(editMenuSlot(save, original, 0, 'pizza'), original);
+  const swap = editMenuSlot(save, original, 1, 'chocolate');
+  assert.deepEqual(swap, ['beans', 'chocolate']);
+  assert.deepEqual(recipeState(save).active, ['beans', 'cream']);
+  const single = editMenuSlot(save, swap, 0, null);
+  assert.deepEqual(single, ['chocolate']);
+  assert.equal(editMenuSlot(save, single, 0, null), single);
+  const added = editMenuSlot(save, single, 1, 'cream');
+  assert.deepEqual(recipeState(selectRecipes(save, added)).active, ['chocolate', 'cream']);
+  for (const phase of ['settlement', 'yearComplete', 'runComplete'] as const) {
+    const closed = { ...save, phase };
+    assert.equal(selectRecipes(closed, added), closed);
+    assert.equal(editMenuSlot(closed, original, 0, null), original);
+  }
+  const grown = { ...save, currentStats: { ...save.currentStats, cooking: 4 } };
+  assert.deepEqual(editMenuSlot(grown, original, 2, 'chocolate'), ['beans', 'cream', 'chocolate']);
+});
+
+test('UI-007-6.1 old saves keep over-limit selections and in-progress shifts until manually corrected', () => {
+  const full = selectRecipes(purchaseRecipe({ ...makeSave(), cash: 100000 }, 'chocolate'), ['beans', 'cream', 'chocolate']);
+  const shift = startShift(full, random);
+  const over = { ...full, currentStats: { ...full.currentStats, cooking: 1 } };
+  const resumed = decodeGame(encodeGame(over, {}, shift));
+  assert.deepEqual(resumed.shift?.orderOffers, shift.orderOffers);
+  for (const raw of [JSON.stringify(over), JSON.stringify({ schema: 2, save: over, titles: {} }), encodeGame(over, {})]) {
+    const restored = decodeGame(raw).save!;
+    const ids = recipeState(restored).active;
+    assert.deepEqual(ids, ['beans', 'cream', 'chocolate']);
+    assert.match(menuIssue(restored)!, /2종/);
+    assert.throws(() => startShift(restored, random), /2종/);
+    const adjusted = selectRecipes(restored, editMenuSlot(restored, ids, 0, null));
+    assert.deepEqual(recipeState(adjusted).active, ['cream', 'chocolate']);
+    assert.doesNotThrow(() => startShift(adjusted, random));
+  }
+  const single = { ...over, recipes: { ...recipeState(over), active: ['cream'] as Flavor[], menuConfigured: undefined } };
+  const old = decodeGame(JSON.stringify(single)).save!;
+  assert.equal(forecastShift(old).demandByFlavor.beans, 0);
+  assert.ok(startShift(old, random).orderOffers.every(row => row.items.cream && !row.items.beans));
+});
+
+test('UI-007-6.1 menu changes pause bundles in both markets without rewriting W1, history or prices', () => {
+  const { save, shift } = promotionFixture(4);
+  const next = nextDay(settle(save, shift), random);
+  const promo = todayPromotion(next);
+  assert.ok(promo && promo.multiplierBonus > 0);
+  const bundle = next.schedule.bundles![0]!;
+  const inactive = selectRecipes(next, ['beans']);
+  assert.match(bundlePauseReason(inactive, bundle)!, /슈크림/);
+  assert.equal(forecastShift(inactive).bundleChance, 0);
+  assert.equal(forecastShift(inactive).demandByFlavor.cream, 0);
+  const markets = startShift(inactive, random).orderOffersByType;
+  for (const offers of Object.values(markets).flat()) assert.ok(offers.every(row => !row.fixed && !row.items.cream));
+  const restored = decodeGame(encodeGame(inactive, {})).save!;
+  assert.deepEqual(restored.schedule, next.schedule);
+  assert.deepEqual(restored.history, next.history);
+  assert.deepEqual(restored.ingredientLots, next.ingredientLots);
+  assert.deepEqual(restored.ingredients, next.ingredients);
+  assert.deepEqual(todayPromotion(restored), promo);
+  const resumed = selectRecipes(restored, ['beans', 'cream']);
+  assert.equal(bundlePauseReason(resumed, bundle), null);
+  assert.ok(forecastShift(resumed).bundleChance > 0);
+  assert.ok(startShift(resumed, random).orderOffers.some(row => row.fixed));
+  assert.deepEqual(todayPromotion(resumed), promo);
+  const invalid = { ...bundle, pricePercent: 25 };
+  const legacy = { ...resumed, schedule: { ...resumed.schedule, bundles: [invalid] } };
+  assert.ok(bundlePauseReason(legacy, invalid));
+  assert.equal(forecastShift(legacy).bundleChance, 0);
+  assert.ok(!startShift(legacy, random).orderOffers.some(row => row.fixed));
+  assert.deepEqual(legacy.schedule.bundles, [invalid]);
+});
+
+test('UI-007-6.1 unused ingredients still expire while prices and unlocks persist', () => {
+  const stocked = buyIngredients(purchaseRecipe({ ...makeSave(), cash: 200000 }, 'chocolate'), 'chocolate');
+  const priced = setSchedule(stocked, { ...stocked.schedule, unitPrices: { beans: 800, cream: 900, chocolate: 1700 } });
+  const unused = selectRecipes(selectRecipes(priced, ['chocolate']), ['beans']);
+  const lots = unused.ingredientLots!.chocolate!;
+  assert.equal(unused.ingredients.chocolate, 50);
+  const last = { ...unused, day: lots[0]!.usableThrough };
+  const tomorrow = nextDay(settle(last, startShift(last, random)), random);
+  assert.equal(tomorrow.expiredIngredients?.quantities.chocolate, 50);
+  assert.equal(tomorrow.ingredients.chocolate ?? 0, 0);
+  assert.equal(tomorrow.schedule.unitPrices?.chocolate, 1700);
+  assert.ok(recipeState(tomorrow).unlocked.includes('chocolate'));
 });

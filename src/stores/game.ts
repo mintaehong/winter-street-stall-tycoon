@@ -9,7 +9,7 @@ import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
 import { buyIngredientOrder, newGame, nextDay, nextYear, operatePair, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
-import { careerState, collectTitles, completeRecipeEvent, equipTitle, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
+import { careerState, collectTitles, completeRecipeEvent, equipTitle, menuIssue, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
 function recordTitles(save: Save, found: TitleId[]): Save {
@@ -190,6 +190,8 @@ export const useGame = create<State>((set, get) => {
     start() {
       const { save, busy, shift } = get();
       if (save?.phase !== 'prep' || busy || shift) return;
+      const issue = menuIssue(save);
+      if (issue) { set({ error: issue }); return; }
       set({ shift: startShift(save), paused: false, error: null });
       checkpoint();
     },

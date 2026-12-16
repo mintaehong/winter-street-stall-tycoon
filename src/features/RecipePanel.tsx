@@ -1,29 +1,34 @@
-﻿import { useEffect, useState, type ReactNode } from 'react';
+﻿import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Asset, useAssets } from 'expo-asset';
 import { useFonts } from 'expo-font';
-import { AccessibilityInfo, Animated, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+import { Image, Modal, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View,
   type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { won } from '../components/ui';
 import { recipeArt, recipeCutAssets } from '../components/recipeArt';
 import { recipeUI as art } from '../components/recipeUI';
 import { recipeIds, recipes, type RecipeId } from '../config/progression';
-import { masteryProgress, recipeState, sellingLimit } from '../engine/progression';
+import { masteryProgress, recipeState } from '../engine/progression';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 
-const bean = require('../../assets/pocha/preparation/popups/food_red_bean.png');
-const custard = require('../../assets/pocha/preparation/popups/food_custard.png');
-const image = (id: RecipeId) => id === 'beans' ? bean : id === 'cream' ? custard : recipeArt(id)?.cut;
+import { recipeIcons as icons, smallRecipeUI, wideRecipeUI, recipeButtons } from '../components/recipeNavigation';
+
 const fonts = {
   RecipeRegular: require('../../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
   RecipeBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
 };
-const artwork = [...Object.values(art), ...recipeCutAssets, bean, custard];
+const artwork = [art.header, art.close, art.ribbon_cream, art.badge_green, art.badge_yellow, art.badge_red,
+  art.badge_neutral, art.event_ticket, art.progress_fill, art.progress_track, art.paper, art.open_book,
+  ...Object.values(icons), ...Object.values(recipeButtons), ...Object.values(smallRecipeUI),
+  ...Object.values(wideRecipeUI), ...recipeCutAssets];
 export const preloadRecipePanel = () => Asset.loadAsync(artwork);
-const filters = ['전체', '보유', '구매형', '미해금'] as const;
-const unlockLabels = { basic: '기본 제공', purchase: '구매 해금', mastery: '숙련도 해금', event: '이벤트 해금' };
-type Screen = { type: 'detail' | 'confirm' | 'acquired'; id: RecipeId } | null;
+const filters = ['전체', '보유', '미해금'] as const;
+const unlockLabels = { basic: '기본 레시피', purchase: '구매 해금', mastery: '숙련도 해금', event: '이벤트 해금' };
+type Screen = { type: 'detail' | 'confirm' | 'acquired'; id: RecipeId };
+type UI = typeof wideRecipeUI;
+const image = (id: RecipeId) => id === 'beans' || id === 'cream' || id === 'chocolate' || id === 'cheese' || id === 'pizza'
+  ? icons[id] : recipeArt(id)?.cut;
 
 function Frame({ source, style }: { source: ImageSourcePropType; style?: StyleProp<ViewStyle> }) {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
@@ -31,206 +36,245 @@ function Frame({ source, style }: { source: ImageSourcePropType; style?: StylePr
   </View>;
 }
 
-function ArtButton({ children, onPress, primary, disabled, label, style, selected }:
-  { children: string; onPress: () => void; primary?: boolean; disabled?: boolean; label?: string;
-    style?: StyleProp<ViewStyle>; selected?: boolean }) {
+function Icon({ source, size = 18 }: { source: ImageSourcePropType; size?: number }) {
+  return <Image source={source} resizeMode="contain" fadeDuration={0} accessible={false} style={{ width: size, height: size }} />;
+}
+
+function Button({ children, onPress, source, disabledSource, disabled, selected, label, light, style }:
+  { children: string; onPress: () => void; source: ImageSourcePropType; disabledSource?: ImageSourcePropType; disabled?: boolean; selected?: boolean;
+    label?: string; light?: boolean; style?: StyleProp<ViewStyle> }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label ?? children}
     accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, style, (disabled || pressed) && styles.dim]}>
-    <Frame source={primary ? art.button_primary : selected ? art.badge_yellow : art.button_secondary} style={styles.buttonArt} />
-    <Text numberOfLines={1} style={[styles.buttonText, primary && styles.light]}>{children}</Text>
+    style={({ pressed }) => [styles.button, style, (pressed || (disabled && !disabledSource)) && styles.dim]}>
+    <Frame source={disabled && disabledSource ? disabledSource : source} style={styles.buttonFace} />
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.buttonText, light && styles.light]}>{children}</Text>
   </Pressable>;
 }
 
-function Shell({ title, children, footer, close, list }:
-  { title: string; children: ReactNode; footer: ReactNode; close: () => void; list?: boolean }) {
-  return <View style={[styles.window, !list && styles.shortWindow]} accessibilityViewIsModal>
-    <Frame source={art.wood_back} style={styles.wood} />
-    <Frame source={art.rail} style={styles.left} />
-    <Frame source={art.rail} style={styles.right} />
-    <View style={styles.header}>
-      <Frame source={art.header} style={styles.headerArt} />
-      <Image source={art.closed_book} resizeMode="contain" style={styles.headerIcon} accessible={false} />
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={styles.close}>
-        <Frame source={art.close} style={styles.buttonArt} />
-        <Text style={[styles.title, styles.light]}>×</Text>
-      </Pressable>
-    </View>
-    <View style={styles.body}>
-      <Frame source={art.page_texture} />
-      {children}
-    </View>
-    <View style={styles.footer}>
-      <Frame source={art.bottom} />
-      {footer}
-    </View>
+function requirement(save: Save, id: RecipeId) {
+  const rule = recipes[id].unlock;
+  if (rule.kind === 'event') return rule.requirement;
+  if (rule.kind === 'purchase') return '구매 해금 · ' + won(rule.cost);
+  if (rule.kind === 'basic') return unlockLabels.basic;
+  const progress = Math.min(rule.count, masteryProgress(save, rule.metric));
+  const first = (rule.metric === 'sold' ? '누적 판매 ' : '최고 품질 제조 ') + progress + ' / ' + rule.count + '개';
+  return 'alternativeMade' in rule ? first + ' 또는 정상 이상 제조 ' +
+    Math.min(rule.alternativeMade, masteryProgress(save, 'made')) + ' / ' + rule.alternativeMade + '개' : first;
+}
+
+function Metric({ label, value, icon, background, color }: {
+  label: string; value: string; icon?: ImageSourcePropType; background?: ImageSourcePropType; color?: string;
+}) {
+  return <View style={styles.metric}>
+    {background && <Frame source={background} />}
+    {icon && <Icon source={icon} size={19} />}
+    <Text style={styles.label}>{label}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.amount, { color: color ?? ink }]}>{value}</Text>
   </View>;
 }
 
-function Metric({ label, value, warning }: { label: string; value: string; warning?: boolean }) {
-  return <View style={styles.between}>
-    <Text style={styles.muted}>{label}</Text><Text style={[styles.amount, warning && styles.red]}>{value}</Text>
+function Section({ children, icon }: { children: string; icon?: ImageSourcePropType }) {
+  return <View style={styles.section}>
+    <Frame source={icons.section} />
+    {icon && <Icon source={icon} />}
+    <Text style={styles.label}>{children}</Text>
   </View>;
 }
 
-function Award({ id }: { id: RecipeId }) {
-  const [scale] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    let mounted = true;
-    let entrance: Animated.CompositeAnimation | undefined;
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (!mounted || reduced) return;
-      scale.setValue(0.94);
-      entrance = Animated.timing(scale, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== 'web' });
-      entrance.start();
-    });
-    return () => { mounted = false; entrance?.stop(); };
-  }, [scale]);
-  return <Animated.View style={[styles.award, { transform: [{ scale }] }]}>
-    <Image source={art.gold_glow} style={styles.glow} resizeMode="contain" accessible={false} />
-    <Image source={art.open_book} style={styles.book} resizeMode="contain" accessible={false} />
-    <Image source={image(id)} style={styles.awardFood} resizeMode="contain" accessible={false} />
-    <Image source={art.sparkles} style={styles.sparkles} resizeMode="contain" accessible={false} />
-    <View style={styles.ribbon}><Frame source={art.ribbon_red} /><Text style={[styles.buttonText, styles.light]}>신규 레시피 획득!</Text></View>
-    <View style={styles.nameRibbon}><Frame source={art.ribbon_cream} /><Text style={styles.amount}>{recipes[id].name}</Text></View>
-    <Text style={styles.description}>영업 준비에서 판매 메뉴에 추가할 수 있어요.</Text>
-  </Animated.View>;
+function RecipeInfo({ screen, save, ui, short, price, failure }: {
+  screen: Screen; save: Save; ui: UI; short: boolean; price: number; failure?: string | null;
+}) {
+  const { id, type } = screen;
+  const recipe = recipes[id];
+  const acquired = type === 'acquired';
+  const detail = type === 'detail';
+  const insufficient = type === 'confirm' && save.cash < price;
+  const warning = failure || (insufficient ? '보유 자금이 부족해요.' : null);
+  const owned = recipeState(save).unlocked.includes(id);
+  const note = detail ? owned ? '보유한 레시피예요.' : requirement(save, id)
+    : acquired ? '판매 메뉴에서 직접 편성하세요.' : '해금 후 판매 메뉴에서 직접 편성하세요.';
+  return <ScrollView style={styles.grow} contentContainerStyle={styles.detail} bounces={false}>
+    <View style={styles.hero}>
+      <Frame source={ui.left} />
+      <View style={styles.grow}>
+        <Image source={icons.glow} style={styles.fill} resizeMode="contain" accessible={false} />
+        <View style={StyleSheet.absoluteFill}>
+          <Image source={image(id)} style={styles.fill} resizeMode="contain" accessible={false} />
+        </View>
+        <Image source={icons.sparkles} style={styles.sparkles} resizeMode="contain" accessible={false} />
+      </View>
+      <View style={[styles.ribbon, short && { height: 40 }]}>
+        <Frame source={art.ribbon_cream} />
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.heroName}>{recipe.name}</Text>
+      </View>
+      <Text style={[styles.caption, styles.heroCaption, acquired && styles.green]}>{acquired ? '해금 완료!' : unlockLabels[recipe.unlock.kind]}</Text>
+    </View>
+    <View style={styles.info}>
+      <Frame source={ui.right} />
+      <Section icon={acquired ? icons.check : detail ? icons.book : icons.lock}>
+        {acquired ? '획득 정보' : detail ? '레시피 정보' : '해금 정보'}
+      </Section>
+      {detail ? <>
+        <Metric label="개당 기준 원가" value={won(recipe.cost)} />
+        <Metric label="기본 판매가" value={won(recipe.price)} />
+        <Metric label="수요 지수" value={String(recipe.demand)} background={ui.tile} />
+      </> : acquired ? <>
+        <Metric label="획득 레시피" value={recipe.name} icon={icons.book} color={green} />
+        <Metric label="구매 비용" value={won(price)} icon={icons.coin} />
+        <Metric label="현재 보유 자금" value={won(save.cash)} icon={icons.balance} background={ui.tile} />
+      </> : <>
+        <Metric label="해금 비용" value={won(price)} icon={icons.coin} color={red} />
+        <Metric label="보유 자금" value={won(save.cash)} icon={icons.cash} />
+        <Metric label={insufficient ? '부족 금액' : '구매 후 잔액'} value={won(Math.abs(save.cash - price))}
+          icon={icons.balance} background={insufficient ? ui.debt : ui.tile} color={insufficient ? red : green} />
+      </>}
+      {!short && !warning && <Section>{detail ? '보유 및 해금 조건' : acquired ? '판매 메뉴' : '해금 후'}</Section>}
+      <View style={styles.note}>
+        {warning && <Frame source={ui.warning} />}
+        <Icon source={warning ? icons.alert : detail && !owned ? icons.lock : icons.check} />
+        <Text accessibilityLiveRegion="polite" style={[styles.label, styles.grow, warning && styles.red]}>{warning || note}</Text>
+      </View>
+    </View>
+  </ScrollView>;
 }
 
 export function RecipePanel({ save, close }: { save: Save; close: () => void }) {
-  const { busy, unlockRecipe, menu, error } = useGame();
+  const { busy, unlockRecipe, error } = useGame();
   const [assets, artError] = useAssets(artwork);
   const [loaded, fontError] = useFonts(fonts);
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const small = width - insets.left - insets.right < 680;
+  const short = height - insets.top - insets.bottom < 370;
+  const ui = small ? smallRecipeUI : wideRecipeUI;
   const state = recipeState(save);
-  const [screen, setScreen] = useState<Screen>(null);
+  const [screen, setScreen] = useState<Screen | null>(null);
   const [filter, setFilter] = useState<typeof filters[number]>('전체');
-  const [chosen, setChosen] = useState(state.active);
-  const limit = sellingLimit();
-  const changed = chosen.length !== state.active.length || chosen.some(id => !state.active.includes(id)) || !save.recipes?.menuConfigured;
-  const goBack = () => { if (!busy) { if (screen) setScreen(null); else close(); } };
-  const selected = screen ? recipes[screen.id] : null;
-  const price = selected?.unlock.kind === 'purchase' ? selected.unlock.cost : 0;
+  const [failed, setFailed] = useState(false);
+  const pending = useRef(false);
+  const offset = useRef(0);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const restore = useRef(false);
+  const goBack = () => {
+    if (busy || pending.current) return;
+    if (screen) {
+      restore.current = true;
+      setScreen(null);
+      setFailed(false);
+    } else close();
+  };
+  const rule = screen && recipes[screen.id].unlock;
+  const price = rule?.kind === 'purchase' ? rule.cost : 0;
+  const acquired = screen?.type === 'acquired';
+  const confirm = screen?.type === 'confirm';
+  const disabled = busy || save.cash < price;
   const visible = recipeIds.filter(id => {
     const owned = state.unlocked.includes(id);
-    return filter === '전체' || (filter === '보유' && owned) || (filter === '미해금' && !owned) ||
-      (filter === '구매형' && recipes[id].unlock.kind === 'purchase');
+    return filter === '전체' || (filter === '보유' && owned) || (filter === '미해금' && !owned);
   });
-  const apply = () => void menu(chosen);
+  const buy = async () => {
+    if (!screen || !confirm || disabled || pending.current) return;
+    pending.current = true;
+    setFailed(false);
+    try {
+      if (await unlockRecipe(screen.id)) setScreen({ type: 'acquired', id: screen.id });
+      else setFailed(true);
+    } finally { pending.current = false; }
+  };
+  const [listHeight, setListHeight] = useState(0);
+  const rows = listHeight >= 162 ? 3 : 2;
+  const rowHeight = listHeight ? Math.max(52, Math.floor((listHeight - (rows - 1) * 3) / rows)) : 58;
   if ((!assets && !artError) || (!loaded && !fontError)) return null;
-
   return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
     <SafeAreaView style={styles.overlay}>
-      <View style={[styles.listPane, { maxWidth: 410 }]} pointerEvents={screen && screen.type !== 'detail' ? 'none' : 'auto'}>
-        <Shell title="레시피 관리" list close={goBack} footer={
-          <ArtButton primary disabled={busy || !changed || chosen.length === 0} onPress={apply}>판매 메뉴 적용</ArtButton>
-        }>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
-          <View style={styles.summary}>
-            <View style={styles.between}>
-              <View style={styles.inline}><Image source={art.coin} style={styles.coin} /><Text style={styles.muted}>보유 자금</Text></View>
-              <Text style={styles.amount}>{won(save.cash)}</Text>
-            </View>
-            <View style={styles.between}>
-              <Text style={styles.normal}>레시피 {state.unlocked.length} / {recipeIds.length}종 해금</Text>
-              <Text style={[styles.normal, styles.red]}>판매 메뉴 {chosen.length} / {limit}종</Text>
-            </View>
+      <View style={styles.window} accessibilityViewIsModal>
+        <Frame source={ui.frame} />
+        <View style={styles.header}>
+          <View style={[styles.sign, { width: small ? 280 : 318 }]}>
+            <Frame source={art.header} />
+            <Image source={icons.book} resizeMode="contain" style={styles.book} accessible={false} />
+            <Text accessibilityRole="header" style={styles.title}>
+              {!screen ? '레시피 도감' : acquired ? '새 레시피 획득' : confirm ? '레시피 해금 확인' : '레시피 상세'}
+            </Text>
           </View>
-          <View style={styles.tabs}>
-            {filters.map(value => <ArtButton key={value} selected={filter === value} onPress={() => setFilter(value)}>{value}</ArtButton>)}
-          </View>
-            {!visible.length && <Text style={styles.description}>해당하는 레시피가 없어요.</Text>}
-            {visible.map(id => {
-              const recipe = recipes[id];
-              const rule = recipe.unlock;
-              const owned = state.unlocked.includes(id);
-              const included = chosen.includes(id);
-              const active = state.active.includes(id);
-              const enough = rule.kind === 'purchase' && save.cash >= rule.cost;
-              const progress = rule.kind === 'mastery' ? Math.min(rule.count, masteryProgress(save, rule.metric)) : 0;
-              const fraction = rule.kind !== 'mastery' ? 0 : Math.min(1, Math.max(progress / rule.count,
-                'alternativeMade' in rule ? masteryProgress(save, 'made') / rule.alternativeMade : 0));
-              const label = active ? '판매 중' : owned ? (included ? '추가 예정' : '해금 완료')
-                : rule.kind === 'purchase' ? enough ? '구매 가능' : '자금 부족' : '잠금';
-              const badge = owned ? art.badge_green : rule.kind === 'purchase'
-                ? enough ? art.badge_yellow : art.badge_red : art.badge_neutral;
-              return <View key={id} testID={'recipe-' + id} style={styles.card}>
-                <Frame source={art.paper} />
-                <Pressable accessibilityRole="button" accessibilityLabel={recipe.name + ' 상세'} style={styles.cardInfo}
-                  onPress={() => setScreen({ type: 'detail', id })}>
-                  <Image source={image(id)} resizeMode="contain" fadeDuration={0} style={styles.food} accessible={false} />
-                  <View style={styles.grow}>
-                    <Text numberOfLines={2} style={styles.name}>{recipe.name}</Text>
-                    <View style={styles.inline}>
-                      {!owned && <Image source={rule.kind === 'event' ? art.event_ticket : art.lock} style={styles.smallIcon} />}
-                      <Text style={styles.muted}>{unlockLabels[rule.kind]}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={goBack} style={styles.close}>
+            <Frame source={art.close} style={styles.closeFace} /><Text style={[styles.title, styles.light]}>×</Text>
+          </Pressable>
+        </View>
+        <View style={styles.page}>
+          <Frame source={ui.page} />
+          {screen ? <RecipeInfo key={screen.type} screen={screen} save={save} price={price} ui={ui} short={short}
+            failure={failed ? error || '해금할 수 없어요. 보유 자금을 확인해 주세요.' : null} /> :
+          <View style={styles.list}>
+            <View style={styles.tabs}>
+              {filters.map(value => <Button key={value} source={filter === value ? ui.selected : ui.tab}
+                selected={filter === value} disabled={busy} onPress={() => {
+                  if (value !== filter) { offset.current = 0; setFilter(value); }
+                }}>{value}</Button>)}
+            </View>
+            {error && <Text style={styles.red}>{error}</Text>}
+            <ScrollView ref={list} key={filter} style={styles.grow} contentContainerStyle={styles.rows}
+              onLayout={event => setListHeight(event.nativeEvent.layout.height)} scrollEventThrottle={16}
+              onContentSizeChange={() => {
+                if (!restore.current) return;
+                restore.current = false;
+                // Native scroll bounds clamp the offset if a purchased row left the filter.
+                list.current?.scrollTo({ y: offset.current, animated: false });
+              }}
+              onScroll={event => { offset.current = Math.max(0, event.nativeEvent.contentOffset.y); }}>
+              {!visible.length && <Text style={styles.caption}>해당하는 레시피가 없어요.</Text>}
+              {visible.map(id => {
+                const recipe = recipes[id];
+                const unlock = recipe.unlock;
+                const owned = state.unlocked.includes(id);
+                const active = state.active.includes(id);
+                const locked = !owned && unlock.kind === 'purchase';
+                const enough = unlock.kind === 'purchase' && save.cash >= unlock.cost;
+                const label = owned ? active ? '판매 중' : '보유'
+                  : locked ? enough ? '구매 가능' : '자금 부족' : '잠금';
+                const badge = owned ? art.badge_green : locked ? enough ? art.badge_yellow : art.badge_red : art.badge_neutral;
+                const inspect = () => setScreen({ type: locked ? 'confirm' : 'detail', id });
+                const progress = unlock.kind === 'mastery' && !owned ? Math.min(1, Math.max(
+                  masteryProgress(save, unlock.metric) / unlock.count,
+                  'alternativeMade' in unlock ? masteryProgress(save, 'made') / unlock.alternativeMade : 0)) : null;
+                return <View key={id} testID={'recipe-' + id} style={[styles.card, { height: rowHeight }]}>
+                  <Frame source={ui.row} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={recipe.name + ' 상세'} disabled={busy}
+                    style={styles.cardInfo} onPress={inspect}>
+                    <Image source={image(id)} resizeMode="contain" fadeDuration={0} style={styles.food} accessible={false} />
+                    <View style={styles.grow}>
+                      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.name}>{recipe.name}</Text>
+                      <View style={styles.inline}>
+                        {!owned && !locked && <Icon source={unlock.kind === 'event' ? art.event_ticket : icons.lock} size={15} />}
+                        <Text numberOfLines={2} style={[styles.caption, styles.grow, progress !== null && styles.progressCaption]}>
+                          {owned ? unlock.kind === 'basic' ? unlockLabels.basic : '해금 완료' : requirement(save, id)}
+                        </Text>
+                      </View>
+                      {progress !== null && <View style={styles.progress}><Frame source={art.progress_track} />
+                        {progress > 0 && <Frame source={art.progress_fill} style={{ width: progress * 100 + '%' }} />}
+                      </View>}
                     </View>
-                    {rule.kind === 'purchase' && !owned && <View style={styles.inline}>
-                      <Image source={art.coin} style={styles.smallIcon} /><Text style={styles.normal}>{won(rule.cost)}</Text>
-                    </View>}
-                    {rule.kind === 'event' && !owned && <Text style={styles.small}>{rule.requirement}</Text>}
-                    {rule.kind === 'mastery' && <><Text style={styles.small}>
-                      {rule.metric === 'sold' ? '누적 판매' : '최고 품질 제조'} {progress} / {rule.count}개
-                    </Text>{'alternativeMade' in rule && <Text style={styles.small}>
-                      또는 정상 제조 {Math.min(rule.alternativeMade, masteryProgress(save, 'made'))} / {rule.alternativeMade}개
-                    </Text>}<View style={styles.progress}><Frame source={art.progress_track} />
-                      {fraction > 0 && <Frame source={art.progress_fill} style={{ width: fraction * 100 + '%' }} />}
-                    </View></>}
+                  </Pressable>
+                  <View style={[styles.badge, { width: small ? 80 : 91 }]}>
+                    <Frame source={badge} /><Text style={styles.status}>{label}</Text>
                   </View>
-                </Pressable>
-                <View style={styles.cardControls}>
-                  <View style={styles.badge}><Frame source={badge} /><Text style={styles.small}>{label}</Text></View>
-                  {owned && <ArtButton disabled={busy || (!included && chosen.length >= limit)}
-                    label={recipe.name + (included ? ' 판매 메뉴에서 빼기' : ' 판매 메뉴에 넣기')}
-                    onPress={() => setChosen(previous => included ? previous.filter(item => item !== id) : [...previous, id])}>
-                    {included ? '메뉴 빼기' : '메뉴 추가'}
-                  </ArtButton>}
-                  {!owned && rule.kind === 'purchase' && <ArtButton primary disabled={busy || !enough}
-                    label="레시피 구매" onPress={() => setScreen({ type: 'confirm', id })}>해금하기</ArtButton>}
-                </View>
-              </View>;
-            })}
-          {chosen.length >= limit && <Text style={styles.listNote}>다른 레시피를 추가하려면 판매 메뉴에서 한 종을 빼 주세요.</Text>}
-          {error && <Text style={styles.warning}>{error}</Text>}
-          </ScrollView>
-        </Shell>
+                  <Button source={owned ? ui.remove : ui.action} disabledSource={recipeButtons.disabled}
+                    light={!owned} disabled={busy} style={{ flexGrow: 0, flexShrink: 0, flexBasis: small ? 118 : 150 }}
+                    label={recipe.name + ' 자세히 보기'} onPress={inspect}>자세히 보기
+                  </Button>
+                </View>;
+              })}
+            </ScrollView>
+          </View>}
+        </View>
+        <View style={styles.footer}>
+          {confirm ? <>
+            <Button source={ui.cancel} style={{ flexGrow: 0.74 }} disabled={busy} onPress={goBack}>취소</Button>
+            <Button source={ui.buy} disabledSource={ui.disabled} light disabled={disabled} onPress={buy}>해금하기</Button>
+          </> : screen ? <Button source={ui.apply} light onPress={goBack}>레시피 목록으로 돌아가기</Button>
+            : <Button source={ui.apply} light onPress={goBack}>닫기</Button>}
+        </View>
       </View>
-      {screen && selected && <Shell title={screen.type === 'acquired' ? '새로운 레시피' : screen.type === 'confirm' ? '레시피 해금 확인' : '레시피 상세'}
-        close={goBack} footer={screen.type === 'acquired' ? <ArtButton primary onPress={goBack}>확인</ArtButton> : <>
-          <ArtButton disabled={busy} onPress={goBack}>{screen.type === 'confirm' ? '취소' : '목록으로'}</ArtButton>
-          {price > 0 && !state.unlocked.includes(screen.id) && <ArtButton primary disabled={busy || save.cash < price}
-            label={screen.type === 'confirm' ? '해금 확정' : '레시피 구매'}
-            onPress={() => {
-              if (screen.type === 'detail') setScreen({ type: 'confirm', id: screen.id });
-              else void unlockRecipe(screen.id).then(ok => { if (ok) setScreen({ type: 'acquired', id: screen.id }); });
-            }}>해금하기</ArtButton>}
-        </>}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.detail}>
-          {screen.type === 'acquired' ? <Award id={screen.id} /> : <>
-            <Image source={image(screen.id)} style={styles.hero} resizeMode="contain" accessible={false} />
-            <Text style={styles.detailTitle}>{selected.name}</Text>
-            <Text style={styles.description}>{unlockLabels[selected.unlock.kind]}
-              {selected.unlock.kind === 'event' ? ' · ' + selected.unlock.requirement : ''}</Text>
-            {'alternativeMade' in selected.unlock && <Text style={styles.description}>
-              최고 품질 {selected.unlock.count}개 또는 정상 품질 이상 {selected.unlock.alternativeMade}개 누적 제조
-            </Text>}
-            <View style={styles.metrics}>
-              <Frame source={art.value_tile} />
-              {screen.type === 'confirm' ? <>
-                <Metric label="해금 비용" value={won(price)} warning />
-                <Metric label="보유 자금" value={won(save.cash)} />
-                <Metric label="구매 후 잔액" value={won(save.cash - price)} warning={save.cash < price} />
-              </> : <>
-                <Metric label="개당 기준 원가" value={won(selected.cost)} />
-                <Metric label="기본 판매가" value={won(selected.price)} />
-                <Metric label="수요 지수" value={String(selected.demand)} />
-              </>}
-            </View>
-            {screen.type === 'confirm' && <Text style={styles.description}>해금 후 판매 메뉴에 추가할 수 있어요.</Text>}
-            {error && <Text style={styles.warning}>{error}</Text>}
-          </>}
-        </ScrollView>
-      </Shell>}
     </SafeAreaView>
   </Modal>;
 }
@@ -255,64 +299,54 @@ export function RecipeToast({ ids }: { ids: readonly RecipeId[] }) {
   </View>;
 }
 
-const ink = '#4D2919';
+const ink = '#55301D';
+const green = '#487338';
+const red = '#AD3827';
 const styles = StyleSheet.create({
-  overlay: { flexDirection: 'row', flex: 1, paddingHorizontal: 12, paddingVertical: 10, justifyContent: 'center', backgroundColor: '#180c0887' },
-  listPane: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
-  hidden: { display: 'none' },
-  window: { flex: 1, width: '100%', maxWidth: 400, maxHeight: 756, alignSelf: 'center' },
-  shortWindow: { height: '100%' },
   fill: { width: '100%', height: '100%' },
-  wood: { top: 16 },
-  left: { top: 19, width: 10, bottom: 9 },
-  right: { top: 19, left: undefined, width: 10, bottom: 9 },
-  header: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  headerArt: { left: 29, right: 37 },
-  headerIcon: { position: 'absolute', left: 40, width: 40, height: 43 },
-  title: { color: ink, fontFamily: 'RecipeBold', fontSize: 21, paddingLeft: 24, paddingRight: 8 },
-  close: { width: 44, height: 44, position: 'absolute', right: 0, alignItems: 'center', justifyContent: 'center' },
-  body: { flex: 1, minHeight: 0, marginHorizontal: 11, paddingHorizontal: 9, paddingTop: 5 },
-  footer: { flexDirection: 'row', minHeight: 57, paddingHorizontal: 17, paddingVertical: 4, gap: 8 },
-  button: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  buttonArt: { top: 5, bottom: 5 },
-  buttonText: { color: ink, fontFamily: 'RecipeBold', fontSize: 14, textAlign: 'center' },
-  light: { color: '#fff5e4', paddingHorizontal: 0 },
-  dim: { opacity: 0.5 },
-  summary: { paddingHorizontal: 5, paddingVertical: 5, gap: 4 },
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 3 },
-  inline: { flexDirection: 'row', gap: 3, alignItems: 'center' },
-  coin: { width: 23, height: 23 },
-  amount: { color: ink, fontFamily: 'RecipeBold', fontSize: 18 },
-  normal: { color: ink, fontFamily: 'RecipeBold', fontSize: 13 },
-  muted: { color: '#80583B', fontFamily: 'RecipeRegular', fontSize: 12 },
-  red: { color: '#B53323' },
-  tabs: { flexDirection: 'row', gap: 3, paddingHorizontal: 2 },
-  scroll: { flex: 1, minHeight: 0 },
-  rows: { gap: 5, paddingHorizontal: 4, paddingBottom: 4 },
-  card: { flexDirection: 'row', alignItems: 'center', minHeight: 89, paddingHorizontal: 6, paddingVertical: 5, gap: 4 },
-  cardInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 72, minWidth: 0, gap: 5 },
-  grow: { flex: 1, minWidth: 0 },
-  food: { width: 63, height: 63 },
-  name: { color: ink, fontFamily: 'RecipeBold', fontSize: 14, marginBottom: 2 },
-  small: { color: ink, fontFamily: 'RecipeRegular', fontSize: 11 },
-  smallIcon: { width: 15, height: 15 },
-  cardControls: { width: 81, alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'space-between' },
-  badge: { height: 23, alignItems: 'center', justifyContent: 'center' },
-  progress: { height: 5, marginTop: 3 },
-  listNote: { color: '#80583B', fontFamily: 'RecipeRegular', fontSize: 10, textAlign: 'center', paddingVertical: 3 },
-  warning: { color: '#B53323', padding: 4, textAlign: 'center' },
-  detail: { flexGrow: 1, alignItems: 'center', padding: 12, gap: 8 },
-  hero: { width: 125, height: 115 },
-  detailTitle: { color: ink, fontFamily: 'RecipeBold', fontSize: 22 },
-  description: { color: '#80583B', fontFamily: 'RecipeRegular', fontSize: 12, textAlign: 'center' },
-  metrics: { alignSelf: 'stretch', padding: 11, gap: 9 },
-  award: { width: '100%', alignItems: 'center', paddingTop: 196, gap: 7 },
-  glow: { position: 'absolute', top: 0, width: 260, height: 210 },
-  book: { position: 'absolute', top: 44, width: 245, height: 156 },
-  sparkles: { position: 'absolute', top: 42, width: 270, height: 122 },
-  awardFood: { position: 'absolute', top: 58, width: 130, height: 118 },
-  ribbon: { position: 'absolute', top: 0, width: 235, height: 75, alignItems: 'center', justifyContent: 'center', paddingBottom: 13 },
-  nameRibbon: { width: '88%', height: 55, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
+  grow: { flex: 1, minWidth: 0, minHeight: 0 },
+  overlay: { flex: 1, backgroundColor: 'rgba(24,12,8,0.54)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  window: { width: '100%', maxWidth: 744, height: '100%', maxHeight: 366, paddingHorizontal: 14 },
+  header: { height: 54, alignItems: 'center', justifyContent: 'center' },
+  sign: { height: 40, marginTop: 6, alignItems: 'center', justifyContent: 'center' },
+  book: { position: 'absolute', width: 23, height: 23, left: 29, top: 10 },
+  title: { color: ink, fontFamily: 'RecipeBold', fontSize: 18 },
+  close: { position: 'absolute', right: 2, top: 8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  closeFace: { left: 4, top: 4, right: 4, bottom: 4 },
+  buttonFace: { top: 3, bottom: 3 },
+  page: { flex: 1, minHeight: 0, paddingHorizontal: 15, paddingVertical: 10 },
+  footer: { height: 60, paddingTop: 5, paddingHorizontal: 5, flexDirection: 'row', gap: 10 },
+  button: { flexGrow: 1, flexShrink: 1, flexBasis: 0, height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  buttonText: { fontFamily: 'RecipeBold', color: ink, fontSize: 14 },
+  light: { color: '#FFF4DF' },
+  dim: { opacity: 0.7 },
+  list: { flex: 1, gap: 3 },
+  tabs: { flexDirection: 'row', gap: 5 },
+  rows: { gap: 3 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16 },
+  cardInfo: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  food: { width: 44, height: 39 },
+  name: { color: ink, fontFamily: 'RecipeBold', fontSize: 15 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
+  caption: { color: '#8C6040', fontFamily: 'RecipeRegular', fontSize: 12, lineHeight: 14 },
+  progressCaption: { fontSize: 11, lineHeight: 12 },
+  progress: { height: 4, maxWidth: 200, marginTop: 1 },
+  badge: { height: 24, justifyContent: 'center', alignItems: 'center' },
+  status: { color: ink, fontFamily: 'RecipeBold', fontSize: 12 },
+  detail: { flexGrow: 1, minHeight: 168, flexDirection: 'row', gap: 9 },
+  hero: { flex: 0.68, paddingVertical: 13, paddingHorizontal: 9, gap: 3, alignItems: 'stretch' },
+  ribbon: { width: '98%', maxWidth: 210, height: 43, paddingHorizontal: 30, paddingBottom: 7, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+  heroCaption: { textAlign: 'center' },
+  heroName: { color: ink, fontFamily: 'RecipeBold', fontSize: 15 },
+  sparkles: { position: 'absolute', width: 29, height: 25, left: '18%' },
+  green: { color: green },
+  red: { color: red },
+  info: { flex: 1, paddingHorizontal: 17, paddingVertical: 12, gap: 2 },
+  section: { width: 156, height: 28, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  label: { color: ink, fontSize: 13, fontFamily: 'RecipeBold' },
+  metric: { flex: 1, minHeight: 25, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 11, gap: 5 },
+  amount: { flex: 1, textAlign: 'right', fontFamily: 'RecipeBold', fontSize: 15 },
+  note: { flexGrow: 1, minHeight: 32, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 11 },
   toast: { position: 'absolute', top: 0, left: 6, right: 6, minHeight: 58, zIndex: 20,
     flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 10 },
   toastBook: { width: 52, height: 42 },

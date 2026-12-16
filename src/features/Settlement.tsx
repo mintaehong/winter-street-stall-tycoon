@@ -1,7 +1,7 @@
 import { fameEnabled } from '../config/fame';
 import { stageAt } from '../engine/fame';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, Heading, Note, won } from '../components/ui';
+import { colors, Heading, Note, promotionPercent, won } from '../components/ui';
 import { recipeIds, recipes } from '../config/progression';
 import { bundleKey } from '../engine/game';
 import { recipeName } from '../engine/progression';
@@ -11,6 +11,7 @@ import type { Result, Save } from '../types/game';
 
 export function Settlement({ result, save }: { result: Result; save: Save }) {
   const waste = result.wasteBreakdown;
+  const promo = result.bundlePromotion;
   const mixed = result.mixedSales;
   const { phase } = save;
   const { expenses, payment, cashFlow } = result;
@@ -31,7 +32,7 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     ...(mixed ? [
       ['조합 판매', mixed.bundles + '묶음'],
       ['조합 매출', won(mixed.revenue)],
-      ['총 할인액', won(mixed.discount)],
+      ...(!promo?.complete ? [['총 할인액', won(mixed.discount)]] : []),
     ] : []),
     ...(result.soldIngredientCost === undefined ? [['사용한 재료 원가', won(result.ingredientCost)]] : [
       ['판매 제품 재료 원가', won(result.soldIngredientCost)],
@@ -83,6 +84,12 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     {result.elapsedMs !== undefined && <Note>실제 영업 {durationLabel(result.elapsedMs)}</Note>}
     {phase === 'yearComplete' && <Note>{result.year}년 차 {balance.run.daysPerYear}일 영업 완료</Note>}
     {phase === 'settlement' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}
+    {promo?.complete && <View style={styles.promotion}>
+      <Text style={styles.value}>할인 묶음 구매 {promo.discountedBuyers}명 · 총 할인 {won(promo.actualDiscount)}</Text>
+      {phase !== 'runComplete' && !promo.closed && <Note>{promo.multiplierBonus > 0
+        ? '할인 소식이 퍼졌어요! 내일 신규 고객 방문 수요 +' + promotionPercent(promo.multiplierBonus)
+        : '입소문은 기준가보다 저렴한 할인 묶음을 2명 이상 구매해야 생겨요.'}</Note>}
+    </View>}
     {result.unlockedRecipes?.map(id => <Text key={id} style={styles.value}>새 레시피 획득 · {recipes[id].name}</Text>)}
     {sections.map(([label, rows]) => <View key={label}>
       <Heading>{label}</Heading>
@@ -99,6 +106,7 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
   </>;
 }
 const styles = StyleSheet.create({
+  promotion: { padding: 9, borderRadius: 8, backgroundColor: '#62391f', gap: 3 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6,
     flexWrap: 'wrap', borderBottomWidth: 1, borderColor: colors.line },
   value: { maxWidth: '100%', color: colors.gold, fontWeight: '800' },

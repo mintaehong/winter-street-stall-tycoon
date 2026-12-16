@@ -1,4 +1,5 @@
 export const art = {
+  bundle_ledger: require('../../assets/pocha/preparation/popups/ui_bundle_ledger_frame.png'),
   year_end_report_header: require('../../assets/pocha/reports/ui_year_end_report_header.png'),
   year_end_report_frame: require('../../assets/pocha/reports/ui_year_end_report_frame.png'),
   summary_group: require('../../assets/pocha/reports/ui_report_summary_group.png'),

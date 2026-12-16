@@ -1,23 +1,27 @@
+import { YesterdayBusiness, preloadYesterday } from './YesterdayBusiness';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Note, time, won } from '../components/ui';
 import { PrepDashboard, type PrepPanel } from './PrepDashboard';
 import { PrepEditor, preloadPrepEditors } from './PrepEditor';
-import { bundleKey, forecastShift } from '../engine/game';
+import { forecastShift } from '../engine/game';
 import type { Save } from '../types/game';
 import { IngredientShop, preloadIngredientShop } from './IngredientShop';
 import { TitleCollectionPanel } from './ProgressionPanel';
 import { preloadRecipePanel, RecipePanel } from './RecipePanel';
-import { recipeName, recipeState } from '../engine/progression';
+import { recipeState } from '../engine/progression';
+import { SellingMenu, preloadSellingMenu } from './SellingMenu';
 import { recipes } from '../config/progression';
 
 export function Prep({ save, onTitle }: { save: Save; onTitle: () => void }) {
   const [panel, setPanel] = useState<PrepPanel | null>(null);
   const forecast = forecastShift(save);
   const active = recipeState(save).active;
-  const yesterday = save.history.at(-1);
+
   useEffect(() => {
+    void preloadYesterday().catch(() => {});
     void preloadIngredientShop().catch(() => {});
+    void preloadSellingMenu().catch(() => {});
     void preloadRecipePanel().catch(() => {});
     void preloadPrepEditors().catch(() => {});
   }, []);
@@ -25,26 +29,10 @@ export function Prep({ save, onTitle }: { save: Save; onTitle: () => void }) {
   const closePanel = () => setPanel(null);
   return <PrepDashboard save={save} forecast={forecast} panel={panel} select={setPanel} close={closePanel} onTitle={onTitle} details={<>
     {panel === 'ingredients' && <IngredientShop save={save} onClose={closePanel} />}
+    {panel === 'selling' && <SellingMenu save={save} close={closePanel} />}
     {panel === 'recipes' && <RecipePanel save={save} close={closePanel} />}
     {panel === 'collection' && <TitleCollectionPanel close={closePanel} />}
-    {panel === 'yesterday' && yesterday && <View style={styles.forecast}>
-      <Text style={styles.label}>전날 영업</Text>
-      <Note>판매 {yesterday.sold}개{yesterday.wasteBreakdown
-        ? ` · 남은 완성품 ${yesterday.wasteBreakdown.unsold}개`
-        : ` · 폐기 및 제조 실패 ${yesterday.waste}개`}</Note>
-      {yesterday.mixedSales && <>
-        {yesterday.mixedSales.byBundle ? <>
-          {yesterday.mixedSales.byBundle.map(row => <Note key={bundleKey(row.bundle)}>
-            {recipeName(row.bundle)} · {100 - row.bundle.pricePercent}% 할인 · {row.bundles}묶음 판매
-          </Note>)}
-          <Note>총 할인액 {won(yesterday.mixedSales.discount)}</Note>
-        </> : <>
-          {yesterday.mixedSales.bundle && <Note>묶음 구성 · {recipeName(yesterday.mixedSales.bundle)}</Note>}
-          <Note>조합 할인 {yesterday.mixedSales.rate}% · {yesterday.mixedSales.bundles}묶음 판매 · 총 할인액 {won(yesterday.mixedSales.discount)}</Note>
-        </>}
-        <Note>순이익 {won(yesterday.profit)}</Note>
-      </>}
-    </View>}
+    {panel === 'yesterday' && <YesterdayBusiness save={save} close={closePanel} />}
     {(panel === 'prices' || panel === 'bundle' || panel === 'hours') &&
       <PrepEditor key={panel} kind={panel} save={save} close={closePanel} />}
     {panel === 'forecast' &&

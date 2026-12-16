@@ -41,7 +41,13 @@ export type Expansion = {
   from: StallLevel; to: StallLevel; cost: number; cashAfter: number;
 };
 export type PrepSpending = { equipment?: number; ingredients?: number; investment?: number; expansion?: number };
+export type BundlePromotion = {
+  runId: string; sourceDay: number; targetDay: number; closed: boolean; complete: boolean;
+  buyers: number; discountedBuyers: number; eligibleBuyers: number; actualDiscount: number;
+  creditedDiscount: number; referenceTotal: number; multiplierBonus: number;
+};
 export type Result = DayStats & {
+  bundlePromotion?: BundlePromotion;
   fame?: Omit<ReturnType<typeof import('../engine/fame').scoreDay>['change'], 'qualityCarry'> & { qualityCarry?: number };
   day: number; year: number; satisfaction: number; living: number; profit: number; cash: number;
   wasteBreakdown?: WasteBreakdown;
@@ -99,6 +105,7 @@ export type Customer = {
   bundleOrder?: boolean;
 };
 export type Shift = {
+  runId?: string;
   openingUpkeep?: number;
   influx: ReturnType<typeof import('../engine/fame').influx>;
   elapsed: number; duration: number; cash: number; ingredients: Ingredients; slots: Slot[];
@@ -107,7 +114,7 @@ export type Shift = {
   foodCosts?: FlavorMap<number[]>;
   soldIngredientCost?: number; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
-  completed?: (Customer & { paid: number; at: number; outcome: 'sold' | 'timeout' })[];
+  completed?: (Customer & { paid: number; referenceTotal?: number; bundleDiscount?: number; at: number; outcome: 'sold' | 'timeout' })[];
   customers: Customer[]; arrivals: number[]; nextArrivalIndex: number;
   returnVisits: Partial<Record<number, CustomerType>>; returnCandidates: CustomerType[];
   mixedSales?: MixedSales;
