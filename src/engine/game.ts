@@ -1,3 +1,5 @@
+import { baseRemark, currentRemark } from './ownerRemark';
+import type { Customer, Result, Traffic } from '../types/game';
 import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromotion';
 import { initialFame, influx, scoreDay, qualityCredit } from './fame';
 import { fameEnabled } from '../config/fame';
@@ -500,7 +502,7 @@ export function startShift(save: Save, random = Math.random): Shift {
       ...(bundles.length > 1 ? { byBundle: bundles.map(bundle => ({ bundle, bundles: 0, revenue: 0, discount: 0 })) } : {}) } } : {}),
     runId: save.runId ?? createRunId(), influx: growth, completed: [], customers: [], arrivals, nextArrivalIndex: 0, returnVisits, returnCandidates: [],
     stats: { ...(fameEnabled ? { qualitySum: 0, qualityCount: 0 } : {}), revenue: 0, sold: 0, ingredientCost: 0, burnt: 0, poorQuality: 0,
-      traffic: { level: save.stallLevel, overflow: 0, timedOut: 0, closing: 0, peak: 0,
+      traffic: { productionMisses: 0, level: save.stallLevel, overflow: 0, timedOut: 0, closing: 0, peak: 0,
         personMs: 0, fullMs: 0, serviceMs: 0, missedEstimate: 0 },
       visits: 0, buyers: 0, lost: 0, satisfactionTotal: 0, soldByFlavor: { beans: 0, cream: 0 } },
   };
@@ -625,6 +627,44 @@ function expectedPayment(shift: Shift, schedule: Schedule, returning?: CustomerT
   return total / types.length / customer.orderUnits.length;
 }
 
+// 시간 초과 순간에만 확인한다. 만석 거절과 마감 미처리는 원인을 추정하지 않는다.
+function recordMiss(save: Save, shift: Shift, order: Customer, traffic: Traffic) {
+  if (traffic.productionMisses === undefined) return;
+  const grace = titleEffect(save, 'goldenHands');
+  const skill = save.currentStats.cooking;
+  const needs = { ...traffic.materialNeeds };
+  let batter = 0;
+  let missing = false;
+  let short = false;
+  for (const id of recipeIds) {
+    let count = (order.items[id] ?? 0) - (shift.food[id]?.length ?? 0);
+    if (count <= 0) continue;
+    let cooking = 0;
+    for (const slot of shift.slots) {
+      if (!('flavor' in slot) || slot.flavor !== id) continue;
+      const status = slotStatus(slot, order.deadline, skill, grace);
+      if (status === 'ready' && 'quality' in slot) {
+        if (productQuality(slot, order.deadline, skill, false, grace) >= fish.minimumSaleQuality) count--;
+      } else if (status !== 'burnt') cooking++;
+    }
+    if (count <= 0) continue;
+    missing = true;
+    const required = Math.max(0, count - cooking);
+    batter += required;
+    if (required > (shift.ingredients[id] ?? 0)) {
+      needs[id] = Math.max(needs[id] ?? 0, required);
+      short = true;
+    }
+  }
+  batter -= shift.slots.filter(slot => slot.phase === 'batter').length;
+  if (batter > shift.ingredients.batter) {
+    needs.batter = Math.max(needs.batter ?? 0, batter);
+    short = true;
+  }
+  if (short) traffic.materialNeeds = needs;
+  else if (missing) traffic.productionMisses++;
+}
+
 export function tick(save: Save, shift: Shift, delta: number, random = Math.random): Shift {
   if (!Number.isFinite(delta) || delta <= 0 || shift.elapsed >= shift.duration) return shift;
   const elapsed = Math.min(shift.duration, shift.elapsed + delta);
@@ -644,6 +684,7 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
       cursor = time;
       for (const c of customers) if (c.deadline <= time) {
         traffic.timedOut++;
+        recordMiss(save, shift, c, traffic);
         completed = [...(completed ?? []), { ...c, paid: 0, at: c.deadline, outcome: 'timeout' }];
       }
     }
@@ -800,7 +841,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     failed: wasteBreakdown.burnt + wasteBreakdown.poorQuality,
   }) : undefined;
   const runId = save.runId ?? shift.runId ?? createRunId();
-  const result = {
+  const result: Result = {
     bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
     fame: fame?.change, production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
     returnCandidates: shift.returnCandidates,
@@ -833,6 +874,8 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     history: [...save.history, result], totalRevenue: save.totalRevenue + stats.revenue, totalSold: save.totalSold + stats.sold,
     recipes: { ...recipeProgress, metrics },
   };
+  result.baseRemark = baseRemark(result, save.history);
+  result.closingRemark = currentRemark(next, result);
   const unlocks = pendingMastery(next);
   return unlocks.length ? { ...next, history: [...save.history, { ...result, unlockedRecipes: unlocks }],
     recipes: { ...recipeProgress, metrics, unlocked: [...recipeProgress.unlocked, ...unlocks] } } : next;

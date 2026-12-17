@@ -14,6 +14,8 @@ export type Schedule = {
   mixedDiscount?: number; bundle?: Bundle; bundles?: Bundle[];
 };
 export type Traffic = {
+  productionMisses?: number;
+  materialNeeds?: IngredientOrder;
   level: StallLevel; overflow: number; timedOut: number; closing: number;
   peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
 };
@@ -47,6 +49,8 @@ export type BundlePromotion = {
   creditedDiscount: number; referenceTotal: number; multiplierBonus: number;
 };
 export type Result = DayStats & {
+  baseRemark?: import('../engine/ownerRemark').RemarkId;
+  closingRemark?: import('../engine/ownerRemark').RemarkId;
   bundlePromotion?: BundlePromotion;
   fame?: Omit<ReturnType<typeof import('../engine/fame').scoreDay>['change'], 'qualityCarry'> & { qualityCarry?: number };
   day: number; year: number; satisfaction: number; living: number; profit: number; cash: number;

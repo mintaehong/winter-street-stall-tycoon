@@ -1,3 +1,6 @@
+import { baseRemark, currentRemark, remarkText } from '../src/engine/ownerRemark';
+import type { Result } from '../src/types/game';
+
 import { initialFame, influx, qualityCredit, scoreDay, stageAt } from '../src/engine/fame';
 import { stalls } from '../src/config/stalls';
 
@@ -2026,4 +2029,97 @@ test('UI-007-6.1 unused ingredients still expire while prices and unlocks persis
   assert.equal(tomorrow.ingredients.chocolate ?? 0, 0);
   assert.equal(tomorrow.schedule.unitPrices?.chocolate, 1700);
   assert.ok(recipeState(tomorrow).unlocked.includes('chocolate'));
+});
+
+function remarkFixture() {
+  const save = { ...makeSave(), cash: 100000 };
+  const closed = settle(save, startShift(save));
+  const result: Result = { ...closed.history[0]!, profit: 0, fame: undefined, baseRemark: undefined, closingRemark: undefined };
+  return { save, result, traffic: result.traffic!, closed };
+}
+
+test('사장님의 한마디 — 비율 경계, 최소 표본 및 동률 순서', () => {
+  const { result, traffic } = remarkFixture();
+  const choose = (changes: Partial<Result>) => baseRemark({ ...result, ...changes }, []);
+  const production = (made: number, failed: number) => ({ beans: { made, failed, best: 0, discarded: 0 } });
+  assert.equal(choose({}), 'ADV-018');
+  assert.equal(choose({ production: production(5, 4) }), 'ADV-018');
+  assert.equal(choose({ production: production(9, 0), wasteBreakdown: { ...result.wasteBreakdown!, unsold: 5 } }), 'ADV-018');
+  assert.equal(choose({ visits: 9, traffic: { ...traffic, timedOut: 5 } }), 'ADV-018');
+  for (const n of [29, 30, 31]) {
+    const hit = n >= 30;
+    assert.equal(choose({ production: production(100 - n, n) }), hit ? 'ADV-002' : 'ADV-018');
+    assert.equal(choose({ visits: 100, traffic: { ...traffic, productionMisses: n, timedOut: n } }), hit ? 'ADV-003' : 'ADV-018');
+    assert.equal(choose({ visits: 100, traffic: { ...traffic, timedOut: n } }), hit ? 'ADV-005' : 'ADV-018');
+    assert.equal(choose({ production: production(100, 0), wasteBreakdown: { ...result.wasteBreakdown!, unsold: n } }), hit ? 'ADV-004' : 'ADV-018');
+    assert.equal(choose({ visits: 110 - n, traffic: { ...traffic, overflow: n - 10 } }), hit ? 'ADV-006' : 'ADV-018');
+  }
+  const busy = { visits: 10, traffic: { ...traffic, productionMisses: 3, timedOut: 3, overflow: 5 } };
+  assert.equal(choose({ ...busy, production: production(7, 3) }), 'ADV-002');
+  assert.equal(choose({ ...busy, traffic: { ...busy.traffic, productionMisses: 0 },
+    production: production(10, 0), wasteBreakdown: { ...result.wasteBreakdown!, unsold: 3 } }), 'ADV-005');
+  assert.equal(choose({ visits: 1, traffic: { ...traffic, level: 5, overflow: 4 } }), 'ADV-018');
+  assert.equal(choose({ traffic: undefined, production: undefined, lost: 10, visits: 10 }), 'ADV-018');
+  assert.equal(choose({ production: production(50, 0), visits: 1 }), 'ADV-018'); // ADV-007 보류
+});
+
+test('사장님의 한마디 — 입소문, 최고 기록, 유명세, 손익과 종료 예외', () => {
+  const { result, closed } = remarkFixture();
+  const pick = (changes: Partial<Result>, history: Result[] = []) => baseRemark({ ...result, ...changes }, history);
+  const promo = (multiplierBonus: number) => ({ ...result.bundlePromotion!, complete: true, multiplierBonus });
+  const fame = (delta: number) => ({ ...closed.history[0]!.fame!, delta });
+  assert.equal(pick({ expiredIngredientCost: 1, profit: -1 }), 'ADV-010');
+  assert.equal(pick({ fame: fame(-1), profit: -1 }), 'ADV-017');
+  assert.equal(pick({ profit: -1 }), 'ADV-013');
+  assert.equal(pick({ profit: 1 }), 'ADV-014');
+  assert.equal(pick({ profit: 1 }, [{ ...result, profit: 1 }]), 'ADV-014');
+  assert.equal(pick({ profit: 1, bundlePromotion: promo(.1) }, [result]), 'ADV-015');
+  assert.equal(pick({ profit: 1, fame: fame(1) }), 'ADV-016');
+  assert.equal(pick({ bundlePromotion: promo(.0999), fame: fame(1) }), 'ADV-011');
+  assert.equal(pick({ bundlePromotion: promo(.1) }), 'ADV-012');
+  assert.equal(pick({ bundlePromotion: { ...promo(.1), complete: false } }), 'ADV-018');
+  for (const end of [{ day: totalOperatingDays }, { bankrupt: true }]) {
+    const final = { ...result, ...end, expiredIngredientCost: 100, bundlePromotion: promo(.1) };
+    assert.equal(currentRemark({ ...closed, cash: 0 }, final), 'ADV-018');
+    assert.doesNotMatch(remarkText(closed, final), /내일|다음/);
+  }
+});
+
+test('사장님의 한마디 — 다음 연차 필수비, 재고 경고 해제 및 시점별 문구', () => {
+  const { save, result, traffic } = remarkFixture();
+  const r = { ...result, day: 60, profit: 100, baseRemark: 'ADV-014' as const };
+  const cost = dailyExpenses(save, 61).total;
+  const prep = { ...save, day: 61, cash: cost, ingredientLots: { beans: [], cream: [], batter: [{ quantity: 1, value: 1, usableThrough: 61 }] } };
+  assert.equal(currentRemark({ ...prep, cash: cost - 1 }, r), 'ADV-001');
+  assert.equal(currentRemark(prep, r), 'ADV-009');
+  assert.equal(currentRemark(prep, { ...r, baseRemark: 'ADV-002' }), 'ADV-002');
+  assert.equal(currentRemark({ ...prep, ingredientLots: undefined }, r), 'ADV-014');
+  assert.match(remarkText({ ...save, phase: 'settlement', ingredientLots: undefined }, r), /오늘도/);
+  assert.match(remarkText({ ...prep, ingredientLots: undefined }, r), /어제도/);
+  assert.equal(currentRemark({ ...prep, cash: 100000, stallLevel: 5 }, { ...r, traffic, baseRemark: 'ADV-006' }), 'ADV-009');
+});
+
+test('사장님의 한마디 — 시간 초과 시점의 재료와 완성품, 저장 복원 및 보충', () => {
+  const { save } = remarkFixture();
+  const shift = startShift(save);
+  const order = tick(save, { ...shift, arrivals: [1] }, 1).customers[0]!;
+  const waiting = { ...shift, arrivals: [], customers: [{ ...order, items: { beans: 2, cream: 0 }, quantity: 2, deadline: 5 }],
+    stats: { ...shift.stats, visits: 1 }, ingredients: { ...shift.ingredients, beans: 0, batter: 5 } };
+  const missed = tick(save, waiting, 5);
+  assert.deepEqual(missed.stats.traffic?.materialNeeds, { beans: 2 });
+  assert.equal(waiting.stats.traffic?.materialNeeds, undefined);
+  assert.equal(tick(save, { ...waiting, food: { beans: [80, 80], cream: [] } }, 5).stats.traffic?.productionMisses, 0);
+  assert.equal(tick(save, { ...waiting, ingredients: { ...waiting.ingredients, beans: 2 } }, 5).stats.traffic?.productionMisses, 1);
+  const restored = decodeGame(encodeGame(save, {}, missed)).shift!;
+  const closed = settle(save, restored);
+  const reload = decodeGame(encodeGame(closed, {})).save!;
+  const r = reload.history[0]!;
+  assert.equal(r.closingRemark, 'ADV-008');
+  assert.equal(r.baseRemark, closed.history[0]!.baseRemark);
+  const prep = nextDay(reload);
+  const low = { ...prep, ingredients: { ...prep.ingredients, beans: 0 }, ingredientLots: undefined };
+  assert.equal(currentRemark(low, r), 'ADV-008');
+  assert.equal(currentRemark({ ...low, cash: 0 }, r), 'ADV-001');
+  assert.equal(currentRemark({ ...low, ingredients: { ...low.ingredients, beans: 2 } }, r), r.baseRemark);
+  assert.equal(r.closingRemark, 'ADV-008');
 });

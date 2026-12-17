@@ -1,3 +1,4 @@
+import { OwnerRemark } from '../components/OwnerRemark';
 import { fameEnabled } from '../config/fame';
 import { stageAt } from '../engine/fame';
 import { StyleSheet, Text, View } from 'react-native';
@@ -81,6 +82,7 @@ export function Settlement({ result, save }: { result: Result; save: Save }) {
     : [['영업 결과', operations], ['필수 지출', mandatory], ['최종 결과', outcome]] as const;
   return <>
     <Heading>{winterDate(result.day)} 정산</Heading>
+    <OwnerRemark save={save} result={result} />
     {result.elapsedMs !== undefined && <Note>실제 영업 {durationLabel(result.elapsedMs)}</Note>}
     {phase === 'yearComplete' && <Note>{result.year}년 차 {balance.run.daysPerYear}일 영업 완료</Note>}
     {phase === 'settlement' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}

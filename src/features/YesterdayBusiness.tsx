@@ -1,3 +1,4 @@
+import { OwnerRemark } from '../components/OwnerRemark';
 import { Asset } from 'expo-asset';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,22 +23,13 @@ function icon(source: number, size: number) {
   return <Image accessible={false} source={source} resizeMode="contain" style={{ width: size, height: size }} />;
 }
 
-function advice(r: Result) {
-  if (r.wasteBreakdown && r.wasteBreakdown.unsold > 0)
-    return ['완성품이 남았어요.', '마감 전에는 조금씩 구워 보세요.'];
-  if (r.lost > 0) return ['기다리다 떠난 손님이 있어요.', '남은 시간이 짧은 주문부터 챙겨 보세요.'];
-  if (r.profit < 0) return ['어제는 적자였어요.', '오늘의 예상 매출과 지출을 확인해 보세요.'];
-  return ['오늘도 장사를 준비해 볼까요?', '예상 판매량에 맞춰 재료를 확인해 보세요.'];
-}
-
-function Journal({ result: r, bonus, size }: { result: Result; bonus?: number; size: number }) {
+function Journal({ save, result: r, bonus, size }: { save: Save; result: Result; bonus?: number; size: number }) {
   const positive = r.profit > 0;
   const negative = r.profit < 0;
   const color = positive ? '#287433' : negative ? '#ae2a16' : '#55311b';
   const amount = (positive ? '+' : '') + won(r.profit);
   const production = r.production && Object.values(r.production);
   const total = (key: 'made' | 'failed') => production?.reduce((sum, item) => sum + item[key], 0);
-  const [reason, tip] = advice(r);
   const delta = r.fame?.delta;
   const mixed = r.mixedSales;
   const money = won;
@@ -113,15 +105,7 @@ function Journal({ result: r, bonus, size }: { result: Result; bonus?: number; s
           </View>
         </View>
       </View>
-      <View style={[s.card, s.line, { minHeight: size * 5.6, flexGrow: 1 }]}>
-        {frame(art.advice_frame)}
-        <Image accessible={false} source={art.owner} resizeMode="contain" style={{ width: size * 6, height: size * 5 }} />
-        <View style={s.flex}>
-          {heading(report.receipt_icon, '오늘의 장사 조언')}
-          <Text style={[s.text, { fontSize: size, marginTop: 3 }]}>{reason}</Text>
-          <Text style={[s.text, { fontSize: size, color: '#aa3018' }]}>{tip}</Text>
-        </View>
-      </View>
+      <OwnerRemark save={save} result={r} size={size} />
     </View>
   </View>;
 }
@@ -156,7 +140,7 @@ export function YesterdayBusiness({ save, close }: { save: Save; close: () => vo
             </Pressable>
           </View>
           <ScrollView style={s.flex} contentContainerStyle={s.body}>
-            {result ? <Journal result={result} bonus={todayPromotion(save)?.multiplierBonus} size={size} />
+            {result ? <Journal save={save} result={result} bonus={todayPromotion(save)?.multiplierBonus} size={size} />
               : <View style={[s.center, s.flex, { gap: 12, minHeight: 155 }]}>
                 {frame(art.ledger_frame)}{icon(report.receipt_icon, 54)}
                 <Text style={[s.text, { fontSize: 20 }]}>아직 영업 기록이 없어요.</Text>
