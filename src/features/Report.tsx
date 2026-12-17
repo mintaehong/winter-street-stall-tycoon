@@ -1,8 +1,8 @@
 ﻿import { useState } from 'react';
 import { stageAt } from '../engine/fame';
 import { fameEnabled } from '../config/fame';
-import { Image, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Button, won } from '../components/ui';
+import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { won } from '../components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { art } from '../components/reportArt';
@@ -380,12 +380,4 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
         </Paper>
       </ScrollView>
   </SafeAreaView>;
-}
-
-export function Records({ save }: { save: Save }) {
-  const [visible, show] = useState(false);
-  return <>
-    <Button onPress={() => show(true)}>연차별 경영 기록</Button>
-    {visible && <Modal supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => show(false)}><Book save={save} mode="records" back={() => show(false)} /></Modal>}
-  </>;
 }

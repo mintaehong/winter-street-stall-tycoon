@@ -51,6 +51,7 @@ export const balance = {
     earlyTapQualityPenalty: 8, minimumSaleQuality: 80, feedbackMs: 900,
   },
   customer: {
+    forecastPeakRatio: 1.5,
     visitWindowMinutes: 12, luckDemand: 0.025,
     arrivalBase: 0.25, looksChance: 0.036, locationChance: 0.04, maxChance: 0.96,
     timeBands: [

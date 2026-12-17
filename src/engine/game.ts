@@ -357,7 +357,7 @@ export function forecastShift(save: Save, compareBundles = false) {
     return { operatingProfit, profit, expenses, closingCash: payment.cashAfter, expectedUnpaid: payment.unpaid };
   }
   const plan = planVisits(save);
-  const periods = plan.map(({ label, from, to, expected }) => ({ label, from, to, count: Math.round(expected) }));
+  const periods = plan.map(({ label, from, to, expected }) => ({ label, from, to, expected, count: Math.round(expected) }));
   const visitors = plan.reduce((total, period) => total + period.expected, 0);
   const batterUnits = Math.floor(save.ingredients.batter / fish.orderUnit);
   const markets = orderMarkets(save);

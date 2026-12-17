@@ -478,3 +478,34 @@
 
 - 원본 `UI-007-8_yesterday_business_handoff/assets/`에서 `ui_yesterday_*.png` 10종, `character_yesterday_advice.png`, `bg_sales_menu_management.png`를 `assets/pocha/preparation/yesterday/`에 같은 이름으로 적용했다.
 - `src/components/yesterdayArt.ts`에서 전용 이미지를 연결한다. 닫기·확인 버튼은 `preparation/sales_menu`, 지표 아이콘은 `preparation/dashboard`와 `reports`의 기존 파일을 재사용한다.
+
+## UI-007-9 설정
+
+원본 `UI-007-9_settings_handoff/assets/` · 연결 `src/features/settingsArt.ts`
+
+- `bg_settings_alley.png` → `assets/pocha/settings/bg_settings_alley.png`
+- `icon_settings_annual_records.png` → `assets/pocha/settings/icon_settings_annual_records.png`
+- `icon_settings_bgm.png` → `assets/pocha/settings/icon_settings_bgm.png`
+- `icon_settings_chevron.png` → `assets/pocha/settings/icon_settings_chevron.png`
+- `icon_settings_close.png` → `assets/pocha/settings/icon_settings_close.png`
+- `icon_settings_gear.png` → `assets/pocha/settings/icon_settings_gear.png`
+- `icon_settings_return_title.png` → `assets/pocha/settings/icon_settings_return_title.png`
+- `icon_settings_sfx.png` → `assets/pocha/settings/icon_settings_sfx.png`
+- `icon_settings_vibration.png` → `assets/pocha/settings/icon_settings_vibration.png`
+- `ui_settings_close_button.png` → `assets/pocha/settings/ui_settings_close_button.png`
+- `ui_settings_close_square.png` → `assets/pocha/settings/ui_settings_close_square.png`
+- `ui_settings_frame.png` → `assets/pocha/settings/ui_settings_frame.png`
+- `ui_settings_management_button.png` → `assets/pocha/settings/ui_settings_management_button.png`
+- `ui_settings_section_frame.png` → `assets/pocha/settings/ui_settings_section_frame.png`
+- `ui_settings_section_label.png` → `assets/pocha/settings/ui_settings_section_label.png`
+- `ui_settings_slider_fill.png` → `assets/pocha/settings/ui_settings_slider_fill.png`
+- `ui_settings_slider_thumb.png` → `assets/pocha/settings/ui_settings_slider_thumb.png`
+- `ui_settings_slider_track.png` → `assets/pocha/settings/ui_settings_slider_track.png`
+- `ui_settings_title.png` → `assets/pocha/settings/ui_settings_title.png`
+- `ui_settings_toggle_selected.png` → `assets/pocha/settings/ui_settings_toggle_selected.png`
+- `ui_settings_toggle_unselected.png` → `assets/pocha/settings/ui_settings_toggle_unselected.png`
+- `ui_settings_value_frame.png` → `assets/pocha/settings/ui_settings_value_frame.png`
+
+## UI-007-10 오늘의 예상 영업
+
+원본 `UI-007-10_today_business_forecast_handoff/assets/` → `assets/pocha/preparation/forecast/` (동일 파일명 9종). 연결은 `src/components/forecastArt.ts`, 공용 부품은 어제의 장사·준비 대시보드·판매 메뉴·정산 경로를 재사용한다.

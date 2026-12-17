@@ -1,3 +1,4 @@
+import { Settings } from '../src/features/Settings';
 import { landscapeArt as art } from '../src/components/landscapeArt';
 import { winterDate } from '../src/engine/calendar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -60,10 +61,8 @@ export default function Title() {
         </View>
       </View>
     </View>
-    {(panel === 'settings' || panel === 'confirm' || error) && <View style={title.overlay}><View style={title.dialog}>
-    {panel === 'settings' && <Button secondary onPress={() => setPanel(null)}>닫기</Button>}
-
-    {panel === 'settings' && <Note>저장 방식 · 기기 저장{ '\n' }영업 중 자동 저장이 켜져 있습니다. 이어서 시작하면 일시 정지된 상태로 복구됩니다.</Note>}
+    {panel === 'settings' && <Settings save={save} close={() => setPanel(null)} />}
+    {(panel === 'confirm' || error) && <View style={title.overlay}><View style={title.dialog}>
     {panel === 'confirm' && <>
       <Note>새 가게 개설을 완료하면 기존 저장을 덮어씁니다.</Note>
       <Row>

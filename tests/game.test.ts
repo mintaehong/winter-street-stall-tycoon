@@ -1,3 +1,4 @@
+import { forecastPeak, forecastRemark } from '../src/engine/forecastRemark';
 import { baseRemark, currentRemark, remarkText } from '../src/engine/ownerRemark';
 import type { Result } from '../src/types/game';
 
@@ -2122,4 +2123,39 @@ test('사장님의 한마디 — 시간 초과 시점의 재료와 완성품, �
   assert.equal(currentRemark({ ...low, cash: 0 }, r), 'ADV-001');
   assert.equal(currentRemark({ ...low, ingredients: { ...low.ingredients, beans: 2 } }, r), r.baseRemark);
   assert.equal(r.closingRemark, 'ADV-008');
+});
+
+test('오늘의 예상 영업 독백은 겹치는 조건에서 PM 순서대로 한 문장만 선택한다', () => {
+  const schedule = { open: 10, close: 14 };
+  const periods: ReturnType<typeof forecastShift>['periods'] = [
+    { label: '오전', from: 10, to: 11, count: 3, expected: 3 },
+    { label: '점심', from: 11, to: 14, count: 3, expected: 3 },
+  ];
+  const say = (expectedUnpaid: number, missing: string | undefined, profit: number, bonus: number, peak = true) =>
+    forecastRemark({ expectedUnpaid, profit, periods: peak ? periods : [] }, schedule, missing, bonus);
+  assert.equal(say(1, '반죽', -1, .1), '이대로라면 장사를 버티기 어렵겠는데… 자금부터 확인해야겠다.');
+  assert.equal(say(0, '반죽', -1, .1), '반죽이 부족하네. 장사 시작 전에 더 준비해야겠다.');
+  assert.match(say(0, '치즈', 1, 0), /^치즈가 부족/);
+  assert.equal(say(0, undefined, -1, .1), '이대로라면 적자겠네… 가격이랑 영업시간을 다시 살펴봐야겠다.');
+  assert.equal(say(0, undefined, 1, .001), '어제 할인 행사가 효과가 있었나 봐! 손님맞이 준비를 해야겠다.');
+  assert.equal(say(0, undefined, 1, 0), '오전에 손님이 많이 오겠네. 미리 준비해 둬야지!');
+  assert.equal(say(0, undefined, 1, 0, false), '오늘은 제법 벌 수 있겠는데? 열심히 해 보자!');
+  assert.equal(say(0, undefined, 0, 0, false), '자, 오늘도 장사를 시작해 볼까?');
+});
+
+test('방문 집중은 시간 가중 평균의 150% 이상에서 발동하며 반올림과 0명에 영향받지 않는다', () => {
+  const schedule = { open: 10.5, close: 14 };
+  const peak = (first: number, second: number) => forecastPeak([
+    { label: '오전', from: 10.5, to: 11, expected: first, count: Math.round(first) },
+    { label: '점심', from: 11, to: 14, expected: second, count: Math.round(second) },
+  ], schedule);
+  assert.equal(peak(0, 0), undefined);
+  assert.equal(peak(1.5, 5.5), '오전');
+  assert.equal(peak(1.5, 5.501), undefined);
+  assert.equal(peak(1.4, 4), '오전');
+  const save = makeSave();
+  const hours = (open: number, close: number) => forecastPeak(
+    forecastShift({ ...save, schedule: { ...save.schedule, open, close } }).periods, { open, close });
+  assert.equal(hours(8, 24), '퇴근길');
+  assert.equal(hours(17, 20), undefined);
 });

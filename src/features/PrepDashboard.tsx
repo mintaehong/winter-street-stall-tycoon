@@ -1,21 +1,20 @@
+import { TodayForecast } from './TodayForecast';
 import { TitleLaurel } from '../components/TitleLaurel';
 import { todayPromotion } from '../engine/bundlePromotion';
 import { ReviewMenu } from './ReviewMenu';
 import { stages, fameEnabled } from '../config/fame';
 import { influx, stageAt } from '../engine/fame';
-import { slotLayout } from '../config/equipment';
 import { StallManager } from './StallManager';
-import { Records } from './Report';
-import { completedDays, durationLabel, totalOperatingDays, operatingYear, winterDate } from '../engine/calendar';
+import { Settings } from './Settings';
+import { completedDays, totalOperatingDays, operatingYear, winterDate } from '../engine/calendar';
 import { useState, type ReactNode } from 'react';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { balance } from '../config/balance';
 import { useFonts } from 'expo-font';
-import { stallAt, baseStorageKg } from '../config/stalls';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Heading, Note, promotionPercent, time, won } from '../components/ui';
-import { currentWeather, shiftDuration, type forecastShift } from '../engine/game';
+import { currentWeather, type forecastShift } from '../engine/game';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 import { menuIssue, recipeState } from '../engine/progression';
@@ -25,7 +24,7 @@ const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
   selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', manager: '가게 관리', review: '개발 검수',
 };
-export type PrepPanel = keyof typeof titles | 'ingredients' | 'recipes' | 'collection';
+export type PrepPanel = keyof typeof titles | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 const menu = [
@@ -48,19 +47,17 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const { busy, start, error } = useGame();
   useFonts(fonts);
   const bonus = todayPromotion(save)?.multiplierBonus ?? 0;
-  const realDuration = durationLabel(shiftDuration(save.schedule));
   const opening = time(save.schedule.open * 60);
   const closing = time(save.schedule.close * 60);
   const { active } = recipeState(save);
   const demand = active.reduce((sum, id) => sum + (forecast.demandByFlavor[id] ?? 0), 0);
   const growth = influx(save);
   const next = stages.find(s => s.min > growth.score);
-  const slots = slotLayout(save.equipment).length;
-  const shortage = forecast.sold < demand;
   const missing = [
     demand > save.ingredients.batter ? '반죽' : '',
     ...active.map(id => (forecast.demandByFlavor[id] ?? 0) > (save.ingredients[id] ?? 0) ? recipes[id].ingredient : ''),
   ].filter(Boolean);
+  const shortage = missing.length > 0 || forecast.sold < demand;
   const screen = useWindowDimensions();
   const [area, setArea] = useState({ width: screen.width, height: screen.height });
   const width = Math.min(820, area.width - 20);
@@ -77,7 +74,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const extra = Number(loss) + Number(risk) + Number(shortage) - 1;
   const [warning, explanation, frame, icon] = risk
     ? ['폐업 위험', '필수 지출 부족 · 상세 확인', art.prep_warning_frame_bankruptcy, art.prep_icon_bankruptcy]
-    : loss ? ['예상 적자', '예상 순이익이 음수예요 · 상세 확인', art.prep_warning_frame_loss, art.prep_icon_loss]
+    : loss ? ['예상 적자', '예상 순이익이 적자 · 상세 확인', art.prep_warning_frame_loss, art.prep_icon_loss]
     : shortage ? ['재료 부족', missing.join(', ') + ' 부족 · 재료 주문', art.prep_warning_frame_shortage, art.prep_icon_warning]
     : ['정상', forecast.profit ? '재료 충분 · 예상 흑자' : '재료 충분 · 손익분기', art.prep_warning_frame, art.prep_icon_normal];
   const fontSize = compact ? 11 : 14;
@@ -215,7 +212,10 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
         </View>
       </View>
     </SafeAreaView>
-    {panel === 'manager' && __DEV__ ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
+    {panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
+      missing={missing} close={close} order={() => select('forecastOrder')} />
+      : panel === 'forecastOrder' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
+      manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' && __DEV__ ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
       ? details : panel && <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="fade" onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <View style={styles.dialog} accessibilityViewIsModal>
@@ -224,22 +224,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
             <Button compact secondary label="닫기" onPress={close}>×</Button>
           </View>
           <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody} keyboardShouldPersistTaps="handled">
-            {panel === 'forecast' && <>
-              {bonus > 0 && <Note>어제 할인 행사의 입소문 · 오늘 신규 고객 방문 수요 +{promotionPercent(bonus)}</Note>}
-              <Note>영업 {realDuration} · 최대 대기 {stallAt(save.stallLevel).maxQueueSize}명 · 재료 보관 {baseStorageKg * stallAt(save.stallLevel).storageMultiplier}kg</Note>
-              {shortage && <Note error>재료 부족 · {missing.join(', ')}</Note>}
-              {fameEnabled && next && <Note>다음 유명세 단계까지 {next.min - growth.score}점</Note>}
-            </>}
-            {panel === 'forecast' && fameEnabled && <>
-              <Note>일반 방문 수요 · 규모 ×{growth.size} · 유명세 ×{growth.fame} · 적용 ×{Number(growth.multiplier.toFixed(3))}</Note>
-              <Note>틀 {save.equipment.length}대 · 동시에 {slots}개 제조</Note>
-              <Note>예상 방문은 판매를 보장하지 않습니다.</Note>
-              {demand > slots && <Note>예상 수요를 채우려면 최소 {Math.ceil(demand / slots)}판이 필요해요. 손님이 몰리기 전에 구워 두세요.</Note>}
-            </>}
-            {panel === 'menu' ? <><Button secondary onPress={onTitle}>타이틀</Button>
-              {__DEV__ && <Button secondary onPress={() => select('manager')}>가게 관리 · Lv.{save.stallLevel} 열기</Button>}
-              {__DEV__ && <Button secondary onPress={() => select('review')}>개발 검수</Button>}
-              <Records save={save} /></> : panel === 'review' && __DEV__ ? <ReviewMenu close={close} /> : details}
+            {panel === 'review' && __DEV__ ? <ReviewMenu close={close} /> : details}
             {error && <Note error>{error}</Note>}
           </ScrollView>
         </View>
