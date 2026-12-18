@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 import Constants from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
 import { Image, ImageBackground, Modal, Pressable, StyleSheet, Text, Vibration, View, useWindowDimensions } from 'react-native';
@@ -107,8 +108,8 @@ export function Settings({ save, close, onTitle, manage, review }: Props) {
       <View style={{ width, height, alignItems: 'center', paddingHorizontal: small ? 12 : 17,
         paddingTop: small ? 39 : 46, paddingBottom: small ? 6 : 8, gap: small ? 2 : 5 }}>
         <Frame source={art.frame} />
-        <View style={{ ...row, justifyContent: 'center', position: 'absolute', top: -6, width: small ? 182 : 220, height: small ? 36 : 41, gap: 10 }}>
-          <Frame source={art.title} />{icon(art.gear, 24)}{label('설정', small ? 18 : 21)}
+        <View style={{ position: 'absolute', top: -3 }}>
+          <MenuRibbon title="설정" height={small ? 38 : 44}>{icon(art.gear, 22)}</MenuRibbon>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="설정 닫기" onPress={close}
           style={{ ...center, position: 'absolute', right: 6, top: -1, width: 44, height: 44 }}>

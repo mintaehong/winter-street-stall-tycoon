@@ -1,6 +1,7 @@
 import { titleEffects } from './titleEffects';
 
 export const landscapeArt = {
+  menu_ribbon: require('../../assets/pocha/common/menu_ribbon.png'),
   fish_burnt: require('../../assets/pocha/food/bungeoppang/fish_burnt.png'),
   fish_cooked: require('../../assets/pocha/food/bungeoppang/fish_cooked.png'),
   fish_cut_custard: require('../../assets/pocha/food/bungeoppang/fish_cut_custard.png'),
@@ -146,7 +147,6 @@ export const landscapeArt = {
   prep_survival_gauge_filled: require('../../assets/pocha/preparation/dashboard/survival_gauge_filled.png'),
   prep_survival_progress: require('../../assets/pocha/preparation/dashboard/survival_progress.png'),
   prep_warning_frame: require('../../assets/pocha/preparation/dashboard/warning_frame.png'),
-  prep_warning_frame_bankruptcy: require('../../assets/pocha/preparation/dashboard/warning_frame_bankruptcy.png'),
-  prep_warning_frame_loss: require('../../assets/pocha/preparation/dashboard/warning_frame_loss.png'),
-  prep_warning_frame_shortage: require('../../assets/pocha/preparation/dashboard/warning_frame_shortage.png'),
+  prep_status_button: require('../../assets/pocha/preparation/dashboard/prep_status_button.png'),
+  prep_status_panel: require('../../assets/pocha/preparation/dashboard/prep_status_panel.png'),
 } as const;

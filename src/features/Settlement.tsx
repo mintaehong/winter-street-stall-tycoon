@@ -1,115 +1,197 @@
-import { OwnerRemark } from '../components/OwnerRemark';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { landscapeArt as art } from '../components/landscapeArt';
+import { promotionPercent, won } from '../components/ui';
 import { fameEnabled } from '../config/fame';
+import { winterDate } from '../engine/calendar';
 import { stageAt } from '../engine/fame';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, Heading, Note, promotionPercent, won } from '../components/ui';
-import { recipeIds, recipes } from '../config/progression';
-import { bundleKey } from '../engine/game';
-import { recipeName } from '../engine/progression';
-import { balance } from '../config/balance';
-import { durationLabel, winterDate } from '../engine/calendar';
+import { currentRemark, remarkText } from '../engine/ownerRemark';
 import type { Result, Save } from '../types/game';
 
-export function Settlement({ result, save }: { result: Result; save: Save }) {
-  const waste = result.wasteBreakdown;
-  const promo = result.bundlePromotion;
-  const mixed = result.mixedSales;
-  const { phase } = save;
-  const { expenses, payment, cashFlow } = result;
-  const f = fameEnabled ? result.fame : undefined;
-  const signed = (n: number) => (n > 0 ? '+' : '') + n;
-  const operations = [
-    ...(f ? [
-      ['오늘의 유명세 변화', signed(f.delta)],
-      ['개점 → 마감', f.start + ' → ' + f.score + '점'],
-      ...(f.gain - f.loss !== f.delta ? [['점수 한도 조정', signed(f.delta - f.gain + f.loss)]] : []),
-      ['정상 판매', signed(f.sales)], [f.service < 0 ? '낮은 주문 완료율' : '주문 처리', signed(f.service)],
-      [f.qualityCarry === undefined ? '제조 품질' : '판매품 품질', signed(f.quality)],
-      ...(f.qualityCarry === undefined ? [] : [['품질 이월', f.qualityCarry.toFixed(3) + '점'],
-        ['일일 획득 한도 조정', signed(f.gain - f.sales - Math.max(f.service, 0) - f.quality)]]), ['제조 실패', signed(f.failure)],
-      [stageAt(f.start) === stageAt(f.score) ? '단계 유지' : f.delta > 0 ? '단계 상승' : '단계 하락', stageAt(f.score).name],
-    ] : []),
-    ['총매출', won(result.revenue)], ['판매한 붕어빵', result.sold + '개'],
-    ...(mixed ? [
-      ['조합 판매', mixed.bundles + '묶음'],
-      ['조합 매출', won(mixed.revenue)],
-      ...(!promo?.complete ? [['총 할인액', won(mixed.discount)]] : []),
-    ] : []),
-    ...(result.soldIngredientCost === undefined ? [['사용한 재료 원가', won(result.ingredientCost)]] : [
-      ['판매 제품 재료 원가', won(result.soldIngredientCost)],
-      ['제조 실패 및 폐기 비용', won(result.ingredientCost - result.soldIngredientCost)],
-    ]),
-    ['폐기 및 제조 실패', result.waste + '개'],
-    ['유통기한 만료 비용', won(result.expiredIngredientCost ?? 0)],
-    ['영업이익', won(result.operatingProfit ?? (result.revenue - result.ingredientCost - (result.expiredIngredientCost ?? 0)))],
-    ...(waste ? [
-      ['태운 붕어빵', waste.burnt + '개'],
-      ...(waste.poorQuality === undefined ? [] : [['품질 미달 폐기', waste.poorQuality + '개']]),
-      ['마감 때 남은 완성품', waste.unsold + '개'],
-      ['마감 때 제조 중', waste.unfinished + '개'],
-    ] : []),
-    ...(result.traffic ? [
-      ['방문 시도', result.visits + result.traffic.overflow + '명'], ['만석', result.traffic.overflow + '명'],
-      ['시간 초과', result.traffic.timedOut + '명'], ['마감 미처리', result.traffic.closing + '명'],
-      ['평균 / 최대 대기', (result.elapsedMs ? (result.traffic.personMs / result.elapsedMs).toFixed(1) : '—') + ' / ' + result.traffic.peak + '명'],
-      ['만석 시간 비율', result.elapsedMs ? (100 * result.traffic.fullMs / result.elapsedMs).toFixed(1) + '%' : '—'],
-      ['주문 완료율', result.visits ? (100 * result.buyers / result.visits).toFixed(1) + '%' : '—'],
-      ['평균 구매 대기', result.buyers ? (result.traffic.serviceMs / result.buyers / 1000).toFixed(1) + '초' : '—'],
-      ['만석 예상 결제액 (참고)', won(Math.round(result.traffic.missedEstimate))],
-    ] : [['방문·이탈 상세', '데이터 없음']]),
-    ['입장 고객', result.visits + '명'], ['구매 고객', result.buyers + '명'], ['입장 후 이탈', result.lost + '명'],
-    ['고객 평균 만족도', result.buyers ? result.satisfaction + '점' : '—'],
-  ];
-  const mandatory = [
-    ...(expenses ? [['기본 생활비', won(expenses.baseLiving)], ['칭호 생활비 절감액', won(expenses.baseLiving - expenses.living)]] : []),
-    ['생활비', won(result.living)], ['가게 유지비', won(result.upkeep ?? 0)],
-    ...(expenses ? [['총 필수 지출', won(expenses.total)]] : []),
-  ];
-  const outcome = [
-    ['순이익', won(result.profit)],
-    ...(cashFlow ? [['준비 시작 보유 자금', won(cashFlow.openingCash)], ['재료 구매 지출', won(cashFlow.ingredientPurchases)],
-      ...(cashFlow.equipment ? [['투자 중 조리기구', won(cashFlow.equipment)]] : []),
-      ...(cashFlow.expansion ? [['투자 중 가게 확장', won(cashFlow.expansion)]] : []),
-      ['투자 지출', won(cashFlow.investment)], ['제조 실패 환급', won(cashFlow.failureRefund)], ['실제 보유 자금 변화', won(cashFlow.change)]] : []),
-    ...(payment ? [['납부 직전 보유 자금', won(payment.cashBefore)], ['실제 지급 가능 금액', won(payment.available)],
-      ['실제 납부 금액', won(payment.paid)], ['미납 금액', won(payment.unpaid)],
-      ['납부 상태', result.bankrupt ? '미납 · 폐업' : '완납 · 생존']] : []),
-    ...(payment?.unpaid ? [['생활비 납부', won(payment.livingPaid)], ['가게 유지비 납부', won(payment.upkeepPaid)]] : []),
-    ['최종 보유 현금', won(result.cash)],
-  ];
-  const sections = result.bankrupt
-    ? [['필수 지출', mandatory], ['최종 결과', outcome], ['영업 결과', operations]] as const
-    : [['영업 결과', operations], ['필수 지출', mandatory], ['최종 결과', outcome]] as const;
-  return <>
-    <Heading>{winterDate(result.day)} 정산</Heading>
-    <OwnerRemark save={save} result={result} />
-    {result.elapsedMs !== undefined && <Note>실제 영업 {durationLabel(result.elapsedMs)}</Note>}
-    {phase === 'yearComplete' && <Note>{result.year}년 차 {balance.run.daysPerYear}일 영업 완료</Note>}
-    {phase === 'settlement' && <Note>다음 영업 · {winterDate(result.day + 1)}</Note>}
-    {promo?.complete && <View style={styles.promotion}>
-      <Text style={styles.value}>할인 묶음 구매 {promo.discountedBuyers}명 · 총 할인 {won(promo.actualDiscount)}</Text>
-      {phase !== 'runComplete' && !promo.closed && <Note>{promo.multiplierBonus > 0
-        ? '할인 소식이 퍼졌어요! 내일 신규 고객 방문 수요 +' + promotionPercent(promo.multiplierBonus)
-        : '입소문은 기준가보다 저렴한 할인 묶음을 2명 이상 구매해야 생겨요.'}</Note>}
-    </View>}
-    {result.unlockedRecipes?.map(id => <Text key={id} style={styles.value}>새 레시피 획득 · {recipes[id].name}</Text>)}
-    {sections.map(([label, rows]) => <View key={label}>
-      <Heading>{label}</Heading>
-      {rows.map(([name, value]) => <View style={styles.line} key={name}>
-        <Note>{name}</Note><Text style={styles.value}>{value}</Text>
-      </View>)}
-    </View>)}
-    {recipeIds.filter(id => (result.soldByFlavor?.[id] ?? 0) > 0).map(id => <Note key={id}>
-      {recipes[id].name} · {result.soldByFlavor?.[id]}개 · 매출 {won(result.revenueByFlavor?.[id] ?? 0)}
-    </Note>)}
-    {mixed?.byBundle?.map(row => <Note key={bundleKey(row.bundle)}>
-      {recipeName(row.bundle)} · {row.bundles}묶음 · 매출 {won(row.revenue)} · 할인 {won(row.discount)}
-    </Note>)}
-  </>;
+const background = require('../../assets/pocha/reports/daily/bg_preparation.png');
+const missed = require('../../assets/pocha/reports/daily/icon_daily_settlement_missed_customers.png');
+const cooked = require('../../assets/pocha/food/bungeoppang/fish_cooked.png');
+const burnt = require('../../assets/pocha/food/bungeoppang/fish_burnt.png');
+const medal = require('../../assets/pocha/preparation/dashboard/icon_title.png');
+const green = '#285A32', red = '#8E4834', brown = '#69401F', ink = '#573923';
+const signed = (n: number) => (n > 0 ? '+' : '') + n;
+const money = (n: number) => (n > 0 ? '+' : '') + won(n);
+const tone = (n: number) => n > 0 ? green : n < 0 ? red : brown;
+
+function eventsFor(save: Save, r: Result) {
+  const events: [number, string, string][] = [];
+  const promo = r.bundlePromotion;
+  const fame = fameEnabled && r.fame;
+  if (r.bankrupt || (r.closingRemark ?? currentRemark(save, r)) === 'ADV-001')
+    events.push([art.prep_icon_warning, '운영자금 부족', red]);
+  if (promo?.complete && !promo.closed && save.phase !== 'runComplete' && promo.multiplierBonus > 0)
+    events.push([art.prep_icon_visitors, '내일 입소문 +' + promotionPercent(promo.multiplierBonus), green]);
+  if (fame && fame.delta > 0 && stageAt(fame.start) !== stageAt(fame.score))
+    events.push([art.prep_icon_fame, '유명세 단계 상승', ink]);
+  if (r.unlockedRecipes?.length) events.push([art.prep_icon_recipe, '레시피 해금', ink]);
+  if (Object.values(save.growth?.titles ?? {}).includes(r.day)) events.push([medal, '칭호 획득', ink]);
+  return events;
 }
-const styles = StyleSheet.create({
-  promotion: { padding: 9, borderRadius: 8, backgroundColor: '#62391f', gap: 3 },
-  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6,
-    flexWrap: 'wrap', borderBottomWidth: 1, borderColor: colors.line },
-  value: { maxWidth: '100%', color: colors.gold, fontWeight: '800' },
+
+type Props = {
+  save: Save; result: Result; busy: boolean; error: string | null;
+  title(): void; proceed(): void; label: string;
+};
+
+export function Settlement({ save, result: r, busy, error, title, proceed, label }: Props) {
+  const window = useWindowDimensions();
+  const inset = useSafeAreaInsets();
+  const w = Math.min(1100, window.width - inset.left - inset.right);
+  const h = Math.min(window.height - inset.top - inset.bottom, w * 0.59);
+  const small = w <= 700 || h <= 340;
+  const x = w / (small ? 568 : 844), y = h / (small ? 320 : 390);
+  const scale = Math.min(x, y);
+  const size = (normal: number, compact: number) => (small ? compact : normal) * scale;
+  type Frame = [number, number, number, number];
+  function frame(normal: Frame, compact: Frame) {
+    const [left, top, width, height] = small ? compact : normal;
+    return { position: 'absolute' as const, left: left * x, top: top * y, width: width * x, height: height * y };
+  }
+  // Yoga can resolve percentage sizes against the padded content box.
+  // Pin a padding-free layer to all four edges before sizing the image.
+  const paper = (source = art.prep_forecast_ledger) =>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image accessible={false} source={source} resizeMode="stretch" style={s.paper} />
+    </View>;
+  const icon = (source: number, width: number) =>
+    <Image accessible={false} source={source} resizeMode="contain" style={{ width, height: width }} />;
+  const text = (value: string, fontSize: number, color = ink, right = false) =>
+    <Text adjustsFontSizeToFit numberOfLines={1} allowFontScaling={false}
+      style={{ fontFamily: 'MarketBold', fontSize, color, includeFontPadding: false,
+        flexShrink: 1, textAlign: right ? 'right' : 'center', fontVariant: ['tabular-nums'] }}>{value}</Text>;
+
+  // React Native Web does not shrink single-line amounts automatically.
+  const amountSize = (value: string, preferred: number, width: number) =>
+    Math.min(preferred, width / (value.length * 0.67 + 0.5));
+  // The parchment stops above the snowy wooden base. Insets follow the
+  // stretched artwork on each axis, independently of the font scale.
+  const summaryInset = small ? 24 : 37;
+  const summaryWidth = ((small ? 242 : 375) - 2 * summaryInset) * x;
+  const cashText = won(r.cash);
+  const cashWidth = summaryWidth - size(28,20) - 9 * size(14,11.5) - 8;
+  const stacked = amountSize(cashText, size(24,17), cashWidth) < 11 * scale;
+  const ledgerWidth = (small ? 138 : 205) * x;
+  const profit = r.profit;
+  const badge = profit > 0 ? ['흑자', '#E0E7C5', '#9CAA79'] as const
+    : profit < 0 ? ['적자', '#F1D9CB', '#B77861'] as const : ['손익분기', '#EFDEC0', '#BC925F'] as const;
+  const costs = r.ingredientCost + (r.expiredIngredientCost ?? 0);
+  const rows: [string, number | undefined][] = [
+    ['총매출', r.revenue], ['재료비 및 손실', -costs], ['영업이익', r.operatingProfit ?? r.revenue - costs],
+    ['생활비', -r.living], ['가게 유지비', r.upkeep === undefined ? undefined : -r.upkeep],
+  ];
+  const fame = fameEnabled ? r.fame?.delta : undefined;
+  const cards: [number, string, string, string][] = [
+    [cooked, '판매량', r.sold + '개', ink], [art.prep_icon_visitors, '구매 손님', r.buyers + '명', ink],
+    [missed, '놓친 손님', r.lost + '명', red], [burnt, '폐기량', r.waste + '개', red],
+    [art.prep_icon_fame, '유명세', fame === undefined ? '—' : signed(fame), tone(fame ?? 0)],
+  ];
+  const events = eventsFor(save, r);
+  const hit = (height: number) => {
+    const gap = Math.max(0, (44 - height * y) / 2);
+    return { top: gap, bottom: gap };
+  };
+  return <View style={s.root}>
+    <Image source={background} resizeMode="cover" style={s.fill} />
+    <View pointerEvents="none" style={[s.fill, {
+      backgroundImage: 'linear-gradient(180deg, rgba(20,21,36,0.24) 0%, rgba(20,21,36,0) 34%, rgba(34,27,37,0.2) 100%)',
+    }]} />
+    <View style={[s.center, { flex: 1, marginLeft: inset.left, marginRight: inset.right,
+      marginTop: inset.top, marginBottom: inset.bottom }]}>
+      <View style={{ width: w, height: h }}>
+        <View style={[frame([247,6,350,43], [154,5,260,33]), s.center]}>
+          {paper(art.prep_header)}
+          {text(winterDate(r.day) + ' 장사 마감', size(20,15), '#FFF4DF')}
+        </View>
+        <Pressable accessibilityRole="button" onPress={title} hitSlop={hit(small ? 33 : 35)}
+          style={[frame([17,10,79,35], [12,5,64,33]), s.center]}>
+          {({ pressed }) => <>{paper(pressed ? art.prep_menu_button_pressed : art.prep_menu_button_default)}
+            {text('타이틀', size(12.5,11))}</>}
+        </Pressable>
+        <View style={[frame([18,55,375,142], [12,43,242,119]), { paddingHorizontal: summaryInset * x,
+          paddingTop: (small ? 13 : 16) * y, paddingBottom: (small ? 19 : 23) * y }]}>
+          {paper()}
+          <View style={s.row}>
+            {text('오늘의 순이익', size(16,13))}
+            <View style={{ backgroundColor: badge[1], borderColor: badge[2], borderWidth: 1, borderRadius: 6,
+              paddingHorizontal: 7 * scale, paddingVertical: 2 * scale }}>
+              {text(badge[0], size(12,10.5), tone(profit))}
+            </View>
+          </View>
+          <View style={[s.center, { flex: 1 }]}>{text(money(profit), amountSize(money(profit), size(35,26), summaryWidth), tone(profit))}</View>
+          <View style={[s.row, s.rule, { height: size(35,30) }]}>
+            {icon(art.prep_icon_cash, size(28,20))}
+            {!stacked && text('마감 후 보유 자금', size(14,11.5))}
+            <View style={s.amount}>
+              {stacked && text('마감 후 보유 자금', size(12,10))}
+              {text(cashText, amountSize(cashText, stacked ? size(18,14) : size(24,17),
+                stacked ? (small ? 174 : 275) * x : cashWidth), brown, true)}
+            </View>
+          </View>
+        </View>
+        <View style={[frame([18,201,375,56], [12,167,242,49]), { paddingHorizontal: summaryInset * x,
+          paddingTop: (small ? 5 : 6) * y, paddingBottom: (small ? 7 : 8) * y, alignItems: 'flex-start', justifyContent: 'space-evenly' }]}>
+          {paper()}
+          {text(events.length ? '특별 성과' : '사장님의 한마디', size(12.5,10.5))}
+          {events.length ? <ScrollView horizontal style={{ flexGrow: 0, maxWidth: '100%' }}
+            contentContainerStyle={{ alignItems: 'center', gap: 9 * scale }}>
+            {events.map(([image, name, color]) => <View key={name} style={s.row}>
+              {icon(image, size(20,17))}{text(name, size(12,11), color)}
+            </View>)}
+          </ScrollView> : <Text numberOfLines={2} adjustsFontSizeToFit allowFontScaling={false}
+            style={{ fontFamily: 'MarketBold', color: ink, fontSize: size(12,10.5),
+              lineHeight: size(13,11.5), includeFontPadding: false }}>{remarkText(save, r)}</Text>}
+        </View>
+        <View style={[frame([402,55,425,202], [262,43,294,173]), { paddingHorizontal: (small ? 29 : 41) * x,
+          paddingTop: (small ? 14 : 17) * y, paddingBottom: (small ? 27 : 32) * y }]}>
+          {paper()}
+          <View style={[s.row, { justifyContent: 'flex-start', height: size(25,22) }]}>
+            {icon(art.prep_icon_yesterday, size(24,20))}{text('오늘의 장부', size(17,14))}
+          </View>
+          {rows.map(([name, value], i) => <View key={name} style={[s.row, { flex: 1 }, (i === 0 || i === 2) && s.rule]}>
+            {text(name, size(14.5,11.5))}
+            {text(value === undefined ? '—' : won(value || 0), amountSize(won(value || 0), size(15,12.5), ledgerWidth), (value ?? 0) < 0 ? red : ink, true)}
+          </View>)}
+          <View style={[s.rule, { paddingTop: 5 * scale }]}>
+            <View style={[s.row, { height: size(27,23), paddingHorizontal: 9 * scale }]}>
+              {paper(art.prep_profit_strip)}
+              {text('순이익', size(15.5,13), tone(profit))}
+              {text(money(profit), amountSize(money(profit), size(18,15), ledgerWidth), tone(profit), true)}
+            </View>
+          </View>
+        </View>
+        {cards.map(([image, name, value, color], i) =>
+          <View key={name} style={[frame([18+i*163,263,157,60], [12+i*110,222,104,42]),
+            { flexDirection: 'row', alignItems: 'center', paddingHorizontal: (small ? 8 : 13) * x, paddingTop: (small ? 12 : 17) * y,
+              paddingBottom: (small ? 4 : 6) * y, gap: size(8,5) }]}>
+            {paper(art.prep_date_frame)}
+            {icon(image, size(image === missed ? 35 : 32,23))}
+            <View style={{ flex: 1, alignItems: 'flex-start' }}>
+              {text(name, size(12.5,10))}{text(value, size(18,13), color)}
+            </View>
+          </View>)}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={proceed} hitSlop={hit(small ? 44 : 48)}
+          style={[frame([291,332,262,48], [188,269,192,44]), s.center, { paddingHorizontal: 15 * scale }]}>
+          {({ pressed }) => <>{paper(busy ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button)}
+            {text(label, size(18,15.5), '#FFF4D9')}</>}
+        </Pressable>
+        {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+      </View>
+    </View>
+  </View>;
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#141524' },
+  paper: { width: '100%', height: '100%' },
+  fill: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  rule: { borderTopWidth: 0.65, borderColor: '#BD8B56' },
+  amount: { flex: 1, alignItems: 'flex-end' },
+  error: { position: 'absolute', bottom: 8, left: '2%', width: '29%', color: 'white', backgroundColor: '#702f23', fontSize: 12 },
 });

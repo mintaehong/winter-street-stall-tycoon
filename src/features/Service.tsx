@@ -6,7 +6,7 @@ import { stallAt } from '../config/stalls';
 import { useWindowDimensions, Image, Pressable, StyleSheet, Text, View, ScrollView, ImageBackground } from 'react-native';
 import { colors, time, won } from '../components/ui';
 import { pochaArt } from '../components/pochaArt';
-import { recipeArt } from '../components/recipeArt';
+import { filledArt, recipeArt } from '../components/recipeArt';
 import { RecipeToast } from './RecipePanel';
 import { TitleCollectionPanel } from './ProgressionPanel';
 import { balance, ingredientLabels, type Ingredient } from '../config/balance';
@@ -33,7 +33,7 @@ function CookingSlot({ paired, slot, index, elapsed, skill, grace, disabled, ing
   const flavor = 'flavor' in slot && slot.flavor !== 'beans' ? slot.flavor : undefined;
   const art = flavor ? recipeArt(flavor) : undefined;
   const source = status === 'burnt' ? ui.fish_burnt : status === 'batter' ? ui.fish_dough
-    : status === 'filled' ? (flavor === 'cream' ? ui.ingredient_custard : art?.filling ?? ui.fish_redbean)
+    : status === 'filled' ? filledArt[flavor ?? 'beans']
     : art?.finished ?? ui.fish_cooked;
   const [x, y] = centers[index]!;
   const timing = cookTiming(skill, grace);

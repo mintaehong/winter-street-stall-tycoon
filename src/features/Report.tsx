@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+﻿import { BankruptEnding } from './BankruptEnding';
+import { useState } from 'react';
 import { stageAt } from '../engine/fame';
 import { fameEnabled } from '../config/fame';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
@@ -236,46 +237,30 @@ function History({ save, year, r }: { save: Save; year: number; r: Summary }) {
 }
 
 function Ending({ save, r, history }: { save: Save; r: Summary; history: () => void }) {
-  const bankrupt = save.endReason === 'bankrupt';
-  const last = save.history.find(row => row.day === save.day);
   const [detail, setDetail] = useState(-1);
   const icons = [
     ...(r.titles ?? []).slice(0, 3).map(id => titleArt[id]),
     ...(r.recipes ?? []).slice(0, 3).map(id => recipeArt(id)?.finished ?? (id === 'beans' ? art.food_red_bean : art.food_custard)),
   ];
   return <>
-    <Plate>{bankrupt ? '마지막' : '최종'} 경영 장부</Plate>
+    <Plate>최종 경영 장부</Plate>
     <Paper style={{ ...line, ...panel, minHeight: 62 }}>
       <Picture source={art.calendar_icon} />
       <View style={{ flex: 1 }}>
-        <Label size={13}>{bankrupt ? '폐업 시점' : '생존 기간'}</Label>
+        <Label size={13}>생존 기간</Label>
         <View style={spread}>
-          <Label size={17} color={bankrupt ? red : tone(1)}>{save.year}년 차 겨울 {winterDay(save.bankruptcyDay ?? save.day)}일</Label>
+          <Label size={17} color={tone(1)}>{save.year}년 차 겨울 {winterDay(save.day)}일</Label>
           <Label size={17}>생존 {r.survived}일</Label>
         </View>
       </View>
     </Paper>
-    {bankrupt ? <>
-      <Paper style={panel}>
-        <View style={spread}><Label>필수 지출</Label><Label size={18}>{format(last?.expenses?.total)}</Label></View>
-        <View style={spread}><Label>실제 납부액</Label><Label color={tone(1)} size={18}>{format(last?.payment?.paid)}</Label></View>
-        <View style={{ ...spread, backgroundColor: '#f7c4a1' }}><Label color={red}>⚠ 미납액</Label><Label color={red} size={18}>{format(last?.payment?.unpaid)}</Label></View>
-        <View style={spread}><Label>당일 순이익</Label><Label color={tone(last?.profit)}>{amount(last?.profit)}</Label></View>
-      </Paper>
-      <Paper style={panel}>
-        <View style={spread}><Label>누적 매출</Label><Label>{format(r.revenue)}</Label></View>
-        <View style={spread}><Label>누적 순이익</Label><Label color={tone(r.profit)}>{amount(r.profit)}</Label></View>
-        <View style={spread}><Label>최종 보유 자금</Label><Label>{format(r.cash)}</Label></View>
-      </Paper>
-    </> : <>
-      <MetricPair>
-        <Metric icon={art.cash_icon} name="최종 보유 자금" value={r.cash} />
-        <Metric icon={art.revenue_icon} name="누적 매출" value={r.revenue} />
-      </MetricPair>
-      <Paper style={{ ...spread, ...panel, justifyContent: 'space-between' }}>
-        <View style={line}><Picture source={art.sales_icon} size={28} /><Label>누적 판매량</Label></View><Label size={19}>{format(r.sold, '개')}</Label>
-      </Paper>
-    </>}
+    <MetricPair>
+      <Metric icon={art.cash_icon} name="최종 보유 자금" value={r.cash} />
+      <Metric icon={art.revenue_icon} name="누적 매출" value={r.revenue} />
+    </MetricPair>
+    <Paper style={{ ...spread, ...panel, justifyContent: 'space-between' }}>
+      <View style={line}><Picture source={art.sales_icon} size={28} /><Label>누적 판매량</Label></View><Label size={19}>{format(r.sold, '개')}</Label>
+    </Paper>
     <Pressable accessibilityRole="button" accessibilityLabel="획득 기록" onPress={() => setDetail(detail === 3 ? -1 : 3)}>
       <Paper style={panel}>
         <View style={spread}><Label>획득 칭호 {format(r.titles?.length, '개')}</Label><Label>보유 레시피 {format(r.recipes?.length, '종')}</Label></View>
@@ -285,12 +270,12 @@ function Ending({ save, r, history }: { save: Save; r: Summary; history: () => v
     <Fold title="상세 경영 기록" icon={art.receipt_icon} hint={save.character.owner + ' 사장님 · 완료 ' + r.days + '일'}
       expanded={detail >= 0} toggle={() => setDetail(detail < 0 ? 0 : -1)}>
       <Details key={detail} save={save} r={r} initialSection={detail} />
-      {(!bankrupt || save.year > 1) && <Pressable accessibilityRole="button" onPress={history} style={{ paddingVertical: 14 }}>
+      <Pressable accessibilityRole="button" onPress={history} style={{ paddingVertical: 14 }}>
         <Label center>연차별 경영 기록 보기 ›</Label>
-      </Pressable>}
+      </Pressable>
     </Fold>
     <Label center size={13}>{save.character.shop} · {save.character.owner} 사장님</Label>
-    <Label center color={bankrupt ? muted : red}>{bankrupt ? '이번 겨울의 경험을 다음 도전에 이어가요.' : '다섯 번의 겨울, 정말 수고하셨습니다.'}</Label>
+    <Label center color={red}>다섯 번의 겨울, 정말 수고하셨습니다.</Label>
   </>;
 }
 
@@ -315,11 +300,12 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
   const width = Math.min(390, useWindowDimensions().width * 0.42);
   const scale = width / 390;
   const hero = (ending ? 287 : 137) * scale;
-  const bg = !ending ? art.bg_year_end_report : bankrupt ? art.bg_ending_bankrupt : art.bg_ending_survived;
-  const header = !ending ? art.year_end_report_header : bankrupt ? art.ending_bankrupt_header : art.ending_survived_header;
+  const bg = !ending ? art.bg_year_end_report : art.bg_ending_survived;
+  const header = !ending ? art.year_end_report_header : art.ending_survived_header;
   const close = () => history && mode !== 'records' ? select(undefined) : back();
-  const action = ending ? bankrupt ? '다시 도전하기' : '새로운 게임' : save.phase === 'runComplete' ? '최종 생존 결과 보기' : '다음 해 시작';
+  const action = ending ? '새로운 게임' : save.phase === 'runComplete' ? '최종 생존 결과 보기' : '다음 해 시작';
   if (!loaded && !fontError) return <View style={{ flex: 1, backgroundColor: '#201622' }} />;
+  if (ending && bankrupt) return <BankruptEnding {...{ save, r, proceed, title, busy, error }} />;
   const banner = <View style={{ height: hero }}>
           <Image source={header} resizeMode="contain" style={{ position: 'absolute', width: '100%', height: (ending ? 105 : 125) * scale, top: (ending ? 16 : 9) * scale }} />
           {!ending && <View style={{ position: 'absolute', top: 22 * scale, left: '38%', right: '31%' }}>
@@ -327,15 +313,15 @@ export function Book({ save, mode, back, proceed, title, busy, error }: BookProp
           </View>}
           <View style={{ marginTop: (ending ? 46 : 56) * scale, gap: (ending ? 6 : 16) * scale }}>
             <Label heading center color={cream} size={(history ? 23 : 27) * scale}
-              label={ending ? bankrupt ? '포장마차의 불이 꺼졌습니다.' : '5년간의 겨울 장사를 마쳤습니다!' : history ? '연차별 경영 기록' : year + '년 차 연말 정산'}>
-              {ending ? bankrupt ? '폐업 · 영업 종료' : '5년 생존 성공!' : history ? '연차별 경영 기록' : '연말 정산'}
+              label={ending ? '5년간의 겨울 장사를 마쳤습니다!' : history ? '연차별 경영 기록' : year + '년 차 연말 정산'}>
+              {ending ? '5년 생존 성공!' : history ? '연차별 경영 기록' : '연말 정산'}
             </Label>
-            <Label center size={13} color={cream}>{ending ? bankrupt ? '필수 지출을 모두 납부하지 못했어요' : '5년간의 겨울 장사를 마쳤습니다!' :
+            <Label center size={13} color={cream}>{ending ? '5년간의 겨울 장사를 마쳤습니다!' :
               history ? '겨울 장부를 확인해요' : year + '년차 겨울 영업 종료 · ' + r.days + '일'}</Label>
           </View>
           {ending && <>
-            {!bankrupt && <View style={{ position: 'absolute', bottom: 10, right: 10 }}><Picture source={art.ending_owner_happy} size={108 * scale} /></View>}
-            <View style={{ position: 'absolute', bottom: 5, left: 12 }}><Picture source={bankrupt ? art.bankrupt_icon : art.survived_icon} size={68 * scale} /></View>
+            <View style={{ position: 'absolute', bottom: 10, right: 10 }}><Picture source={art.ending_owner_happy} size={108 * scale} /></View>
+            <View style={{ position: 'absolute', bottom: 5, left: 12 }}><Picture source={art.survived_icon} size={68 * scale} /></View>
           </>}
         </View>;
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#201622', flexDirection: 'row' }}>

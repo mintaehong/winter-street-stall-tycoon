@@ -52,6 +52,7 @@
 | `common/hud/hud_button.png` | UI-006 | `ui006/hud_button.png` |
 | `common/hud/hud_divider.png` | UI-006 | `ui006/hud_divider.png` |
 | `common/hud/hud_wood.png` | UI-006 | `ui006/hud_wood.png` |
+| `common/menu_ribbon.png` | 경영 메뉴 공통 | 사용자 제공 리본 시안을 바탕으로 작성한 `common/menu_ribbon.svg` |
 | `food/bungeoppang/bungeoppang_cheese.png` | ART-006 | `art006/bungeoppang_cheese.png` |
 | `food/bungeoppang/bungeoppang_cheese_cut.png` | ART-006 | `art006/bungeoppang_cheese_cut.png` |
 | `food/bungeoppang/bungeoppang_chocolate.png` | ART-006 | `art006/bungeoppang_chocolate.png` |
@@ -224,6 +225,8 @@
 | `preparation/dashboard/survival_gauge_empty.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_survival_gauge_empty.png` |
 | `preparation/dashboard/survival_gauge_filled.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_survival_gauge_filled.png` |
 | `preparation/dashboard/survival_progress.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_survival_progress.png` |
+| `preparation/dashboard/prep_status_button.png` | UI-007-3.2 | `UI-007-3.2_prep_status_notification_handoff/assets/prep_status_button.png` |
+| `preparation/dashboard/prep_status_panel.png` | UI-007-3.2 | `UI-007-3.2_prep_status_notification_handoff/assets/prep_status_panel.png` |
 | `preparation/dashboard/warning_frame.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_warning_frame.png` |
 | `preparation/dashboard/warning_frame_bankruptcy.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_warning_frame_bankruptcy.png` |
 | `preparation/dashboard/warning_frame_loss.png` | UI-007-3 | `UI-007-3_preparation_handoff/assets/ui_prep_warning_frame_loss.png` |
@@ -509,3 +512,21 @@
 ## UI-007-10 오늘의 예상 영업
 
 원본 `UI-007-10_today_business_forecast_handoff/assets/` → `assets/pocha/preparation/forecast/` (동일 파일명 9종). 연결은 `src/components/forecastArt.ts`, 공용 부품은 어제의 장사·준비 대시보드·판매 메뉴·정산 경로를 재사용한다.
+
+## UI-007-11 붕어빵 속재료 투입
+
+원본 `UI-007-11-assets/assets/bungeoppang_filled_*.png` → `assets/pocha/food/bungeoppang/` (동일 파일명 8종). `src/components/recipeArt.ts`의 `filledArt`에서 기존 팥 `fish_redbean.png`와 함께 9종을 연결하고 영업 화면에서 속을 넣은 뒤 윗반죽을 덮기 전까지 표시한다.
+
+### UI-007-12 일일 영업 정산
+- UI-007-12_daily_business_settlement_handoff/assets/new/icon_daily_settlement_missed_customers.png → assets/pocha/reports/daily/icon_daily_settlement_missed_customers.png
+- 같은 패키지 assets/reuse/bg_preparation.png → assets/pocha/reports/daily/bg_preparation.png
+- 나머지 장부·버튼·아이콘은 assets/pocha/preparation/dashboard 및 assets/pocha/food/bungeoppang 원본 재사용.
+
+### UI-007-13.1 폐업 결과
+
+`UI-007-13.1_bankrupt_ending_handoff/assets/reuse/`의 25종은 기존 파일과 동일해 중복 저장하지 않는다. `src/features/BankruptEnding.tsx`에서 다음 경로를 사용한다.
+
+- `bg_ending_bankrupt.png` → `assets/pocha/reports/` (화면에서 중앙 부분만 표시)
+- `bg_preparation.png`, `icon_daily_settlement_missed_customers.png` → `assets/pocha/reports/daily/`
+- `fish_cooked.png`, `fish_burnt.png` → `assets/pocha/food/bungeoppang/`
+- `icon_prep_*.png`, `ui_prep_*.png` → `assets/pocha/preparation/dashboard/icon_*.png`, `assets/pocha/preparation/dashboard/*.png` (각각 접두사에서 prep 또는 ui_prep 제거)

@@ -1,9 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Book } from '../src/features/Report';
-import { winterDate } from '../src/engine/calendar';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler } from 'react-native';
 import { useEffect, useState } from 'react';
-import { Button, colors, Note, Row, Scene, Split, Screen, won } from '../src/components/ui';
+import { Button, Note, Screen } from '../src/components/ui';
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
 import { Settlement } from '../src/features/Settlement';
@@ -48,31 +47,17 @@ export default function Game() {
       else if (ended) show('final');
       else void nextSeason();
     }} />;
-  const summary = <View style={styles.sign}>
-    <Text style={styles.day}>{winterDate(save.day)}</Text>
-    <Text style={styles.name}>{save.character.shop}</Text>
-    <Text style={styles.cash}>{won(save.cash)}</Text>
-  </View>;
-  return <Split ratio={0.77} left={<>
-    <Scene>{summary}</Scene>
-    <Row>
-      <Button secondary onPress={() => router.dismissTo('/')}>타이틀</Button>
-    </Row>
+  const title = () => router.dismissTo('/');
+  const label = !boundary ? '다음 날 준비' : bankrupt ? '폐업 결과 및 회차 최종 정산' : '연말 정산';
+  const proceed = () => boundary ? show(bankrupt ? 'final' : 'annual') : void next();
+  if (!result) return <Screen>
+    <Note>하루 정산 데이터 없음</Note>
     {error && <Note error>{error}</Note>}
-    {result && <Note>매출 {won(result.revenue)} · 순이익 {won(result.profit)}</Note>}
-    {save.phase === 'settlement' && <Button disabled={busy} onPress={() => void next()}>다음 날 준비</Button>}
-      {boundary && <Button onPress={() => show(bankrupt ? 'final' : 'annual')}>
-        {bankrupt ? '폐업 결과 및 회차 최종 정산' : '연말 정산'}
-      </Button>}
-  </>}>
-      {result ? <Settlement result={result} save={save} /> : <Note>하루 정산 데이터 없음</Note>}
+    <Button secondary onPress={title}>타이틀</Button>
+    <Button disabled={busy} onPress={proceed}>{label}</Button>
+  </Screen>;
+  return <>
+    <Settlement result={result} save={save} title={title} proceed={proceed} label={label} busy={busy} error={error} />
     <TitleAwards />
-  </Split>;
+  </>;
 }
-
-const styles = StyleSheet.create({
-  sign: { backgroundColor: '#211829ee', borderRadius: 5, alignSelf: 'flex-start', maxWidth: '100%', paddingVertical: 5, paddingHorizontal: 10 },
-  day: { color: colors.muted, fontWeight: '700', fontSize: 12 },
-  name: { color: colors.cream, fontWeight: '900', fontSize: 19 },
-  cash: { color: colors.gold, fontWeight: '900', fontSize: 17, fontVariant: ['tabular-nums'] },
-});

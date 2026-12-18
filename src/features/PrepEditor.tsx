@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 import { BundleLedger } from './BundleLedger';
 import { useFonts } from 'expo-font';
 import { landscapeArt as prep } from '../components/landscapeArt';
@@ -21,7 +22,6 @@ const art = {
   popup_warning: require('../../assets/pocha/preparation/popups/popup_warning.png'),
   popup_value_field: require('../../assets/pocha/preparation/popups/popup_value_field.png'),
   popup_total_tile: require('../../assets/pocha/preparation/popups/popup_total_tile.png'),
-  popup_title_wood: require('../../assets/pocha/preparation/popups/popup_title_wood.png'),
   popup_status_low: require('../../assets/pocha/preparation/popups/popup_status_low.png'),
   popup_status_good: require('../../assets/pocha/preparation/popups/popup_status_good.png'),
   popup_status_bad: require('../../assets/pocha/preparation/popups/popup_status_bad.png'),
@@ -82,10 +82,7 @@ function HoursWindow({ close, action, disabled, children }:
         <Frame source={art.popup_wood_back} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={priceUI.rim} />
         <View style={styles.header}>
-          <Skin source={art.popup_title_wood} style={styles.sign}>
-            <Icon source={art.popup_clock} size={21} />
-            <Text accessibilityRole="header" style={styles.title}>영업시간 설정</Text>
-          </Skin>
+          <MenuRibbon title="영업시간 설정" height={42}><Icon source={art.popup_clock} size={21} /></MenuRibbon>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={close} style={styles.close}>
             <Skin source={art.popup_red_square} style={styles.fill}><Text style={styles.controlText}>×</Text></Skin>
           </Pressable>
@@ -411,11 +408,11 @@ function PriceEditor({ save, close }: { save: Save; close: () => void }) {
     <SafeAreaView style={[styles.overlay, priceUI.center, { paddingVertical: 8, paddingHorizontal: width >= 800 ? 28 : 12 }]}>
       <Skin source={art.popup_wood_back} style={[priceUI.modal, flavors.length <= 2 && { maxHeight: 334 }]}>
         <View pointerEvents="none" style={priceUI.rim} />
-        <View style={[priceUI.split, { height: 46 }]}>
-          <Skin source={art.popup_title_wood} style={[priceUI.line, { width: 310, height: 42, paddingLeft: 12 }]}>
-            <Icon source={art.icon_price_tag} size={28} /><Label size={19} color="white">판매 가격 설정</Label>
-          </Skin>
-          <PriceButton symbol="×" label="닫기" disabled={busy} onPress={close} />
+        <View style={styles.header}>
+          <MenuRibbon title="판매 가격 설정" height={44}><Icon source={art.icon_price_tag} size={24} /></MenuRibbon>
+          <View style={{ position: 'absolute', right: 0 }}>
+            <PriceButton symbol="×" label="닫기" disabled={busy} onPress={close} />
+          </View>
         </View>
         <View style={{ flex: 1, flexDirection: 'row', gap: 8 }} onLayout={({ nativeEvent }) => setBody(nativeEvent.layout)}>
           <PricePanel small={small} menu title={`해금 ${flavors.length}종 · 판매 중 ${active.length}종`}>
@@ -592,9 +589,7 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
         }]}>
           <View pointerEvents="none" style={priceUI.rim} />
           <View style={[priceUI.center, { height: 44 }]}>
-            <Skin source={art.popup_title_wood} style={[priceUI.line, { width: 266, height: 40, justifyContent: 'center' }]}>
-              <Icon source={art.bundle} size={22} /><Label size={17}>묶음 판매 설정</Label>
-            </Skin>
+            <MenuRibbon title="묶음 판매 설정" height={43}><Icon source={art.bundle} size={24} /></MenuRibbon>
             <View style={{ position: 'absolute', right: 0 }}><PriceButton label="닫기" symbol="×" disabled={busy} onPress={leave} /></View>
           </View>
           {idle ? <View style={{ flex: 1, flexDirection: 'row', gap: 8 }}>
@@ -720,8 +715,6 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(24, 12, 8, 0.53)', justifyContent: 'center', padding: 4 },
   window: { maxWidth: 720, maxHeight: 290, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   header: { height: 46, alignItems: 'center', justifyContent: 'center' },
-  sign: { width: 226, height: 39, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
-  title: { color: ink, fontSize: 16, fontFamily: 'PrepBold', includeFontPadding: false },
   close: { position: 'absolute', right: 0, top: 1, width: 44, height: 44, padding: 5 },
   lantern: { position: 'absolute', top: 13, left: 21, width: 23, height: 30 },
   body: { flex: 1, flexDirection: 'row', gap: 8 },

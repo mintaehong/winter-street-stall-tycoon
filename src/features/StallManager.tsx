@@ -1,9 +1,11 @@
+import { landscapeArt } from '../components/landscapeArt';
+import { MenuRibbon } from '../components/MenuRibbon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { forecastShift } from '../engine/game';
 import { recentBusiness } from '../engine/report';
 import { fameEnabled, stages } from '../config/fame';
 import { stageAt, influx } from '../engine/fame';
-import { Modal, ScrollView, View } from 'react-native';
+import { Image, Modal, ScrollView, View } from 'react-native';
 import { useState } from 'react';
 import { Button, Heading, Note, won } from '../components/ui';
 import { baseStorageKg, stallAt } from '../config/stalls';
@@ -38,10 +40,14 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
     <SafeAreaView style={{ flex: 1, backgroundColor: '#140e18bd', justifyContent: 'center' }}>
       <View style={{ width: '96%', maxWidth: 850, height: '94%', alignSelf: 'center', borderRadius: 16,
         backgroundColor: '#262135', borderColor: '#a76337', borderWidth: 2, padding: 12, gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Heading>{reviewing ? '가게 확장' : '가게 관리'}</Heading>
-          {reviewing ? <Note>확장비 {won(next.cost)}</Note>
-            : <Button compact secondary disabled={busy} onPress={close}>닫기</Button>}
+        <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44 }}>
+          <MenuRibbon title={reviewing ? '가게 확장' : '가게 관리'} height={42}>
+            <Image source={landscapeArt.prep_icon_stall} style={{ width: 24, height: 24 }} resizeMode="contain" />
+          </MenuRibbon>
+          <View style={{ position: 'absolute', right: 0 }}>
+            {reviewing ? <Note>확장비 {won(next.cost)}</Note>
+              : <Button compact secondary disabled={busy} onPress={close}>닫기</Button>}
+          </View>
         </View>
         {!!error && <Note error>{error}</Note>}
         {reviewing ? <>

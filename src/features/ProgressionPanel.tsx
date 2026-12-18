@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 import { TitleLaurel } from '../components/TitleLaurel';
 import { useState } from 'react';
 import { useAssets } from 'expo-asset';
@@ -83,11 +84,9 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
       <View style={styles.collection} accessibilityViewIsModal>
         <View style={styles.wood}><Frame source={recipeUI.wood_back} /></View>
         <View style={[styles.header, small && { height: 44 }]}>
-          <View style={[styles.titleBoard, small && { width: 260 }]}>
-            <Frame source={art.header} />
-            <TitleLaurel source={art.laurel} size={small ? 28 : 34} />
-            <Text accessibilityRole="header" style={[styles.heading, small && { fontSize: 18 }]}>칭호 도감</Text>
-          </View>
+          <MenuRibbon title="칭호 도감" height={small ? 44 : 50}>
+            <TitleLaurel source={art.laurel} size={small ? 25 : 29} />
+          </MenuRibbon>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={styles.close}>
             <Frame source={art.close} />
           </Pressable>
@@ -180,8 +179,6 @@ const styles = StyleSheet.create({
   wood: { ...StyleSheet.absoluteFill, top: 22, borderWidth: 3, borderColor: '#61300e', borderRadius: 19, overflow: 'hidden' },
   fill: { width: '100%', height: '100%' },
   header: { height: 50, alignItems: 'center' },
-  titleBoard: { flexDirection: 'row', gap: 6, width: 308, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  heading: { color: '#210e03', fontFamily: 'CollectionBold', fontSize: 22 },
   close: { position: 'absolute', right: 8, top: 0, width: 44, height: 44 },
   columns: { flexDirection: 'row', marginHorizontal: 13, gap: 10, marginTop: 4 },
   body: { flex: 1, minHeight: 0 },

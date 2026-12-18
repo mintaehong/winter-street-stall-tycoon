@@ -1,3 +1,4 @@
+import { prepStatus, shortageMessage } from './prepStatus';
 import { TodayForecast } from './TodayForecast';
 import { TitleLaurel } from '../components/TitleLaurel';
 import { todayPromotion } from '../engine/bundlePromotion';
@@ -73,13 +74,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const weather = { clear: art.prep_icon_weather_clear, lightSnow: art.prep_icon_weather_snow,
     blizzard: art.prep_icon_weather_blizzard }[save.weather ?? 'clear'];
   const loss = forecast.profit < 0;
-  const risk = forecast.expectedUnpaid > 0;
-  const extra = Number(loss) + Number(risk) + Number(shortage) - 1;
-  const [warning, explanation, frame, icon] = risk
-    ? ['폐업 위험', '필수 지출 부족 · 상세 확인', art.prep_warning_frame_bankruptcy, art.prep_icon_bankruptcy]
-    : loss ? ['예상 적자', '예상 순이익이 적자 · 상세 확인', art.prep_warning_frame_loss, art.prep_icon_loss]
-    : shortage ? ['재료 부족', missing.join(', ') + ' 부족 · 재료 주문', art.prep_warning_frame_shortage, art.prep_icon_warning]
-    : ['정상', forecast.profit ? '재료 충분 · 예상 흑자' : '재료 충분 · 손익분기', art.prep_warning_frame, art.prep_icon_normal];
+  const status = prepStatus(forecast.expectedUnpaid, forecast.profit, shortage);
   const fontSize = compact ? 11 : 14;
   const amount = (value: string) => <Text numberOfLines={1} adjustsFontSizeToFit
     style={[ui.text, ui.amount, { fontSize: compact ? 12 : 15 }]}>{value}</Text>;
@@ -172,19 +167,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                       i === 3 && { color: loss ? '#a82112' : '#37601a' }]}>{value}</Text>
                   </View>)}
                 </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => select(shortage && !risk && !loss ? 'ingredients' : 'forecast')}
-                  style={[ui.row, { height: compact ? 44 : 55, paddingHorizontal: 9 }]}>
-                  <Frame source={frame} />
-                  <Icon source={icon} size={compact ? 24 : 34} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[ui.text, { fontSize: fontSize + 1, color: risk || loss ? '#962718' : shortage ? '#84420d' : '#34551c' }]}>
-                      {warning}{extra > 0 ? ' 외 ' + extra + '건' : ''}
-                    </Text>
-                    <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: compact ? 10 : 12 }]}>
-                      {error || explanation}
-                    </Text>
-                  </View>
-                </Pressable>
+                <PrepNotification width={centerWidth} status={status} missing={missing} error={error} select={select} />
               </View>
             </View>
             <View style={[ui.row, { height: compact ? 54 : 62, paddingBottom: 6, paddingHorizontal: compact ? 21 : 29, gap: 9 }]}>
@@ -266,6 +249,51 @@ function Gauge({ ratio, survival = false }: { ratio: number; survival?: boolean 
     </View>
     {survival && Array.from({ length: balance.run.years - 1 }, (_, i) =>
       <View key={i} style={[ui.tick, { left: width * (i + 1) / balance.run.years }]} />)}
+  </View>;
+}
+
+const statusAppearance = {
+  bankruptcy: [art.prep_icon_bankruptcy, '#A22F24', '이대로라면 오늘 지출도\n감당하기 어렵겠어…'],
+  deficit: [art.prep_icon_loss, '#9C3D2A', '오늘은 적자를 볼 것 같은데…'],
+  shortage: [art.prep_icon_inventory, '#8D561F', ''],
+  profit: [art.prep_icon_cash, '#386237', '준비 끝! 오늘도 열심히 팔아보자!'],
+  breakeven: [art.prep_icon_forecast, '#795B42', '오늘은 본전이라도 챙겨야겠어.'],
+} as const;
+
+function PrepNotification({ width, status, missing, error, select }: {
+  width: number; status: ReturnType<typeof prepStatus>; missing: string[];
+  error?: string | null; select: (key: PrepPanel) => void;
+}) {
+  const small = width < 297;
+  const [icon, color, message] = statusAppearance[status];
+  const target = status === 'shortage' ? 'ingredients'
+    : status === 'bankruptcy' || status === 'deficit' ? 'forecast' : undefined;
+  const fontSize = small ? (target ? 10.5 : 11.5) : (target ? 12.7 : 14);
+  const text = status === 'shortage' ? shortageMessage(missing, small) : message;
+  // Wrap short Korean phrases at a word boundary on the narrowest panels.
+  const narrowText = width < 240 && text.length > 12 && text.length <= 17
+    ? text.replace(/ (부족하네\.|볼 것 같은데…)$/, '\n$1') : text;
+  return <View style={{ height: small ? 44 : 59, justifyContent: 'center' }}>
+    <Frame source={art.prep_status_panel} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: small ? 6 : 10,
+      paddingRight: target ? (small ? 4 : 8) : (small ? 8 : 12) }}>
+      <Icon source={icon} size={small ? 24 : 32} />
+      <Text numberOfLines={2} adjustsFontSizeToFit style={[ui.text, { flex: 1, marginLeft: small ? 3 : 6,
+        marginRight: target && !small ? 1 : 0, fontSize, color: error ? '#A22F24' : color,
+        top: small ? 2 : 3, lineHeight: small ? 12 : 15, fontFamily: 'MarketRegular' }]}>
+        {error || narrowText}
+      </Text>
+      {target && <Pressable accessibilityRole="button" onPress={() => select(target)}
+        style={[ui.center, { width: small ? 58 : 80, height: 44 }]}>
+        {({ pressed }) => <View style={[ui.row, ui.center, { width: small ? 52 : 74, height: small ? 24 : 29 }]}>
+          <Frame source={pressed ? art.prep_menu_button_pressed : art.prep_status_button} />
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: small ? 9.8 : 10.9, color: '#442515' }]}>
+            {target === 'ingredients' ? '재료 주문' : '상세 확인'}
+          </Text>
+          {!small && <Image source={art.prep_icon_chevron} style={{ width: 5, height: 10 }} resizeMode="stretch" />}
+        </View>}
+      </Pressable>}
+    </View>
   </View>;
 }
 

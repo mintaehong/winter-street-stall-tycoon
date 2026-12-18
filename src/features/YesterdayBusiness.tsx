@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 import { OwnerRemark } from '../components/OwnerRemark';
 import { Asset } from 'expo-asset';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -117,7 +118,7 @@ export function YesterdayBusiness({ save, close }: { save: Save; close: () => vo
   const height = Math.min(560, window.height - Math.max(6, inset.top) - Math.max(6, inset.bottom));
   const narrow = width < 665;
   const size = narrow ? 11 : width >= 900 && height > 440 ? 16 : height < 365 ? 12 : 13;
-  const titleWidth = Math.min(width * 0.35, 284);
+  const titleHeight = Math.min(width * 0.068, 48);
   const last = save.history.at(-1);
   const result = last?.day === save.day - 1 ? last : undefined;
   return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={close}>
@@ -131,11 +132,9 @@ export function YesterdayBusiness({ save, close }: { save: Save; close: () => vo
               {frame(art.date_frame, 8)}{icon(prep.prep_icon_calendar, 17)}
               <Text style={[s.text, s.value, { fontSize: narrow ? 11 : 13 }]}>{winterDate(result?.day ?? save.day)}</Text>
             </View>
-            <View style={[s.center, { flexDirection: 'row', gap: 5, width: titleWidth, height: titleWidth * 48 / 284 }]}>
-              {frame(art.report_title, 0)}
-              {icon(prep.prep_icon_yesterday, titleWidth / 10)}
-              <Text style={[s.text, { fontSize: titleWidth / 12 }]}>어제의 장사</Text>
-            </View>
+            <MenuRibbon title="어제의 장사" height={titleHeight}>
+              {icon(prep.prep_icon_yesterday, titleHeight * 0.55)}
+            </MenuRibbon>
             <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={s.close}>
               {frame(sales.close_button, 0)}{icon(sales.close, 23)}
             </Pressable>

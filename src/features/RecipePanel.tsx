@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 ﻿import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Asset, useAssets } from 'expo-asset';
 import { useFonts } from 'expo-font';
@@ -190,13 +191,10 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
       <View style={styles.window} accessibilityViewIsModal>
         <Frame source={ui.frame} />
         <View style={styles.header}>
-          <View style={[styles.sign, { width: small ? 280 : 318 }]}>
-            <Frame source={art.header} />
-            <Image source={icons.book} resizeMode="contain" style={styles.book} accessible={false} />
-            <Text accessibilityRole="header" style={styles.title}>
-              {!screen ? '레시피 도감' : acquired ? '새 레시피 획득' : confirm ? '레시피 해금 확인' : '레시피 상세'}
-            </Text>
-          </View>
+          <MenuRibbon height={small ? 42 : 48}
+            title={!screen ? '레시피 도감' : acquired ? '새 레시피 획득' : confirm ? '레시피 해금 확인' : '레시피 상세'}>
+            <Image source={icons.book} resizeMode="contain" style={{ width: 24, height: 24 }} accessible={false} />
+          </MenuRibbon>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={goBack} style={styles.close}>
             <Frame source={art.close} style={styles.closeFace} /><Text style={[styles.title, styles.light]}>×</Text>
           </Pressable>
@@ -308,8 +306,6 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(24,12,8,0.54)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
   window: { width: '100%', maxWidth: 744, height: '100%', maxHeight: 366, paddingHorizontal: 14 },
   header: { height: 54, alignItems: 'center', justifyContent: 'center' },
-  sign: { height: 40, marginTop: 6, alignItems: 'center', justifyContent: 'center' },
-  book: { position: 'absolute', width: 23, height: 23, left: 29, top: 10 },
   title: { color: ink, fontFamily: 'RecipeBold', fontSize: 18 },
   close: { position: 'absolute', right: 2, top: 8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   closeFace: { left: 4, top: 4, right: 4, bottom: 4 },

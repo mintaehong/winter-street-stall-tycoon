@@ -1,3 +1,4 @@
+import { MenuRibbon } from '../components/MenuRibbon';
 import { useState } from 'react';
 import { Asset } from 'expo-asset';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -92,9 +93,8 @@ export function SellingMenu({ save, close }: { save: Save; close: () => void }) 
         <View style={[s.wood, { top: title * 0.37 }]}>
           {texture(art.modal_frame, 0.68)}
         </View>
-        <View style={[s.row, { height: title, width: Math.min(width * 0.5, 308 * scale), marginBottom: -gap }]}>
-          {frame(art.header)}
-          {icon(art.menu, title * 0.65)}{label('판매 메뉴 관리', title * 0.44, '#210e03')}
+        <View style={{ marginBottom: -gap }}>
+          <MenuRibbon title="판매 메뉴 관리" height={title}>{icon(art.menu, title * 0.56)}</MenuRibbon>
         </View>
         <View style={[s.paper, s.row, { width: '89%', height: summary, gap: narrow ? 5 : 10 }]}>
           {texture()}

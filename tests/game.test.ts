@@ -1,3 +1,4 @@
+import { prepStatus, shortageMessage } from '../src/features/prepStatus';
 import { forecastPeak, forecastRemark } from '../src/engine/forecastRemark';
 import { baseRemark, currentRemark, remarkText } from '../src/engine/ownerRemark';
 import type { Result } from '../src/types/game';
@@ -2158,4 +2159,22 @@ test('방문 집중은 시간 가중 평균의 150% 이상에서 발동하며 �
     forecastShift({ ...save, schedule: { ...save.schedule, open, close } }).periods, { open, close });
   assert.equal(hours(8, 24), '퇴근길');
   assert.equal(hours(17, 20), undefined);
+});
+
+test('영업 준비 알림은 미납, 적자, 재료 부족, 흑자, 손익분기 순으로 표시한다', () => {
+  assert.equal(prepStatus(1, -1, true), 'bankruptcy');
+  assert.equal(prepStatus(0, -1, true), 'deficit');
+  assert.equal(prepStatus(0, 0, true), 'shortage');
+  assert.equal(prepStatus(0, 1, true), 'shortage');
+  assert.equal(prepStatus(0, 1, false), 'profit');
+  assert.equal(prepStatus(0, 0, false), 'breakeven');
+});
+
+test('재료 부족 알림은 받침에 따라 조사를 붙이고 긴 목록을 줄인다', () => {
+  assert.equal(shortageMessage(['반죽', '팥앙금'], true), '반죽이랑 팥앙금이 부족하네.');
+  assert.equal(shortageMessage(['치즈', '피자 속재료'], false), '치즈랑 피자 속재료가 부족하네.');
+  assert.equal(shortageMessage(['치즈'], true), '치즈가 부족하네.');
+  assert.equal(shortageMessage(['두바이 초콜릿 속재료', '인절미 속재료'], true), '두바이 초콜릿 속재료 외 1종이 부족하네.');
+  assert.equal(shortageMessage(['반죽', '슈크림', '팥앙금'], true), '반죽 외 2종이 부족하네.');
+  assert.equal(shortageMessage([], false), '재료가 부족하네.');
 });

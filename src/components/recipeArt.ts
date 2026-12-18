@@ -2,6 +2,18 @@ import type { RecipeId } from '../config/progression';
 
 type RecipeArtwork = { finished: number; cut: number; filling: number; pack: number };
 
+export const filledArt = {
+  beans: require('../../assets/pocha/food/bungeoppang/fish_redbean.png'),
+  cream: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_custard.png'),
+  chocolate: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_chocolate.png'),
+  cheese: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_cheese.png'),
+  pizza: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_pizza.png'),
+  sweetPotato: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_sweet_potato.png'),
+  creamCheese: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_cream_cheese.png'),
+  injeolmi: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_injeolmi.png'),
+  dubai: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_dubai_chocolate.png'),
+} satisfies Record<RecipeId, number>;
+
 const art = {
   chocolate: {
     finished: require('../../assets/pocha/food/bungeoppang/bungeoppang_chocolate.png'),
