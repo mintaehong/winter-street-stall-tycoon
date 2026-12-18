@@ -105,6 +105,7 @@ export const landscapeArt = {
   prep_icon_inventory: require('../../assets/pocha/preparation/dashboard/icon_inventory.png'),
   prep_icon_loss: require('../../assets/pocha/preparation/dashboard/icon_loss.png'),
   prep_icon_normal: require('../../assets/pocha/preparation/dashboard/icon_normal.png'),
+  prep_icon_price_tag: require('../../assets/pocha/preparation/popups/icon_price_tag.png'),
   prep_icon_price: require('../../assets/pocha/preparation/dashboard/icon_price.png'),
   prep_icon_profit: require('../../assets/pocha/preparation/dashboard/icon_profit.png'),
   prep_icon_recipe: require('../../assets/pocha/preparation/dashboard/icon_recipe.png'),

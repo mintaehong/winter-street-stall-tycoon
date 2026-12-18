@@ -94,14 +94,14 @@ export function SellingMenu({ save, close }: { save: Save; close: () => void }) 
         </View>
         <View style={[s.row, { height: title, width: Math.min(width * 0.5, 308 * scale), marginBottom: -gap }]}>
           {frame(art.header)}
-          {icon(art.stall, title * 0.65)}{label('판매 메뉴 관리', title * 0.44, '#210e03')}
+          {icon(art.menu, title * 0.65)}{label('판매 메뉴 관리', title * 0.44, '#210e03')}
         </View>
         <View style={[s.paper, s.row, { width: '89%', height: summary, gap: narrow ? 5 : 10 }]}>
           {texture()}
           {icon(art.cooking, summary * 0.82)}{label('제조 실력', 16 * scale)}
           {label(String(save.currentStats.cooking), 23 * scale, '#ba2010')}
           <View style={{ width: 2, borderRadius: 1, height: '65%', marginHorizontal: narrow ? 12 : 25, backgroundColor: '#853811' }} />
-          {icon(art.stall, summary * 0.85)}{label('판매 메뉴', 16 * scale)}
+          {icon(art.menu, summary * 0.85)}{label('판매 메뉴', 16 * scale)}
           {label(String(draft.length), 23 * scale, '#ba2010')}{label(`/ ${limit}종`, 16 * scale)}
         </View>
         <View style={[s.paper, s.row, { width: panelWidth, height: upper, paddingHorizontal: gutter - 2, gap }]}>

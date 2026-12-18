@@ -11,7 +11,7 @@ import { winterDate } from '../engine/calendar';
 import { todayPromotion } from '../engine/bundlePromotion';
 import type { Result, Save } from '../types/game';
 
-export const preloadYesterday = () => Asset.loadAsync(Object.values(art));
+export const preloadYesterday = () => Asset.loadAsync([...Object.values(art), prep.prep_icon_yesterday]);
 
 function frame(source: number, edge = 10) {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -131,8 +131,9 @@ export function YesterdayBusiness({ save, close }: { save: Save; close: () => vo
               {frame(art.date_frame, 8)}{icon(prep.prep_icon_calendar, 17)}
               <Text style={[s.text, s.value, { fontSize: narrow ? 11 : 13 }]}>{winterDate(result?.day ?? save.day)}</Text>
             </View>
-            <View style={[s.center, { width: titleWidth, height: titleWidth * 48 / 284 }]}>
+            <View style={[s.center, { flexDirection: 'row', gap: 5, width: titleWidth, height: titleWidth * 48 / 284 }]}>
               {frame(art.report_title, 0)}
+              {icon(prep.prep_icon_yesterday, titleWidth / 10)}
               <Text style={[s.text, { fontSize: titleWidth / 12 }]}>어제의 장사</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={s.close}>

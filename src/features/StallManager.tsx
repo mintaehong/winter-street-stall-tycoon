@@ -1,7 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { forecastShift } from '../engine/game';
 import { recentBusiness } from '../engine/report';
-import { stages } from '../config/fame';
+import { fameEnabled, stages } from '../config/fame';
 import { stageAt, influx } from '../engine/fame';
 import { Modal, ScrollView, View } from 'react-native';
 import { useState } from 'react';
@@ -106,8 +106,10 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
               setMessage(''); setApproval(save); setQuote(equipmentQuote(save));
             }}>붕어빵 틀 구매 검토</Button>}
           </> : <Note>{next ? '추가 설치하려면 가게를 확장하세요.' : '모든 설치 공간을 사용 중입니다.'}</Note>}
-          <Heading>유명세 {save.fame.score} · {stageAt(save.fame.score).name}</Heading>
-          <Note>최고 유명세 {save.fame.peak} · {upcoming ? '다음 단계 ' + upcoming.name + '까지 ' + (upcoming.min - save.fame.score) + '점' : '최고 단계'}</Note>
+          {fameEnabled && <>
+            <Heading>유명세 {save.fame.score} · {stageAt(save.fame.score).name}</Heading>
+            <Note>최고 유명세 {save.fame.peak} · {upcoming ? '다음 단계 ' + upcoming.name + '까지 ' + (upcoming.min - save.fame.score) + '점' : '최고 단계'}</Note>
+          </>}
           <Note>오늘 예상 방문 {forecastShift(save).visitors}명 · 수요 ×{Number(influx(save).multiplier.toFixed(3))}</Note>
           <Heading>최근 7일 경영 실적</Heading>
           <Note>{recent.days ? recent.days + '일 평균 순이익 ' + (recent.profit === undefined ? '기록 없음' : won(Math.round(recent.profit))) +

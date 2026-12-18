@@ -1,3 +1,5 @@
+import { landscapeArt } from './landscapeArt';
+
 export const salesArt = {
   book: require('../../assets/pocha/recipes/recipe_open_book.png'),
   close: require('../../assets/pocha/preparation/sales_menu/icon_sales_menu_close.png'),
@@ -5,7 +7,7 @@ export const salesArt = {
   plus: require('../../assets/pocha/preparation/sales_menu/icon_sales_menu_plus.png'),
   remove: require('../../assets/pocha/preparation/sales_menu/icon_sales_menu_remove.png'),
   replace: require('../../assets/pocha/new_game/reset.png'),
-  stall: require('../../assets/pocha/preparation/dashboard/icon_stall.png'),
+  menu: landscapeArt.prep_icon_price,
   cheese: require('../../assets/pocha/preparation/sales_menu/icon_sales_recipe_cheese.png'),
   chocolate: require('../../assets/pocha/preparation/sales_menu/icon_sales_recipe_chocolate.png'),
   creamCheese: require('../../assets/pocha/preparation/sales_menu/icon_sales_recipe_cream_cheese.png'),

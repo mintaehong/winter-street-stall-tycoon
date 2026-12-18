@@ -27,19 +27,22 @@ const titles = {
 export type PrepPanel = keyof typeof titles | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
-const menu = [
-  ['ingredients', '재료 및 재고', art.prep_icon_inventory],
-  ['prices', '판매 가격', art.prep_icon_price],
-  ['bundle', '묶음 판매', art.prep_icon_bundle],
-  ['hours', '영업시간', art.prep_icon_clock],
-  ['recipes', '레시피 도감', art.prep_icon_recipe],
-  ['selling', '판매 메뉴', art.prep_icon_price],
-  ['collection', '칭호 도감', art.prep_icon_title],
-  ['yesterday', '어제의 장사', art.prep_icon_yesterday],
-  ['menu', '설정', art.prep_icon_settings],
-  ['manager', '가게 관리', art.prep_icon_stall],
+const menuTabs = [
+  { label: '영업 준비', items: [
+    ['ingredients', '재료 및 재고', art.prep_icon_inventory],
+    ['selling', '판매 메뉴', art.prep_icon_price],
+    ['prices', '판매 가격', art.prep_icon_price_tag],
+    ['bundle', '묶음 판매', art.prep_icon_bundle],
+    ['hours', '영업시간', art.prep_icon_clock],
+  ] },
+  { label: '가게 운영', items: [
+    ['manager', '가게 관리', art.prep_icon_stall],
+    ['recipes', '레시피 도감', art.prep_icon_recipe],
+    ['collection', '칭호 도감', art.prep_icon_title],
+    ['yesterday', '어제의 장사', art.prep_icon_yesterday],
+    ['menu', '설정', art.prep_icon_settings],
+  ] },
 ] as const;
-const visibleMenu = menu.filter(([key]) => key !== 'manager' || __DEV__);
 
 export function PrepDashboard({ save, forecast, panel, select, close, onTitle, details }:
   { save: Save; forecast: ReturnType<typeof forecastShift>; panel: PrepPanel | null; select: (panel: PrepPanel) => void;
@@ -208,14 +211,14 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
             </View>
           </View>
           <ManagementMenu width={menuWidth} height={height} busy={busy} start={menuIssue(save) ? () => select('selling') : start}
-            select={select} compact={compact || height < visibleMenu.length * 33 + 85} />
+            select={select} compact={compact} />
         </View>
       </View>
     </SafeAreaView>
     {panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
       missing={missing} close={close} order={() => select('forecastOrder')} />
       : panel === 'forecastOrder' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
-      manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' && __DEV__ ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
+      manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
       ? details : panel && <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="fade" onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>
         <View style={styles.dialog} accessibilityViewIsModal>
@@ -270,26 +273,26 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
   width: number; height: number; compact: boolean; busy: boolean;
   start: () => void; select: (key: PrepPanel) => void;
 }) {
-  const [first, setFirst] = useState(0);
-  const count = visibleMenu.length;
-  // Keep the menu and start button inside the parchment, clear of the wooden rim.
+  const [tab, setTab] = useState(0);
+  const visibleMenu = menuTabs[tab]!.items;
   const paddingTop = compact ? 9 : 14;
   const paddingBottom = compact ? 21 : 24;
-  const innerHeight = height - paddingTop - paddingBottom;
-  const startHeight = compact ? 52 : Math.max(44, Math.min(52, innerHeight - 30 * count));
-  const listHeight = innerHeight - startHeight - 3;
-  const shown = compact ? Math.min(count, Math.max(1, Math.floor((listHeight - 31) / 47))) : count;
-  const index = Math.min(first, count - shown);
-  const rowHeight = compact ? 44 : (listHeight - (count - 1) * 3) / count;
+  const startHeight = compact ? 44 : 52;
+  const tabHeight = compact ? 32 : 38;
+  const listHeight = height - paddingTop - paddingBottom - startHeight - tabHeight - 6;
+  const rowHeight = Math.max(36, (listHeight - 12) / visibleMenu.length);
   return <View style={{ width, paddingTop, paddingBottom, paddingHorizontal: compact ? 18 : 20 }}>
     <Frame source={art.prep_menu_frame} />
-    {compact && <View style={[ui.row, { height: 19, paddingHorizontal: 10, paddingTop: 3, justifyContent: 'space-between' }]}>
-      <Text style={ui.text}>경영 메뉴</Text>
-      <Text style={ui.text}>{index + 1}–{index + shown} / {count}</Text>
-    </View>}
-    <ScrollView scrollEnabled={compact} style={{ flexGrow: 0, height: compact ? shown * 47 - 3 : listHeight }}
-      contentContainerStyle={{ gap: 3 }} scrollEventThrottle={32}
-      onScroll={e => setFirst(Math.max(0, Math.round(e.nativeEvent.contentOffset.y / 47)))}>
+    <View style={[ui.row, { height: tabHeight, marginBottom: 3 }]}>
+      {menuTabs.map(({ label }, index) => (
+        <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: tab === index }}
+          onPress={() => setTab(index)} style={[ui.center, ui.tab, tab === index && ui.selectedTab]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, tab === index && ui.light]}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+    <ScrollView key={tab} scrollEnabled={listHeight < 192} style={{ flexGrow: 0, height: listHeight }}
+      contentContainerStyle={{ gap: 3 }}>
       {visibleMenu.map(([key, label, image]) => {
         const management = key === 'manager';
         return <Pressable key={key} accessibilityRole="button"
@@ -306,7 +309,6 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
         </Pressable>;
       })}
     </ScrollView>
-    {compact && <View style={[ui.center, { flex: 1 }]}><Text style={ui.text}>위아래로 스크롤</Text></View>}
     <Pressable accessibilityRole="button" disabled={busy} onPress={start} style={[ui.center, { height: startHeight, marginTop: 3 }]}>
       {({ pressed }) => <>
         <Frame source={busy ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button} />
@@ -322,6 +324,8 @@ const ui = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   text: { color: '#4a2516', fontFamily: 'MarketBold', fontSize: 12, includeFontPadding: false },
   light: { color: '#fff7e6', fontFamily: 'MarketBold' },
+  tab: { flex: 1, height: '100%', borderRadius: 7, borderWidth: 1, borderColor: '#99572e', backgroundColor: '#f8dbab' },
+  selectedTab: { backgroundColor: '#863919', borderColor: '#582411' },
   amount: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
   stall: { position: 'absolute', width: '91%', height: '100%', bottom: 0, right: 0 },
   owner: { position: 'absolute', width: '37%', height: '64%', bottom: 0, left: 0 },

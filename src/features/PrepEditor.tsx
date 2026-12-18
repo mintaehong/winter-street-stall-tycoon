@@ -45,15 +45,14 @@ const art = {
   icon_trash: require('../../assets/pocha/preparation/popups/icon_trash.png'),
   icon_thumbs_up: require('../../assets/pocha/preparation/popups/icon_thumbs_up.png'),
   icon_star: require('../../assets/pocha/preparation/popups/icon_star.png'),
-  icon_price_tag: require('../../assets/pocha/preparation/popups/icon_price_tag.png'),
+  icon_price_tag: prep.prep_icon_price_tag,
   icon_price_face: require('../../assets/pocha/preparation/popups/icon_price_face.png'),
   icon_pencil: require('../../assets/pocha/preparation/popups/icon_pencil.png'),
-  icon_gift: require('../../assets/pocha/preparation/popups/icon_gift.png'),
   icon_diligence: require('../../assets/pocha/preparation/popups/icon_diligence.png'),
   food_red_bean: require('../../assets/pocha/preparation/popups/food_red_bean.png'),
   food_custard: require('../../assets/pocha/preparation/popups/food_custard.png'),
   customer_trio: require('../../assets/pocha/preparation/popups/customer_trio.png'),
-  bundle: require('../../assets/pocha/preparation/popups/icon_bundle_bungeoppang.png'),
+  bundle: prep.prep_icon_bundle,
 };
 const fish = balance.fish;
 const foodArt = (id: RecipeId) => id === 'beans' ? art.food_red_bean : id === 'cream' ? art.food_custard : recipeArt(id)?.cut;
@@ -594,7 +593,7 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
           <View pointerEvents="none" style={priceUI.rim} />
           <View style={[priceUI.center, { height: 44 }]}>
             <Skin source={art.popup_title_wood} style={[priceUI.line, { width: 266, height: 40, justifyContent: 'center' }]}>
-              <Icon source={art.icon_gift} size={22} /><Label size={17}>묶음 판매 설정</Label>
+              <Icon source={art.bundle} size={22} /><Label size={17}>묶음 판매 설정</Label>
             </Skin>
             <View style={{ position: 'absolute', right: 0 }}><PriceButton label="닫기" symbol="×" disabled={busy} onPress={leave} /></View>
           </View>
@@ -664,7 +663,7 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
                 <Icon source={art.bundle} size={small ? 35 : 62} />
                 <View style={{ flex: 1, alignItems: 'flex-start', justifyContent: 'space-around', height: '100%' }}>
                   <View style={[priceUI.line, { backgroundColor: '#98341c', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 2 }]}>
-                    <Icon source={editing ? art.icon_pencil : art.icon_gift} size={small ? 11 : 14} />
+                    <Icon source={editing ? art.icon_pencil : art.bundle} size={small ? 11 : 14} />
                     <Label size={small ? 10 : 13} color="white">{editing ? '묶음 수정 중' : '새 묶음 구성'}</Label>
                   </View>
                   <Label size={small ? 13 : 19}>{recipeName(draft) || '맛을 선택해 주세요'}</Label>
