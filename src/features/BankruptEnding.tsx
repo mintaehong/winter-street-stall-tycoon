@@ -25,6 +25,23 @@ const frame = (source = art.prep_forecast_ledger, mode: 'stretch' | 'cover' = 's
     <Image accessible={false} source={source} resizeMode={mode} style={{ width: '100%', height: '100%' }} />
   </View>;
 
+// Stretch only the center of the ledger so its wooden edges stay narrow.
+function LedgerPaper({ width, height, edge }: { width: number; height: number; edge: number }) {
+  const middle = width - 2*edge;
+  const slices = [
+    [edge, edge*10, 0],
+    [middle, middle/0.8, -middle/8],
+    [edge, edge*10, -edge*9],
+  ] as const;
+  return <View pointerEvents="none" style={{ flexDirection: 'row' }}>
+    {slices.map(([span, imageWidth, left], index) =>
+      <View key={index} style={{ width: span, height, overflow: 'hidden' }}>
+        <Image accessible={false} source={art.prep_forecast_ledger} resizeMode="stretch"
+          style={{ width: imageWidth, height, left }} />
+      </View>)}
+  </View>;
+}
+
 type Props = {
   save: Save; r: ReturnType<typeof report>; proceed?: () => void; title?: () => void;
   busy?: boolean; error?: string | null;
@@ -83,9 +100,17 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
   if (unlocked.size) growth.push([art.prep_icon_recipe, '신규 해금 레시피', unlocked.size + '종']);
   if (titles.size) growth.push([titleIcon, '신규 획득 칭호', titles.size + '개']);
 
+  const upper = small ? box(0,42,568,176) : box(0,55,844,202);
+  const lower = small ? box(0,222,568,46) : box(0,263,844,61);
+  const divider = { backgroundColor: '#AE7749', opacity: 0.72 };
+  // Keep all three totals on the same baseline above the wooden sill.
+  const bottomInset = (small ? 25 : 31)*y;
+  const totalHeight = (small ? 22 : 26)*y;
+  const bodyBottom = upper.height - bottomInset;
+  const totalRow = { height: totalHeight };
   const main = (left: number, width: number) => ({
     ...box(left, small ? 42 : 55, width, small ? 176 : 202),
-    paddingTop: (small ? 9 : 8)*y, paddingBottom: (small ? 17 : 20)*y,
+    paddingTop: (small ? 9 : 8)*y, paddingBottom: bottomInset,
     paddingHorizontal: (small ? 15 : 26)*x,
   });
   const photoWidth = (small ? 52 : 81)*x;
@@ -124,8 +149,14 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
       <View style={[small ? box(162,5,244,32) : box(275,6,294,43), { alignItems: 'center', justifyContent: 'center' }]}>
         {frame(art.prep_header)}{text('폐업 · 영업 종료', size(21,16), cream)}
       </View>
+      {[upper, lower].map((panel, index) =>
+        <View key={index} style={panel}>
+          <LedgerPaper width={panel.width} height={panel.height} edge={(small ? 23 : 32)*x} />
+        </View>)}
+      <View style={[small ? box(185,55,1,138) : box(263,70,1,156), divider]} />
+      <View style={[small ? box(377,55,1,138) : box(552,70,1,156), divider]} />
+      <View style={[small ? box(185,228,1,32) : box(263,271,1,42), divider]} />
       <View style={small ? box(12,42,170,176) : box(18,55,242,202)}>
-        {frame()}
         <View style={[small ? box(11,13,52,66) : box(16,14,81,83), { overflow: 'hidden', borderRadius: 4,
           backgroundColor: '#795338' }]}>
           <Image source={reports.bg_ending_bankrupt} style={{ width: 1170*crop, height: 2520*crop,
@@ -137,15 +168,15 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
           {text(r.survived+'일', size(34,27))}
           {text('/ '+totalOperatingDays+'일', size(15,12),'#795233')}
         </View>
-        <View style={small ? box(13,83,144,7) : box(18,103,204,8)}>
+        <View style={small ? box(13,82,144,7) : box(18,100,204,8)}>
           {frame(art.prep_survival_gauge_empty)}
           <View style={{ width: track*fill, height: '100%', overflow: 'hidden' }}>
             <Image source={art.prep_survival_gauge_filled} resizeMode="stretch" style={{ width: track, height: '100%' }} />
           </View>
         </View>
-        <View style={small ? box(15,92,140,65) : box(22,112,196,68)}>
+        <View style={[small ? box(15,90,140,0) : box(22,109,196,0), { height: bodyBottom - (small ? 90 : 109)*y }]}>
           {['폐업 시점','폐업 원인','미납 금액'].map((label,i) =>
-            <View key={label} style={[row, i === 0 && rule, { flex: 1, justifyContent: 'space-between' }]}>
+            <View key={label} style={[row, i === 0 && rule, i === 2 ? totalRow : { flex: 1 }, { justifyContent: 'space-between' }]}>
               <View style={row}>
                 {i === 2 && icon(art.prep_icon_bankruptcy,size(21,14))}
                 {text(label,labelSize)}
@@ -156,39 +187,39 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
         </View>
       </View>
       <View style={small ? main(188,186) : main(267,282)}>
-        {frame()}{head(art.prep_icon_yesterday,'경영 성과')}
+        {head(art.prep_icon_yesterday,'경영 성과')}
         {finance.map(([label,value,color],i) =>
-          <View key={label} style={{ flex: 1, flexDirection: small ? 'column' : 'row',
-            alignItems: small ? 'stretch' : 'center', justifyContent: 'space-between' }}>
+          <View key={label} style={{ flex: 1, flexDirection: small && (i === 2 || value.length > 10) ? 'column' : 'row',
+            alignItems: small && (i === 2 || value.length > 10) ? 'stretch' : 'center', justifyContent: 'space-between' }}>
             <View style={row}>{text(label,labelSize)}{i === 2 && text('  (청구액)',size(9,8),'#795233')}</View>
             {text(value,small ? size(14.1,11) : fit(value,14.1*scale, (i === 2 ? 116 : 133)*x),color,true)}
           </View>)}
-        <View style={[row, { height: (small ? 25 : 29)*y, paddingHorizontal: 7*x, marginHorizontal: -4*x, justifyContent: 'space-between' }]}>
+        <View style={[row, { ...totalRow, paddingHorizontal: 7*x, marginHorizontal: -7*x, justifyContent: 'space-between' }]}>
           {frame(art.prep_profit_strip)}
           <View>{text('누적 순이익',labelSize)}</View>
           {text(net,netSize,tone(r.profit),true)}
         </View>
       </View>
-      <View style={[small ? main(380,176) : main(556,271), { paddingBottom: (small ? 22 : 25)*y }]}>
-        {frame()}{head(art.prep_icon_forecast,'영업 성과')}
-        {operations.map(([source,label,value,color]) =>
-          <View key={label} style={[row,{ flex: 1, gap: 3*scale }]}>
+      <View style={small ? main(380,176) : main(556,271)}>
+        {head(art.prep_icon_forecast,'영업 성과')}
+        {operations.map(([source,label,value,color],i) =>
+          <View key={label} style={[row, i === operations.length - 1 ? totalRow : { flex: 1 }, { gap: 3*scale }]}>
             {icon(source,size(20,13))}
             <View style={{ flex: 1, flexDirection: small && value.length > 9 ? 'column' : 'row', justifyContent: 'space-between' }}>
               <View>{text(label,labelSize)}</View>{text(value,small ? 11*scale : fit(value,14.4*scale,108*x),color,true)}
             </View>
           </View>)}
       </View>
-      <View style={[small ? box(12,223,170,44) : box(18,263,242,61),
-        { paddingHorizontal: (small ? 14 : 20)*x, justifyContent: 'center', paddingBottom: 3*y }]}>
-        {frame()}{text('사장님의 한마디',size(10.7,9.5),'#795233')}
+      <View style={[small ? box(12,222,170,46) : box(18,263,242,61),
+        { paddingHorizontal: (small ? 15 : 22)*x, justifyContent: 'center', paddingBottom: 3*y }]}>
+        {text('사장님의 한마디',size(12.2,10),'#795233')}
         {text('“이번에는 여기까지인가 봐.\n다음에는 더 오래 버텨보자.”',size(12.4,10),ink,false,2)}
       </View>
-      <View style={[small ? box(188,223,368,44) : box(267,263,560,61),
-        { paddingHorizontal: (small ? 25 : 40)*x, justifyContent: 'center', paddingBottom: 3*y }]}>
-        {frame()}{text('이번 도전의 성장',size(12.2,10))}
+      <View style={[small ? box(188,222,368,46) : box(267,263,560,61),
+        { paddingHorizontal: (small ? 15 : 26)*x, justifyContent: 'center', paddingBottom: 3*y }]}>
+        {text('이번 도전의 성장',size(12.2,10))}
         <View style={row}>
-          {growth.map(([source,label,value]) => <View key={label} style={[row,{ flex: 1, gap: 3*scale }]}>
+          {growth.map(([source,label,value]) => <View key={label} style={[row, { flex: 1, gap: 3*scale }]}>
             {icon(source,size(25,13))}
             <View style={{ flex: 1 }}>
               {text(label,size(10.3,8.9))}{text(value,size(14.6,11.5),ink,false,2)}
