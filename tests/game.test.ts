@@ -1,3 +1,5 @@
+import { staffStatus } from '../src/features/staffStatus';
+import { assignStaff, staffLimit, wage } from '../src/engine/staff';
 import { prepStatus, shortageMessage } from '../src/features/prepStatus';
 import { forecastPeak, forecastRemark } from '../src/engine/forecastRemark';
 import { baseRemark, currentRemark, remarkText } from '../src/engine/ownerRemark';
@@ -18,7 +20,7 @@ import { recipeIds, titleTargets } from '../src/config/progression';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
 import { closePromotion, canPromoteBundle, todayPromotion } from '../src/engine/bundlePromotion';
-import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleCapacity, storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operatePair, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
+import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleCapacity, storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
 import type { Save, Shift } from '../src/types/game';
 
 const character = { owner: '하늘', shop: '눈꽃 골목', stats: defaultStats };
@@ -1117,13 +1119,13 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
       const prep = { ...makeSave(), day, cash, year: Math.ceil(day / 60) };
       useGame.setState({ save: prep, shift: null, paused: false });
       state().start();
-      state().pair(state().shift!.slots.slice(0,2), 'batter');
+      state().slot(0, 'batter');
       Object.assign(state().shift!.stats, { visits: 5, buyers: 5, sold: 15, qualityCount: 15, qualitySum: 15 });
       state().suspend();
       const frozen = state().shift;
-      state().pair(state().shift!.slots.slice(0,2), 'beans');
+      state().slot(0, 'beans');
       assert.equal(state().shift,frozen);
-      assert.deepEqual(frozen!.slots.slice(0,2).map(slot=>slot.phase),['batter','batter']);
+      assert.deepEqual(frozen!.slots.slice(0,2).map(slot=>slot.phase),['batter','empty']);
       state().step(600000);
       assert.equal(state().shift, frozen);
       await new Promise(resolve => setImmediate(resolve));
@@ -1413,40 +1415,21 @@ test('Q1 uses individual FIFO sale credits once and carries fractional points', 
   }
 });
 
-test('paired actions are atomic, preserve individual timing and match single input inventory', () => {
-  const save = install({...makeSave(),stallLevel:2,cash:200000})!;
+test('manual inputs affect only the selected slot through collection', () => {
+  const save = makeSave();
   const start = startShift(save);
-  const targets = (s: typeof start) => s.slots.slice(0,2);
-  for (const t of [[0],[0,0],[0,6],[0,1,2]])
-    assert.equal(operatePair(save,start,t.map(i=>start.slots[i]!),'batter').shift,start);
-  const single = operateSlot(save,start,0);
-  assert.equal(operatePair(save,single,targets(single),'batter').shift,single);
+  const { ready } = cookTiming(save.currentStats.cooking);
   let shift = start;
-  for (const ingredient of ['batter','beans','batter'] as const) {
-    if (shift.slots[0]!.phase !== 'filled') {
-      const short = {...shift, ingredients:{...shift.ingredients,[ingredient]:1}};
-      assert.equal(operatePair(save,short,targets(short),ingredient).shift,short);
-    }
-    const old = targets(shift);
-    const next = operatePair(save,shift,old,ingredient).shift;
-    assert.notEqual(next,shift);
-    assert.deepEqual(next,operateSlot(save,operateSlot(save,shift,0,ingredient),1,ingredient));
-    assert.equal(operatePair(save,next,old,ingredient).shift,next);
-    shift = next;
+  for (const ingredient of ['batter', 'beans', 'batter', 'batter', 'batter'] as const) {
+    const slot = shift.slots[0]!;
+    if (slot.phase === 'cook' || slot.phase === 'flipped') shift = tick(save, shift, ready);
+    shift = operateSlot(save, shift, slot, ingredient);
+    assert.equal(operateSlot(save, shift, slot, ingredient), shift);
+    assert.deepEqual(shift.slots.slice(1), start.slots.slice(1));
   }
-  const { ready, ideal, burn } = cookTiming(save.currentStats.cooking);
-  const burnt = { ...shift, elapsed: burn };
-  assert.equal(operatePair(save,burnt,targets(burnt),'batter').shift,burnt);
-  const second = shift.slots[1]!;
-  assert.ok(second.phase === 'cook');
-  shift.elapsed = ideal + 1000;
-  shift.slots[1] = {...second,since:shift.elapsed-ready};
-  const flipped = operatePair(save,shift,targets(shift),'batter').shift;
-  assert.deepEqual(flipped,operateSlot(save,operateSlot(save,shift,0),1));
-  assert.equal(operatePair(save,flipped,targets(flipped),'batter').shift,flipped);
-  const end = operateSlot(save,operateSlot(save,{...flipped,elapsed:shift.elapsed+ready},0),1);
-  assert.equal(end.food.beans.length,1);
-  assert.equal(end.stats.poorQuality,1);
+  assert.equal(shift.ingredients.batter, start.ingredients.batter - 1);
+  assert.equal(shift.ingredients.beans, start.ingredients.beans - 1);
+  assert.equal(shift.food.beans.length, 1);
 });
 
 test('growth scales forecast and opening once, supports several visitors per window', () => {
@@ -1677,7 +1660,7 @@ test('burns and low quality cannot finish mastery; meeting both thresholds unloc
   assert.deepEqual(good.history[0]!.unlockedRecipes, ['creamCheese']);
 });
 
-test('QA-002: six grills, 18 vertical pairs and 15 customers trade while cooking', () => {
+test('QA-002: six grills, 36 independent slots and 15 customers trade while cooking', () => {
   let save: Save = {...makeSave(),cash:3000000,ingredients:{batter:60,beans:60,cream:0}};
   for (const target of [2,3,4,5] as const) save = expandStall(save,save.stallLevel,target);
   while (save.equipment.length < 6) {
@@ -1691,9 +1674,9 @@ test('QA-002: six grills, 18 vertical pairs and 15 customers trade while cooking
     assert.deepEqual(restored,JSON.parse(JSON.stringify(s)));
     s = restored;
   };
-  for (let base=0;base<36;base+=6) for (let i=base;i<base+3;i++) {
+  for (let i = 0; i < s.slots.length; i++) {
     for (const id of ['batter','beans','batter'] as const) {
-      s = operatePair(save,s,[s.slots[i]!,s.slots[i+3]!],id).shift;
+      s = operateSlot(save, s, i, id);
       resume();
     }
   }
@@ -2177,4 +2160,129 @@ test('재료 부족 알림은 받침에 따라 조사를 붙이고 긴 목록을
   assert.equal(shortageMessage(['두바이 초콜릿 속재료', '인절미 속재료'], true), '두바이 초콜릿 속재료 외 1종이 부족하네.');
   assert.equal(shortageMessage(['반죽', '슈크림', '팥앙금'], true), '반죽 외 2종이 부족하네.');
   assert.equal(shortageMessage([], false), '재료가 부족하네.');
+});
+
+
+function staffed(level: Save['stallLevel'] = 3) {
+  let save: Save = { ...makeSave(), stallLevel: level, cash: 100_000_000,
+    ingredients: { batter: 100, beans: 100, cream: 0 } };
+  while (save.equipment.length < stalls[level - 1]!.maxCookingEquipment)
+    save = installGrill(save, equipmentQuote(save));
+  return assignStaff(save, save.equipment.slice(1, 2).map(item => ({ equipmentId: item.id, menu: 'beans' })));
+}
+
+function demandShift(save: Save, quantity = 1) {
+  const shift = startShift(save);
+  shift.arrivals = [];
+  shift.customers = [{ id: 1, type: 'resident', name: '검수', arrival: 0, deadline: shift.duration,
+    satisfaction: 100, returning: false, quantity, items: { beans: quantity, cream: 0 } }];
+  return shift;
+}
+
+test('staff limits, installed unique grills and prep only', () => {
+  for (const level of [1,2,3,4,5] as const) {
+    const s = staffed(level);
+    const team = s.equipment.map(e => ({ equipmentId: e.id, menu: 'beans' as const }));
+    const max = Math.max(0, level - 2);
+    assert.equal(staffLimit(s), max);
+    assert.equal(assignStaff(s, team.slice(0, max)).employees?.length, max);
+    assert.equal(assignStaff(s, team.slice(0, max + 1)), s);
+  }
+  const s = staffed(5);
+  const w = s.employees![0]!;
+  assert.equal(assignStaff(s, [w, w]), s);
+  assert.equal(assignStaff(s, [{ ...w, equipmentId: 'missing' }]), s);
+  assert.equal(staffLimit({ ...s, equipment: s.equipment.slice(0, 1) }), 0);
+  const closed = settle(s, startShift(s));
+  assert.equal(assignStaff(closed, []), closed);
+  assert.equal(assignStaff(s, []).employees?.length, 0);
+  assert.deepEqual(decodeGame(encodeGame({ ...s, employees: undefined }, {})).save?.employees, []);
+});
+
+test('employee slot lock, shared stock, saved flip, direct sale and failed batch', () => {
+  const s = staffed();
+  const start = demandShift(s);
+  assert.equal(operateSlot(s, start, 6), start);
+  const midway = tick(s, operateSlot(s, start, 0), 4000, () => .5);
+  assert.equal(midway.ingredients.batter, 98);
+  assert.equal(midway.ingredients.beans, 99);
+  const restored = decodeGame(encodeGame(s, {}, midway)).shift!;
+  const done = tick(s, restored, 20000);
+  assert.equal(done.workers![0]!.made, 1);
+  assert.equal(done.food.beans.length, 1);
+  assert.equal(done.stats.sold, 0);
+  assert.equal(sell(s, done, 1).stats.sold, 1);
+  const failed = tick(s, start, 10000, () => 0);
+  assert.equal(failed.workers![0]!.failed, 1);
+  assert.equal(failed.stats.burnt, 1);
+  assert.equal(failed.food.beans.length, 0);
+  const shortage = tick(s, { ...start, ingredients: { ...start.ingredients, beans: 0 } }, 100);
+  assert.equal(shortage.ingredients.batter, 100);
+  assert.equal(shortage.workers![0]!.status, '재료 부족');
+  const inactive = selectRecipes(s, ['cream']);
+  assert.equal(tick(inactive, demandShift(inactive), 20000).ingredients.batter, 100);
+});
+
+test('H1 capacity and opening wage survive early close, nonpayment and 300 days', () => {
+  let s = staffed();
+  assert.equal(wage(s), 4000);
+  const full = tick(s, demandShift(s, 100), 330000, () => .5);
+  assert.equal(full.workers![0]!.made, 32);
+  assert.equal(forecastShift(s).expenses.employeeWages, 4000);
+  const expenses = dailyExpenses(s);
+  const poor = { ...s, cash: expenses.total - 1 };
+  const closed = settle(poor, startShift(poor));
+  assert.equal(closed.endReason, 'bankrupt');
+  assert.equal(closed.history[0]?.payment?.unpaid, 1);
+  for (let day = 1; day <= 300; day++) {
+    const shift = startShift(s);
+    s = settle(s, day === 1 ? full : shift);
+    assert.equal(s.history.at(-1)?.expenses?.employeeWages, 4000);
+    if (day < 300) s = s.phase === 'yearComplete' ? nextYear(s) : nextDay(s);
+  }
+  assert.equal(s.endReason, 'survived');
+  assert.equal(report(s).wages, 1200000);
+  assert.equal(report(s, 1).staffMade, 32);
+  assert.deepEqual(makeSave().employees, []);
+});
+
+test('workers share demand with each other and manual cooking across checkpoint boundaries', () => {
+  const base = staffed(5);
+  const s = assignStaff(base, base.equipment.slice(1, 4).map(e => ({ equipmentId: e.id, menu: 'beans' })));
+  const one = demandShift(s);
+  const manual = operateSlot(s, operateSlot(s, one, 0), 0, 'beans');
+  assert.equal(tick(s, manual, 9000).ingredients.beans, 99);
+  const done = tick(s, one, 20000, () => .5);
+  assert.equal(done.ingredients.beans, 99);
+  assert.equal(done.food.beans.length, 1);
+  const many = demandShift(s, 30);
+  const split = tick(s, many, 5800, () => .5);
+  const restored = decodeGame(encodeGame(s, {}, split)).shift!;
+  const resumed = tick(s, restored, 24200, () => .5);
+  const continuous = tick(s, many, 30000, () => .5);
+  assert.deepEqual(resumed.workers, continuous.workers);
+  assert.deepEqual(resumed.food, continuous.food);
+  assert.deepEqual(resumed.ingredients, continuous.ingredients);
+  const shorter = { ...s, schedule: { ...s.schedule, close: s.schedule.open + 12 } };
+  assert.equal(dailyExpenses(shorter).employeeWages, 3 * 4364);
+  assert.equal(settle(shorter, split).history[0]?.expenses?.employeeWages, 12000);
+  assert.equal(expansionPreview(staffed(3))?.expenses.employeeWages, 4000);
+});
+
+test('worker display follows active orders, shared food, stock and the pause-safe collection clock', () => {
+  const save = staffed();
+  const shift = demandShift(save);
+  const worker = shift.workers![0]!;
+  const status = (state: Shift) => staffStatus(state.workers![0]!, state, ['beans']);
+  assert.equal(status({ ...shift, customers: [] }), '주문 대기 중');
+  assert.equal(status({ ...shift, food: { beans: [90], cream: [] } }), '제조 대기 중');
+  assert.equal(status({ ...shift, ingredients: { batter: 0, beans: 1 } }), '재료 부족');
+  assert.equal(staffStatus(worker, shift, ['cream']), '판매 메뉴 제외');
+  const baking = tick(save, shift, 500, () => .5);
+  assert.equal(status(baking), '제조 중');
+  const done = tick(save, baking, cookTiming(save.currentStats.cooking).ready * 2 - 500);
+  assert.equal(status(done), '제조 완료');
+  const restored = decodeGame(encodeGame(save, {}, done)).shift!;
+  assert.equal(status(restored), '제조 완료');
+  assert.equal(status(tick(save, restored, 1200)), '제조 대기 중');
 });

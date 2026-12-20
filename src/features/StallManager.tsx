@@ -64,6 +64,7 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
                 onPress={() => setPlanned(preview.count + 1)}>계획 +1대</Button>
             </View>
             <Note>장비 구매 포함 예상 잔액 {won(preview.balanceAfter)}</Note>
+            {after.employeeWages > 0 && <Note>직원 급여 {won(after.employeeWages)} 포함 · 추가 고용 없음</Note>}
             <Note>권장 운영 예비금 {won(preview.reserve)} · 하루 필수 지출 {won(after.total)}</Note>
             <Note>{recent.spending === undefined ? '발주 기록 없음 · 필수 지출 7일분만 반영한 임시 예비금'
               : '필수 지출 7일분 + 최근 하루 평균 발주액 ' + won(Math.round(recent.spending)) + ' × 3일'}</Note>

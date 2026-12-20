@@ -78,6 +78,7 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
     ['누적 매출', format(r.revenue), ink],
     ['누적 영업이익', format(r.operating,'원',true), tone(r.operating)],
     ['누적 필수 지출', format(r.mandatory), ink],
+    ...(r.wages ? [['직원 급여 합계', format(r.wages), ink] as const] : []),
     ['누적 투자금', format(r.totalInvestment), ink],
     ['최고 일일 순이익', format(r.peakProfit,'원',true), tone(r.peakProfit)],
   ] as const;

@@ -46,18 +46,17 @@ module.exports = async (page, url, snapshot) => {
     await snapshot('history-'+width);
     await button('닫기').click();
     await button('영업 시작').click();
-    await button('2홈 동시 조작').click();
-    const pair = action => button('1+4번 슬롯 '+action).first();
+    const slot = action => button('1번 슬롯 ' + action);
     await button('반죽 선택').click();
-    await pair('반죽 넣기').click();
+    await slot('반죽 넣기').click();
     await button('팥 선택').click();
-    await pair('팥 넣기').click();
+    await slot('팥 넣기').click();
     await button('반죽 선택').click();
-    await pair('반죽 덮기').click();
-    await snapshot('pair-'+width);
-    await pair('뒤집기').click();
-    for (const i of [1,4]) await button(i+'번 슬롯 완성 · 회수').click();
-    await page.getByText('완성 재고 2개').waitFor();
+    await slot('반죽 덮기').click();
+    await snapshot('single-'+width);
+    await slot('뒤집기').click();
+    await slot('완성 · 회수').click();
+    await page.getByText('완성 재고 1개').waitFor();
     console.log(width,'OK');
   }
 };

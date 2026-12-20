@@ -80,8 +80,9 @@ function Details({ save, year, r, initialSection = -1 }: { save: Save; year?: nu
             <Note>손익 · 실패와 폐기 손실은 재료 원가에 포함됩니다.</Note>
             <Lines rows={[
               ['누적 매출', r.revenue], ['재료 원가', r.ingredients], ['그중 실패·폐기', r.loss], ['재료 만료', r.expired], ['영업이익', r.operating],
-              ['생활비', r.living], ['가게 유지비', r.upkeep], ['기타 고정비', r.fixed], ['필수 지출 합계', r.mandatory], ['순이익', r.profit],
+              ['생활비', r.living], ['가게 유지비', r.upkeep], ['직원 급여', r.wages], ['기타 고정비', r.fixed], ['필수 지출 합계', r.mandatory], ['순이익', r.profit],
             ]} />
+            {!!r.wages && <Note>직원 제조 · 성공 {r.staffMade}개 · 실패 {r.staffFailed}개</Note>}
             <Note>현금 흐름</Note>
             <Lines rows={[
               ['시작 자금', r.opening], ['매출', r.revenue], ['제조 실패 환급', r.refunds], ['재료 구매', r.purchases],

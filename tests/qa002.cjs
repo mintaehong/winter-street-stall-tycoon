@@ -58,13 +58,14 @@ module.exports = async (page,url,snapshot) => {
   await page.waitForTimeout(350);
   await snapshot('stress');
   await button('영업 재개').click();
-  await button('2홈 동시 조작').click();
+  assert.equal(await button('2홈 동시 조작').count(), 0);
   await button('반죽 선택').click();
-  await button('1+4번 슬롯 반죽 넣기').first().click();
+  await button('1번 슬롯 반죽 넣기').click();
   await button('일시 정지').click();
   await button('영업 재개').waitFor();
   const test=JSON.parse(await read(key+'.qa002'));
-  assert.equal(test.shift.ingredients.batter,98);
+  assert.equal(test.shift.ingredients.batter,99);
+  assert.equal(test.shift.slots[3].phase, 'empty');
   assert.equal(test.shift.slots.length,36);
   assert.equal(await read(key),before);
   await page.reload();

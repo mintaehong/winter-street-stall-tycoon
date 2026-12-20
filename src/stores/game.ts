@@ -1,3 +1,4 @@
+import { assignStaff } from '../engine/staff';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { equipmentQuote, installGrill, expandStall } from '../engine/economy';
@@ -8,7 +9,7 @@ import { stallAt, type StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, nextYear, operatePair, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
+import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, menuIssue, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
@@ -24,6 +25,7 @@ const sandbox = primary + '.qa002';
 type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  staff(team: NonNullable<Save['employees']>): Promise<boolean>;
   testing: boolean;
   review(request: Review | 'resume' | 'exit'): Promise<boolean>;
   purchaseEquipment(request: ReturnType<typeof equipmentQuote>): Promise<boolean>;
@@ -32,7 +34,6 @@ type State = {
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
-  pair(targets: readonly Shift['slots'][number][], ingredient: Ingredient): string | undefined;
   start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
@@ -176,6 +177,7 @@ export const useGame = create<State>((set, get) => {
       const save = newGame(character);
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
     },
+    staff: team => update(save => assignStaff(save, team)),
     purchaseEquipment: request => update(save => installGrill(save, request)),
     expand: (from, to) => update(save => expandStall(save, from, to)),
     orderIngredients: order => update(save => buyIngredientOrder(save, order)),
@@ -206,15 +208,6 @@ export const useGame = create<State>((set, get) => {
         if (shift.elapsed >= shift.duration) void get().close();
         else if (shift.elapsed - checkpointElapsed >= balance.run.autosaveMs) checkpoint();
       }
-    },
-    pair(targets, ingredient) {
-      let error: string | undefined;
-      if (play((save, shift) => {
-        const result = operatePair(save, shift, targets, ingredient);
-        error = result.error;
-        return result.shift;
-      })) checkpoint();
-      return error;
     },
     slot(index, ingredient) {
       if (play((save, shift) => operateSlot(save, shift, index, ingredient))) checkpoint();

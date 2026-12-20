@@ -1,4 +1,5 @@
 import { landscapeArt as ui } from '../components/landscapeArt';
+import { recentCollection, staffStatus } from './staffStatus';
 import { ServiceArt } from '../components/ServiceArt';
 import { winterDate } from '../engine/calendar';
 import { useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { recipeIds, recipes } from '../config/progression';
 import { cookTiming, currentWeather, orderPrice, slotStatus } from '../engine/game';
 import { pendingMastery, recipeName, recipeState, titleEffect } from '../engine/progression';
 import { useGame } from '../stores/game';
-import type { Ingredients, Save, Schedule, Shift, Slot } from '../types/game';
+import type { Ingredients, Save, Schedule, Shift, Slot, Worker } from '../types/game';
 
 const labels = {
   empty: '반죽 넣기', filled: '반죽 덮기', cook: '굽는 중', turn: '뒤집기',
@@ -24,8 +25,80 @@ const cutArt = (id: typeof recipeIds[number]) => id === 'beans' ? ui.fish_cut_re
   : id === 'cream' ? ui.fish_cut_custard : recipeArt(id)?.cut;
 const centers = [[23.5, 25.5], [50.7, 25.5], [77.7, 25.5], [23.5, 60.5], [51, 60.5], [79.5, 60.5]] as const;
 
-function CookingSlot({ paired, slot, index, elapsed, skill, grace, disabled, ingredients, selected, onPress }:
-  { paired: boolean; slot: Slot; index: number; elapsed: number; skill: number; grace: number; disabled: boolean;
+const portrait = require('../../assets/pocha/preparation/staff/staff_default_portrait.png');
+function statusIcon(status: ReturnType<typeof staffStatus>) {
+  switch (status) {
+    case '재료 부족':
+    case '판매 메뉴 제외': return ui.icon_danger;
+    case '제조 중': return ui.icon_turn;
+    case '제조 완료': return ui.icon_ready;
+    case '주문 대기 중':
+    case '제조 대기 중': return ui.prep_icon_clock;
+  }
+}
+
+function StatusLine({ status }: { status: ReturnType<typeof staffStatus> }) {
+  const warning = status === '재료 부족' || status === '판매 메뉴 제외';
+  const working = status === '제조 중';
+  const done = status === '제조 완료';
+  const color = warning ? '#a63220' : working ? '#985615' : done ? '#396633' : '#70503a';
+  const icon = statusIcon(status);
+  return <View style={styles.statusLine}>
+    {!!icon && <Image source={icon} resizeMode="contain" style={{ width: 13, height: 13 }} />}
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { color, flexShrink: 1, fontSize: 11 }]}>{status}</Text>
+  </View>;
+}
+
+function WorkerPanel({ worker, number, status }: { worker: Worker; number: number; status: ReturnType<typeof staffStatus> }) {
+  const { height } = useWindowDimensions();
+  const size = height < 360 ? 16 : height < 450 ? 19 : 24;
+  return <View pointerEvents="none" style={[styles.workerPanel, { height: size + 2 }]}>
+    <Image source={ui.prep_menu_button_default} style={styles.back} resizeMode="stretch" />
+    <Image source={portrait} resizeMode="contain" style={{ width: size, height: size }} />
+    <Text style={styles.deviceText}>직원 {number}  ·</Text>
+    <Image source={cutArt(worker.menu)} resizeMode="contain" style={{ width: size, height: size - 3 }} />
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { flexShrink: 1 }]}>{recipes[worker.menu].name}</Text>
+    <Text style={styles.deviceText}>·</Text>
+    <StatusLine status={status} />
+  </View>;
+}
+
+// Inputs commit together. Replay the three layers on the shift clock without delaying the bake.
+function automaticStage(slot: Slot, elapsed: number, collected: boolean) {
+  if (slot.phase === 'empty') return collected ? '완성 · 자동 회수' : '대기';
+  if (slot.phase === 'burnt') return '탐';
+  const age = elapsed - (slot.startedAt ?? -Infinity);
+  if (slot.phase === 'batter' || age < 300) return '반죽 투입';
+  if (slot.phase === 'filled' || age < 600) return '속재료 투입';
+  if (age < 900) return '반죽 덮기 중';
+  return slot.phase === 'flipped' ? '뒷면 굽는 중' : '굽는 중';
+}
+
+function AutomaticSlot({ slot, index, elapsed, worker, collected, slotIndex }:
+  { slot: Slot; index: number; elapsed: number; worker: Worker; collected: boolean; slotIndex: number }) {
+  const stage = automaticStage(slot, elapsed, collected);
+  const at = worker.events.find(event => event.index === slotIndex)?.at;
+  const caption = stage === '속재료 투입' ? recipes[worker.menu].short + ' 투입'
+    : stage === '반죽 투입' ? '반죽'
+    : stage.endsWith('굽는 중') && at !== undefined ? stage + ' ' + (Math.max(0, at - elapsed) / 1000).toFixed(1) + '초'
+    : stage;
+  const [x, y] = centers[index]!;
+  const source = stage === '반죽 투입' || stage === '반죽 덮기 중' ? ui.fish_dough
+    : stage === '속재료 투입' ? filledArt[worker.menu]
+    : stage === '탐' ? ui.fish_burnt : recipeArt(worker.menu)?.finished ?? ui.fish_cooked;
+  return <View accessible accessibilityLabel={`${index + 1}번 슬롯 ${stage || '비어 있음'}`}
+    style={[styles.slot, { left: `${x - 13}%`, top: `${y - 17}%` }]}>
+    <Text style={styles.index}>{index + 1}</Text>
+    {stage !== '대기' && <View style={styles.foodWindow}>
+      <Image source={source} resizeMode="contain" fadeDuration={0} style={styles.back} />
+    </View>}
+    {collected && <Image source={ui.icon_ready} style={styles.badge} />}
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.slotText, stage === '대기' && styles.idle]}>{caption}</Text>
+  </View>;
+}
+
+function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients, selected, onPress }:
+  { slot: Slot; index: number; elapsed: number; skill: number; grace: number; disabled: boolean;
     ingredients: Ingredients; selected: Ingredient | null; onPress: () => void }) {
   const status = slotStatus(slot, elapsed, skill, grace);
   const filling = selected && selected !== 'batter' ? selected : null;
@@ -44,8 +117,7 @@ function CookingSlot({ paired, slot, index, elapsed, skill, grace, disabled, ing
   const caption = feedback === 'poorQuality' ? '품질 미달 · 폐기'
     : feedback === 'early' ? (status === 'empty' ? '일찍 회수함' : '일찍 뒤집음')
       : (status === 'empty' || status === 'filled') && selected !== 'batter' ? '반죽 선택' : label;
-  const both = paired && slot.phase !== 'flipped' && status !== 'burnt';
-  const number = both ? (index % 3 + 1) + '+' + (index % 3 + 4) : index + 1;
+  const number = index + 1;
   const blocked = disabled || (status === 'empty' && (selected !== 'batter' || ingredients.batter <= 0))
     || (status === 'batter' && (!filling || (ingredients[filling] ?? 0) <= 0))
     || (status === 'filled' && selected !== 'batter');
@@ -108,7 +180,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
     {!count && <Text style={[styles.wait, { marginTop: 18 }]}>손님을 기다리는 중</Text>}
     <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={size || undefined}
       onScroll={e => setOffset(e.nativeEvent.contentOffset.x)} scrollEventThrottle={80}
-      contentContainerStyle={styles.orders}>
+      contentContainerStyle={[styles.orders, count === 2 && columns >= 4 && { gap: size * 0.7 }]}>
       {shift.customers.map((entry, index) => {
         const ready = canServe(shift, entry);
         const seconds = Math.ceil((entry.deadline - shift.elapsed) / 1000);
@@ -117,6 +189,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
         const shade = urgent ? '#e63721' : fraction < 0.35 ? '#ffa42b' : '#96cb46';
         const order = recipeName(entry.items, true);
         const total = won(orderPrice(schedule, entry));
+        const compactOrder = size < 124 && (ready || entry.returning || order.length > 6);
         const flavors = recipeIds.filter(id => entry.items[id]);
         return <Pressable key={entry.id} accessibilityRole="button" disabled={blocked}
           accessibilityLabel={`${index + 1}번째 주문 ${entry.name}${entry.returning ? ' 재방문' : ''} ${order}, ${seconds}초 남음, 판매 ${total}`}
@@ -128,13 +201,13 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
           }}
           style={({ pressed }) => [{ width: size, alignItems: 'center', paddingHorizontal: 2 }, pressed && styles.pressed]}>
           <Image source={pochaArt.customer[entry.type]} resizeMode="contain" style={styles.guest} />
-          <View style={styles.bubble}>
+          <View style={[styles.bubble, compactOrder && { paddingHorizontal: 6 }]}>
             <Image source={ui.order_bubble_tail} style={{ position: 'absolute', width: 15, height: 10, bottom: -5 }} />
             <Image source={ui.order_bubble} style={styles.back} resizeMode="stretch" />
             {(urgent || target === entry.id) && <Image source={urgent ? ui.order_alert : ui.grill_selected} style={styles.back} resizeMode="stretch" />}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-              {flavors.length === 1 && <Image source={cutArt(flavors[0]!)} resizeMode="contain" style={{ width: 21, height: 21 }} />}
-              <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.orderQuantity, urgent && { color: '#ab2312' }]}>{entry.returning ? '↻ ' : ''}{order}{ready ? ' ✓' : ''}</Text>
+              {flavors.length === 1 && <Image source={cutArt(flavors[0]!)} resizeMode="contain" style={{ width: compactOrder ? 17 : 21, height: 21 }} />}
+              <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.orderQuantity, compactOrder && { fontSize: 12 }, urgent && { color: '#ab2312' }]}>{entry.returning ? '↻ ' : ''}{order}{ready ? ' ✓' : ''}</Text>
             </View>
           </View>
           {size >= 140 && <Text style={{ position: 'absolute', right: 2, bottom: 18, fontSize: 11, fontFamily: 'MarketBold', color: '#fff3cb', backgroundColor: '#572413ed', paddingHorizontal: 4, borderRadius: 5 }}>{entry.returning ? '재방문 ' : ''}{total}</Text>}
@@ -151,7 +224,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
     </View>
     <View style={styles.queue}>
       <Image source={ui.queue_board} style={styles.back} resizeMode="stretch" />
-      <Text style={styles.info}>대기 {count} / {limit}명</Text>
+      <Text style={styles.info}>대기 {count}명</Text>
       {count > columns ? <View style={styles.tools}>
         {arrow(-1)}
         <Text style={[styles.info, { alignSelf: 'center', fontSize: 11 }]}>{first + 1}–{first + columns}</Text>
@@ -166,9 +239,7 @@ function canServe(shift: Shift, entry: Shift['customers'][number]) {
 }
 
 export function Service({ save, shift }: { save: Save; shift: Shift }) {
-  const [paired, setPaired] = useState(false);
-  const [warning, warn] = useState('');
-  const { pair, busy, paused, slot, pause, close } = useGame();
+  const { busy, paused, slot, pause, close } = useGame();
   const roomy = useWindowDimensions().width >= 740;
   const [device, setDevice] = useState(save.equipment[0]!.id);
   const [target, choose] = useState<number>();
@@ -178,6 +249,12 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const [selected, setSelected] = useState<Ingredient | null>(null);
   const [showCodex, setShowCodex] = useState(false);
   const active = recipeState(save).active;
+  const workers = (shift.workers ?? []).map((worker, i) => ({
+    worker, number: i + 1, status: staffStatus(worker, shift, active),
+  } as const));
+  const operator = workers.find(entry => entry.worker.equipmentId === device);
+  const assigned = operator?.worker;
+  const collected = assigned && recentCollection(assigned, shift.elapsed);
   const foodCount = active.reduce((sum, id) => sum + (shift.food[id]?.length ?? 0), 0);
   const newRecipes = pendingMastery(save, shift);
   const hasReservedBatter = shift.slots.some(value => value.phase === 'batter' || value.phase === 'filled');
@@ -185,12 +262,6 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const ended = shift.elapsed >= shift.duration;
   const blocked = paused || busy || ended;
   const multiple = save.equipment.length > 1;
-  const pairToggle = __DEV__ && <Pressable accessibilityRole="button" accessibilityLabel="2홈 동시 조작"
-          accessibilityState={{ selected: paired }} disabled={blocked}
-          style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', borderRadius: 8, backgroundColor: paired ? '#31583e' : '#63391d' }}
-          onPress={() => { setPaired(!paired); warn(''); }}>
-          <Text style={[styles.info, { fontSize: 12 }]}>{paired ? '✓ 2홈 동시' : '개별 → 2홈'}</Text>
-        </Pressable>;
   return <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={ui.service_alley} resizeMode="cover"  style={{ flex: 1 }}>
     <View style={[styles.hud, roomy && { paddingHorizontal: 14 }]}>
       <Image source={ui.hud_wood} resizeMode="stretch" style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }} />
@@ -230,7 +301,9 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <Orders target={target} choose={choose} limit={stallAt(save.stallLevel).maxQueueSize} shift={shift} schedule={save.schedule} blocked={blocked} />
     </View>
     {multiple && <View style={styles.devices}>
+      <Image source={ui.hud_wood} resizeMode="stretch" style={styles.back} />
       {save.equipment.map(item => {
+        const operator = workers.find(entry => entry.worker.equipmentId === item.id);
         const skill = save.currentStats.cooking;
         const grace = titleEffect(save, 'goldenHands');
         const timing = cookTiming(skill, grace);
@@ -252,22 +325,23 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           { icon: ui.icon_danger, label: '위험', count: danger },
           { icon: ui.icon_burnt, label: '탐', count: burnt },
         ].filter(a => a.count);
-        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`틀 ${item.position} · 제조 ${working} · 빈칸 ${empty} · 뒤집기 ${turn} · 완성 ${ready} · 위험 ${danger} · 탐 ${burnt}`} accessibilityState={{ selected: active }}
-          onPress={() => { warn(''); setDevice(item.id); }} style={[styles.device, active && styles.chosen]}>
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={operator ? `붕어빵 틀 ${item.position} · 직원 ${operator.number} · ${operator.status}` : `붕어빵 틀 ${item.position} · 제조 ${working} · 빈칸 ${empty} · 뒤집기 ${turn} · 완성 ${ready} · 위험 ${danger} · 탐 ${burnt}`} accessibilityState={{ selected: active }}
+          onPress={() => setDevice(item.id)} style={[styles.device, active && styles.chosen]}>
           <Image source={ui.grill_tab} resizeMode="stretch" style={styles.back} />
-          {active && <Image source={ui.grill_selected} resizeMode="stretch" style={styles.back} />}
-          <Text style={styles.deviceText}>{active ? '✓ ' : ''}틀 {item.position}</Text>
-          {alerts.length > 1 ? <View style={styles.alerts}>
-            {alerts.map(a => <View key={a.label} style={styles.alertCount}>
-              <Image source={a.icon} style={{ width: 12, height: 12 }} />
-              <Text style={styles.deviceText}>{a.count}</Text>
-            </View>)}
-          </View> : <Text style={[styles.deviceText, alerts.length > 0 && { color: '#a82d15' }]}>
-            {alerts[0] ? alerts[0].label + ' ' + alerts[0].count : working ? '조리 중 ' + working : '대기'}
-          </Text>}
+          <View style={[styles.tabTitle, !roomy && { gap: 2 }]}>
+            {operator && <Image source={portrait} resizeMode="contain" style={{ width: roomy ? 21 : 16, height: 24 }} />}
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { fontSize: roomy ? 14 : 12, flexShrink: 1 }]}>틀 {item.position}</Text>
+            {operator ? <Image source={statusIcon(operator.status)} resizeMode="contain"
+              style={{ width: roomy ? 17 : 14, height: 17 }} /> :
+              alerts.length > 0 ? <View style={styles.alerts}>
+                {alerts.map(a => <View key={a.label} style={styles.alertCount}>
+                  <Image source={a.icon} style={{ width: 12, height: 12 }} />
+                  <Text style={[styles.deviceText, { fontSize: 10 }]}>{a.count}</Text>
+                </View>)}
+              </View> : working > 0 && <Text style={[styles.deviceText, { fontSize: 11 }]}>조리 {working}</Text>}
+          </View>
         </Pressable>;
       })}
-      {pairToggle}
     </View>}
     <View style={styles.counter}>
       <ServiceArt part="counter" />
@@ -279,12 +353,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           const icon = ingredient === 'cream' ? ui.ingredient_custard
             : ingredient === 'batter' || ingredient === 'beans' ? pochaArt[ingredient] : recipeArt(ingredient)?.filling;
           const amount = shift.ingredients[ingredient] ?? 0;
-          const isSelected = selected === ingredient;
+          const isSelected = !assigned && selected === ingredient;
           const empty = amount === 0 && !(ingredient === 'batter' && hasReservedBatter);
-          const unavailable = blocked || empty;
-          return <Pressable key={ingredient} accessibilityRole="button" accessibilityLabel={ingredientLabels[ingredient] + ' 선택'}
+          const unavailable = !!assigned || blocked || empty;
+          return <Pressable key={ingredient} accessibilityRole={assigned ? 'text' : 'button'}
+            accessibilityLabel={assigned ? ingredientLabels[ingredient] + ' ' + amount + '개' : ingredientLabels[ingredient] + ' 선택'}
             aria-selected={isSelected} accessibilityState={{ disabled: unavailable }} disabled={unavailable}
-            onPress={() => { warn(''); setSelected(ingredient); }}
+            onPress={() => setSelected(ingredient)}
             style={[styles.pantryFilling, isSelected && styles.pantrySelected, empty && styles.pantryEmpty]}>
             {!isSelected && (active.length > 2 || !roomy) && <ServiceArt part="paper" />}
             <View style={styles.iconLabel}>
@@ -299,27 +374,17 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <View style={{ flex: 1 }}>
         <ServiceArt part="heat" style={{ top: '66%' }} />
         <ServiceArt part="grill" />
+        {operator && <WorkerPanel {...operator} />}
       <View accessibilityRole="header" accessibilityLabel="붕어빵 제조" style={styles.griddle}>
-        {visible.map((value, index) => <CookingSlot paired={paired} key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}
+        {visible.map((value, index) => assigned
+          ? <AutomaticSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed} worker={assigned} slotIndex={shift.slots.indexOf(value)}
+              collected={collected !== undefined && shift.slots[collected] === value} />
+          : <CookingSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}
           skill={save.currentStats.cooking} grace={titleEffect(save, 'goldenHands')} disabled={blocked}
-          ingredients={shift.ingredients} selected={selected} onPress={() => {
-            const ingredient = selected ?? 'batter';
-            if (paired && value.phase !== 'flipped' &&
-                slotStatus(value, shift.elapsed, save.currentStats.cooking, titleEffect(save, 'goldenHands')) !== 'burnt') {
-              warn(pair([value, visible[(index + 3) % 6]!], ingredient) ?? '');
-            } else {
-              warn('');
-              slot(value, ingredient);
-            }
-          }} />)}
-        {paired && <Text pointerEvents="none" style={[styles.info, { position: 'absolute', bottom: 0, alignSelf: 'center',
-          fontSize: 12, backgroundColor: warning ? '#962c15' : '#483020', paddingHorizontal: 6, borderRadius: 5 }]}>
-          {warning || '세로 2홈 동시 · 회수와 폐기는 개별'}
-        </Text>}
+          ingredients={shift.ingredients} selected={selected} onPress={() => slot(value, selected ?? 'batter')} />)}
       </View>
       </View>
       <View style={{ width: '23%', gap: 1 }}>
-        {!multiple && pairToggle}
         <View style={{ flex: 1, paddingHorizontal: 7, paddingBottom: 4 }}>
           <ServiceArt part="shelf" />
           <Text style={[styles.info, { paddingTop: 3, fontSize: 11, backgroundColor: '#613012', alignSelf: 'center', paddingHorizontal: 6, borderRadius: 5 }]}>완성 재고 {foodCount}개</Text>
@@ -357,7 +422,7 @@ const styles = StyleSheet.create({
   key: { borderRadius: 8, paddingHorizontal: 10, minHeight: 44, justifyContent: 'center' },
   bold: { color: colors.ink, fontFamily: 'MarketBold', fontSize: 13 },
   orders: { flexGrow: 1, justifyContent: 'center', paddingVertical: 2 },
-  queue: { width: 148, alignSelf: 'center', alignItems: 'center', gap: 2, paddingTop: 9, paddingBottom: 6 },
+  queue: { width: 160, alignSelf: 'center', alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 13 },
   arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   guest: { position: 'absolute', width: '100%', height: '119%', bottom: '-34%' },
   bubble: { paddingHorizontal: 9, minHeight: 29, alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
@@ -371,10 +436,15 @@ const styles = StyleSheet.create({
   saleText: { textShadowColor: '#42180c', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
   sell: { minHeight: 46, justifyContent: 'center' },
   stock: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 6, gap: 2, paddingHorizontal: 3 },
-  devices: { flexDirection: 'row', gap: 3, backgroundColor: '#562718', paddingHorizontal: 4 },
-  device: { flex: 1, backgroundColor: '#f4d4a5', borderWidth: 2, borderColor: '#ac6939', borderRadius: 8, justifyContent: 'center', minHeight: 44 },
-  chosen: { backgroundColor: '#ffc454', borderColor: '#fff0a7' },
-  alerts: { flexDirection: 'row', justifyContent: 'center', paddingHorizontal: 4 },
+  workerPanel: { position: 'absolute', zIndex: 2, top: -3, alignSelf: 'center', width: 270, maxWidth: '98%',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12 },
+  statusLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, flexShrink: 1 },
+  tabTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 5 },
+  idle: { color: '#dcc3a9', backgroundColor: 'transparent', fontSize: 11 },
+  devices: { flexDirection: 'row', gap: 3, backgroundColor: '#562718', paddingHorizontal: 8 },
+  device: { width: 105, flexShrink: 1, borderWidth: 3, borderColor: 'transparent', borderRadius: 10, justifyContent: 'center', height: 44 },
+  chosen: { borderColor: '#ffdb67' },
+  alerts: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 42, justifyContent: 'center' },
   alertCount: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 1 },
   deviceText: { color: '#562719', fontSize: 12, fontFamily: 'MarketBold', textAlign: 'center' },
   iconLabel: { justifyContent: 'center' },

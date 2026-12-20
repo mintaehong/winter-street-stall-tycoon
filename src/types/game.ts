@@ -49,6 +49,7 @@ export type BundlePromotion = {
   creditedDiscount: number; referenceTotal: number; multiplierBonus: number;
 };
 export type Result = DayStats & {
+  staff?: { made: number; failed: number };
   baseRemark?: import('../engine/ownerRemark').RemarkId;
   closingRemark?: import('../engine/ownerRemark').RemarkId;
   bundlePromotion?: BundlePromotion;
@@ -69,7 +70,15 @@ export type Result = DayStats & {
   production?: Partial<Record<Flavor, { made: number; failed: number; best: number; discarded: number }>>;
   bankrupt?: boolean;
 };
+export type Employee = { equipmentId: string; menu: Flavor };
+export type Worker = Employee & {
+  collected?: { index: number; at: number };
+  launch: number; made: number; failed: number;
+  status: '제조 대기' | '제조 중' | '재료 부족' | '제조 완료' | '제조 실패' | '판매 제외';
+  events: { index: number; at: number }[];
+};
 export type Save = {
+  employees?: Employee[];
   fame: import('../engine/fame').Fame;
   equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
@@ -109,6 +118,7 @@ export type Customer = {
   bundleOrder?: boolean;
 };
 export type Shift = {
+  workers?: Worker[]; openingWages?: number;
   runId?: string;
   openingUpkeep?: number;
   influx: ReturnType<typeof import('../engine/fame').influx>;

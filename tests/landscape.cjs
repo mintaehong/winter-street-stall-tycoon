@@ -127,7 +127,7 @@ module.exports = async (page, url, snapshot) => {
     await button('영업 재개').waitFor();
     const orders = page.getByRole('button', { name: /번째 주문/ });
     assert.equal(await orders.count(), 15);
-    await capture('rush', [button('2홈 동시 조작'),orders.first(), button('영업 재개'), button('영업 마감'),
+    await capture('rush', [orders.first(), button('영업 재개'), button('영업 마감'),
       ...await page.getByRole('button', { name: /^\d+번 슬롯/ }).all(),
       ...await page.getByRole('button', { name: /^틀 \d+ ·/ }).all(), button('슈크림 선택')]);
     await page.getByRole('button', { name: /틀 6 · 제조/ }).click();

@@ -80,6 +80,7 @@ function Ledger({ save, forecast: f, size }: Pick<Props, 'save' | 'forecast'> & 
       {cost('예상 재료비', f.ingredientCost)}
       {cost('생활비', f.expenses.living)}
       {cost('가게 유지비', f.expenses.upkeep)}
+      {f.expenses.employeeWages > 0 && cost('직원 급여', f.expenses.employeeWages)}
       {expired > 0 && cost('만료 재료비', expired)}
       <View style={separator} />
       {line('예상 총비용', won(totalCost), red, detail + 1, 1.25)}

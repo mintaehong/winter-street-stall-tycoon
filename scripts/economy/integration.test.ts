@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cookTiming, operatePair, operateSlot, settle, startShift } from '../../src/engine/game';
+import { cookTiming, operateSlot, settle, startShift } from '../../src/engine/game';
 import { dailyExpenses } from '../../src/engine/economy';
 import { character, accumulate } from './attributes';
 import { play, randomStream } from './engine-play';
@@ -34,25 +34,19 @@ test('representative BAL seeds match runtime F2 and per-sale Q1', () => {
   assert.ok(paid>0);
 });
 
-test('two simultaneous pieces match ten single actions at equal timing', () => {
+test('one manual piece costs one portion and leaves the lower slot untouched', () => {
   const save = character(scenarios[1]!.stats);
-  const start = startShift(save,randomStream(204730));
-  const {ready} = cookTiming(save.currentStats.cooking);
-  const run = (paired: boolean) => {
-    let shift = start;
-    for (const ingredient of ['batter','beans','batter','batter','batter'] as const) {
-      const phase = shift.slots[0]!.phase;
-      if (phase==='cook'||phase==='flipped') shift = {...shift,elapsed:shift.elapsed+ready};
-      shift = paired && phase!=='flipped'
-        ? operatePair(save,shift,[shift.slots[0]!,shift.slots[3]!],ingredient).shift
-        : operateSlot(save,operateSlot(save,shift,0,ingredient),3,ingredient);
-    }
-    return shift;
-  };
-  const pair = run(true);
-  assert.deepEqual(pair,run(false));
-  assert.equal(pair.cash,start.cash);
-  assert.equal(pair.food.beans.length,2);
-  assert.equal(pair.ingredients.batter,start.ingredients.batter-2);
-  assert.equal(pair.ingredients.beans,start.ingredients.beans-2);
+  const start = startShift(save, randomStream(204730));
+  const { ready } = cookTiming(save.currentStats.cooking);
+  let shift = start;
+  for (const ingredient of ['batter','beans','batter','batter','batter'] as const) {
+    const phase = shift.slots[0]!.phase;
+    if (phase === 'cook' || phase === 'flipped') shift = { ...shift, elapsed: shift.elapsed + ready };
+    shift = operateSlot(save, shift, 0, ingredient);
+    assert.equal(shift.slots[3], start.slots[3]);
+  }
+  assert.equal(shift.cash, start.cash);
+  assert.equal(shift.food.beans.length, 1);
+  assert.equal(shift.ingredients.batter, start.ingredients.batter - 1);
+  assert.equal(shift.ingredients.beans, start.ingredients.beans - 1);
 });

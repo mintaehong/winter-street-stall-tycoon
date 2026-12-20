@@ -68,6 +68,8 @@ export function report(save: Save, year?: number) {
     ingredients: aggregate(r => r.ingredientCost), expired: aggregate(r => r.expiredIngredientCost),
     loss: aggregate(r => r.soldIngredientCost === undefined ? undefined : r.ingredientCost - r.soldIngredientCost),
     living: aggregate(r => r.living), upkeep: aggregate(r => r.upkeep),
+    wages: aggregate(r => r.expenses?.employeeWages ?? 0),
+    staffMade: aggregate(r => r.staff?.made ?? 0), staffFailed: aggregate(r => r.staff?.failed ?? 0),
     fixed: aggregate(r => r.expenses?.otherFixedCosts), mandatory: aggregate(r => r.expenses?.total),
     paid: aggregate(r => r.payment?.paid), purchases: aggregate(r => r.cashFlow?.ingredientPurchases),
     owned, equipmentPurchases: purchases, equipmentCost: purchases.reduce((sum, item) => sum + item.price, 0),

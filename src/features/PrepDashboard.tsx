@@ -1,3 +1,4 @@
+import { StaffManager } from './StaffManager';
 import { prepStatus, shortageMessage } from './prepStatus';
 import { TodayForecast } from './TodayForecast';
 import { TitleLaurel } from '../components/TitleLaurel';
@@ -23,7 +24,7 @@ import { recipes } from '../config/progression';
 
 const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
-  selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', manager: '가게 관리', review: '개발 검수',
+  selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', staff: '직원 관리', manager: '가게 관리', review: '개발 검수',
 };
 export type PrepPanel = keyof typeof titles | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
@@ -38,6 +39,7 @@ const menuTabs = [
   ] },
   { label: '가게 운영', items: [
     ['manager', '가게 관리', art.prep_icon_stall],
+    ...(__DEV__ ? [['staff', '직원 관리', art.prep_icon_visitors] as const] : []),
     ['recipes', '레시피 도감', art.prep_icon_recipe],
     ['collection', '칭호 도감', art.prep_icon_title],
     ['yesterday', '어제의 장사', art.prep_icon_yesterday],
@@ -81,7 +83,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const rows = [
     ['예상 방문 고객', forecast.visitors + '명', art.prep_icon_visitors],
     ['예상 매출', won(forecast.revenue), art.prep_icon_cash],
-    ['총 필수 지출', won(forecast.expenses.total), art.prep_icon_cost],
+    [forecast.expenses.employeeWages ? '필수 지출 (급여 ' + won(forecast.expenses.employeeWages) + ')' : '총 필수 지출', won(forecast.expenses.total), art.prep_icon_cost],
     ['예상 순이익', (forecast.profit > 0 ? '+' : '') + won(forecast.profit), loss ? art.prep_icon_loss : art.prep_icon_profit],
   ] as const;
 
@@ -198,7 +200,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
         </View>
       </View>
     </SafeAreaView>
-    {panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
+    {panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
       missing={missing} close={close} order={() => select('forecastOrder')} />
       : panel === 'forecastOrder' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
       manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
@@ -308,7 +310,7 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
   const startHeight = compact ? 44 : 52;
   const tabHeight = compact ? 32 : 38;
   const listHeight = height - paddingTop - paddingBottom - startHeight - tabHeight - 6;
-  const rowHeight = Math.max(36, (listHeight - 12) / visibleMenu.length);
+  const rowHeight = Math.max(36, (listHeight - 3 * (visibleMenu.length - 1)) / visibleMenu.length);
   return <View style={{ width, paddingTop, paddingBottom, paddingHorizontal: compact ? 18 : 20 }}>
     <Frame source={art.prep_menu_frame} />
     <View style={[ui.row, { height: tabHeight, marginBottom: 3 }]}>
@@ -319,7 +321,7 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
         </Pressable>
       ))}
     </View>
-    <ScrollView key={tab} scrollEnabled={listHeight < 192} style={{ flexGrow: 0, height: listHeight }}
+    <ScrollView key={tab} scrollEnabled={listHeight < visibleMenu.length * 39} style={{ flexGrow: 0, height: listHeight }}
       contentContainerStyle={{ gap: 3 }}>
       {visibleMenu.map(([key, label, image]) => {
         const management = key === 'manager';

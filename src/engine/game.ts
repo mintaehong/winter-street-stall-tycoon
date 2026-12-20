@@ -1,3 +1,5 @@
+import { shiftDuration, openStaff } from './staff';
+import { h1, staffPeriod, staffEnabled } from '../config/staff';
 import { baseRemark, currentRemark } from './ownerRemark';
 import type { Customer, Result, Traffic } from '../types/game';
 import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromotion';
@@ -25,7 +27,7 @@ export function newGame(character: Character): Save | null {
   const { initialStock } = fish;
   const { owner, shop, stats } = character;
   return {
-    runId: createRunId(), fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
+    employees: [], runId: createRunId(), fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash: finance.baseCash + (stats.capital - 1) * finance.capitalStep - finance.machine - initialStock * unitCost,
@@ -168,9 +170,7 @@ export function bundleKey(items: FlavorMap<number>) {
     .map(id => id + '=' + items[id])].join(':');
 }
 
-export function shiftDuration({ open, close }: Schedule) {
-  return (close - open) * 60 * clock.realMs / clock.gameMinutes;
-}
+export { shiftDuration };
 
 export function currentWeather(save: Save) {
   return weather[save.weather ?? 'clear'];
@@ -490,6 +490,7 @@ export function startShift(save: Save, random = Math.random): Shift {
     arrivals.sort((left, right) => left - right);
   }
   return {
+    workers: openStaff(save), openingWages: dailyExpenses(save).employeeWages,
     elapsed: 0, duration, openingUpkeep: stallAt(save.stallLevel).upkeep,
     cash: save.cash, ingredients: { ...save.ingredients }, ingredientLots: stockLots(save),
     slots: slotLayout(save.equipment).map(ids => ({ ...empty(), ...ids })),
@@ -528,29 +529,13 @@ function productQuality(slot: { since: number; quality: number }, elapsed: numbe
   return Math.max(0, slot.quality - penalty);
 }
 
-export function operatePair(save: Save, shift: Shift, targets: readonly Slot[], ingredient: Ingredient): { shift: Shift; error?: string } {
-  const reject = (error: string) => ({ shift, error });
-  const [a, b] = targets;
-  if (!fameEnabled || shift.elapsed >= shift.duration) return reject('조작 불가');
-  if (targets.length !== 2 || !a || !b || a === b || !a.equipmentId || a.equipmentId !== b.equipmentId ||
-      !targets.every(slot => shift.slots.includes(slot))) return reject('같은 틀의 두 홈만 선택하세요');
-  if (a.phase !== b.phase) return reject('제조 상태가 달라요 · 개별 조작 사용');
-  if (a.phase === 'flipped' || targets.some(slot =>
-    slotStatus(slot, shift.elapsed, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt'))
-    return reject('회수·폐기는 개별 조작만 가능');
-  if ((a.phase === 'empty' || a.phase === 'batter') && (shift.ingredients[ingredient] ?? 0) < 2)
-    return reject('재료 부족 · 2개 필요');
-  // Stage both immutable transitions before committing any inventory changes.
-  let next = shift;
-  for (const slot of targets) {
-    const updated = operateSlot(save, next, slot, ingredient);
-    if (updated === next) return reject('재료 선택을 확인하세요');
-    next = updated;
-  }
-  return { shift: next };
+export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+  const slot = typeof target === 'number' ? shift.slots[target] : target;
+  if (shift.workers?.some(w => w.equipmentId === slot?.equipmentId)) return shift;
+  return operate(save, shift, target, ingredient);
 }
 
-export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+function operate(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
   // UI passes the rendered slot. A repeated event cannot operate on its replacement.
   const index = typeof target === 'number' ? target : shift.slots.indexOf(target);
   const slot = shift.slots[index];
@@ -668,6 +653,53 @@ function recordMiss(save: Save, shift: Shift, order: Customer, traffic: Traffic)
 export function tick(save: Save, shift: Shift, delta: number, random = Math.random): Shift {
   if (!Number.isFinite(delta) || delta <= 0 || shift.elapsed >= shift.duration) return shift;
   const elapsed = Math.min(shift.duration, shift.elapsed + delta);
+  if (!staffEnabled || !shift.workers?.length) return advanceCustomers(save, shift, elapsed, random);
+  // Resolve events on the simulation clock, including every boundary crossed by a long frame.
+  let current = shift;
+  if (shift.workers.every(w => w.launch > elapsed && w.events.every(e => e.at > elapsed)))
+    return advanceCustomers(save, shift, elapsed, random);
+  const workers = shift.workers.map(w => ({ ...w, events: [...w.events] }));
+  const { ready, burn } = cookTiming(save.currentStats.cooking, titleEffect(save, 'goldenHands'));
+  const active = recipeState(save).active;
+  while (true) {
+    const at = Math.min(...workers.flatMap(w => [w.launch, ...w.events.map(e => e.at)]));
+    if (at > elapsed || at >= shift.duration) break;
+    current = advanceCustomers(save, current, at, random);
+    for (const w of workers) {
+      for (const event of w.events.filter(e => e.at === at)) {
+        const { index } = event;
+        w.events = w.events.filter(e => e !== event);
+        const failed = current.slots[index]?.phase === 'cook' &&
+          slotStatus(current.slots[index]!, at, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt';
+        current = operate(save, current, index);
+        if (current.slots[index]?.phase === 'flipped') w.events.push({ index, at: at + ready });
+        else if (failed) { w.failed++; w.status = '제조 실패'; }
+        else { w.made++; w.status = '제조 완료'; w.collected = { index, at }; }
+      }
+    }
+    for (const w of workers) {
+      if (w.launch !== at) continue;
+      w.launch += staffPeriod;
+      const f = w.menu;
+      w.status = w.events.length ? '제조 중' : '제조 대기';
+      if (!active.includes(f)) { w.status = '판매 제외'; continue; }
+      const demand = current.customers.reduce((n, c) => n + (c.items[f] ?? 0), 0);
+      const cooking = current.slots.filter(s => 'flavor' in s && s.flavor === f).length;
+      if (at + burn >= shift.duration || demand <= cooking + (current.food[f]?.length ?? 0)) continue;
+      const index = current.slots.findIndex(s => s.equipmentId === w.equipmentId && s.phase === 'empty');
+      if (index < 0) continue;
+      // Commit the three inputs together so a missing filling never consumes batter.
+      const filled = operate(save, operate(save, current, index), index, f);
+      if (filled.slots[index]?.phase !== 'filled') { w.status = '재료 부족'; continue; }
+      current = operate(save, filled, index);
+      w.events.push({ index, at: at + (random() < h1.failure ? burn : ready) });
+      w.status = '제조 중';
+    }
+  }
+  return { ...advanceCustomers(save, current, elapsed, random), workers };
+}
+
+function advanceCustomers(save: Save, shift: Shift, elapsed: number, random: () => number): Shift {
   const stats = { ...shift.stats };
   let customers = [...shift.customers];
   let nextArrivalIndex = shift.nextArrivalIndex;
@@ -787,7 +819,7 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
-export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep)): Save {
+export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages)): Save {
   if ((shift.runId && save.runId && shift.runId !== save.runId) || shift.influx.day !== save.day || save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.history.some(r => r.day === save.day)) return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
   const active = recipeState(save).active;
@@ -843,6 +875,8 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const runId = save.runId ?? shift.runId ?? createRunId();
   const result: Result = {
     bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
+    staff: shift.workers?.reduce((sum, w) => ({ made: sum.made + w.made, failed: sum.failed + w.failed }),
+      { made: 0, failed: 0 }),
     fame: fame?.change, production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
     returnCandidates: shift.returnCandidates,
     mixedSales: shift.mixedSales,

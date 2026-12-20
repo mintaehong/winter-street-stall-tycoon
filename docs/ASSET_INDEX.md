@@ -530,3 +530,10 @@
 - `bg_preparation.png`, `icon_daily_settlement_missed_customers.png` → `assets/pocha/reports/daily/`
 - `fish_cooked.png`, `fish_burnt.png` → `assets/pocha/food/bungeoppang/`
 - `icon_prep_*.png`, `ui_prep_*.png` → `assets/pocha/preparation/dashboard/icon_*.png`, `assets/pocha/preparation/dashboard/*.png` (각각 접두사에서 prep 또는 ui_prep 제거)
+
+## 직원 관리
+
+- `UI-007-17_staff_management_handoff/assets/new/staff_default_portrait.png` → `assets/pocha/preparation/staff/staff_default_portrait.png` (직원 1~3 공용)
+- 동봉된 재사용 자료는 기존 `assets/pocha/preparation/dashboard/` 장부·간판·버튼·아이콘과 `assets/pocha/food/bungeoppang/` 메뉴별 단면 이미지를 참조한다.
+- 직원 관리 및 배정 창 닫기 버튼은 `assets/pocha/preparation/sales_menu/ui_sales_menu_close_button.png`, `icon_sales_menu_close.png`를 재사용한다.
+- 영업 중 직원 담당 틀 탭과 담당자 정보에는 같은 공용 직원 초상을 사용한다.

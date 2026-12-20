@@ -1,3 +1,5 @@
+import { recipeIds } from '../config/progression';
+import { staffEnabled } from '../config/staff';
 import { recipeState, pendingMastery } from '../engine/progression';
 import { stages } from '../config/fame';
 import { initialFame } from '../engine/fame';
@@ -48,7 +50,30 @@ export function decodeGame(raw: string | null): StoredGame {
   if (!Array.isArray(equipment) || !equipment.length || equipment.length > stallAt(save.stallLevel ?? 1).maxCookingEquipment ||
       equipment.some((item, i) => item.position !== i + 1 || !item.id) ||
       new Set(equipment.map(item => item.id)).size !== equipment.length) throw new Error('Invalid installation');
+  const team = save.employees ?? [];
+  if (!Array.isArray(team) || team.length >= equipment.length ||
+      team.length > stallAt(save.stallLevel ?? 1).maxEmployees ||
+      new Set(team.map(e => e.equipmentId)).size !== team.length ||
+      team.some(e => !equipment.some(item => item.id === e.equipmentId) || !recipeIds.includes(e.menu)))
+    throw new Error('Invalid staff assignment');
   if (shift) {
+    const workers = shift.workers ?? [];
+    const scheduled = new Set<number>();
+    if (!Array.isArray(workers) || (staffEnabled && workers.length !== team.length) ||
+        (workers.length && (!Number.isSafeInteger(shift.openingWages) || shift.openingWages! < 0)) ||
+        workers.some((w, i) => {
+          if (w.equipmentId !== team[i]?.equipmentId || w.menu !== team[i]?.menu ||
+              !Number.isSafeInteger(w.launch) || w.launch < shift.elapsed ||
+              ![w.failed, w.made].every(n => Number.isSafeInteger(n) && n >= 0)) return true;
+          return w.events.some(({ index, at }) => {
+            const slot = shift.slots[index];
+            if (!slot || scheduled.has(index) || !Number.isFinite(at) || at <= shift.elapsed ||
+                slot.equipmentId !== w.equipmentId || (slot.phase !== 'cook' && slot.phase !== 'flipped') ||
+                slot.flavor !== w.menu) return true;
+            scheduled.add(index);
+            return false;
+          });
+        })) throw new Error('Invalid staff checkpoint');
     shift.stats.qualityCount ??= 0;
     shift.stats.qualitySum ??= 0;
     const { qualityCount, qualitySum, sold } = shift.stats;
@@ -78,7 +103,7 @@ export function decodeGame(raw: string | null): StoredGame {
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: { ...save, fame, equipment, day, year: operatingYear(day), phase,
+    save: { ...save, employees: save.employees ?? [], fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

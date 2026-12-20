@@ -1,3 +1,5 @@
+import { wage } from './staff';
+import { staffEnabled } from '../config/staff';
 import { grill, usedSpace } from '../config/equipment';
 import { recentBusiness } from './report';
 import { balance } from '../config/balance';
@@ -47,10 +49,11 @@ export function expandStall(save: Save, from: StallLevel, to: StallLevel): Save 
       expansion: (spending?.expansion ?? 0) + next.cost } };
 }
 
-export function dailyExpenses(save: Save, day = save.day, upkeep = stallAt(save.stallLevel).upkeep): DailyMandatoryExpenses {
+export function dailyExpenses(save: Save, day = save.day, upkeep = stallAt(save.stallLevel).upkeep,
+  wages = staffEnabled ? wage(save) * (save.employees?.length ?? 0) : 0): DailyMandatoryExpenses {
   const year = Math.min(finance.laterLiving.length + 1, operatingYear(day));
   const baseLiving = year === 1 ? finance.living : finance.laterLiving[year - 2]!;
-  return mandatoryExpenses(baseLiving, Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), upkeep);
+  return mandatoryExpenses(baseLiving, Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), upkeep, wages);
 }
 
 export function payExpenses(cashBefore: number, expenses: DailyMandatoryExpenses): ExpensePayment {

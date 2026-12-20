@@ -24,6 +24,10 @@ const reviewStalls = [
 
 declare const __DEV__: boolean;
 const review = typeof __DEV__ === 'undefined' || __DEV__;
-export const stalls = review ? reviewStalls : legacyStalls;
+// Temporary DEV-012 playtest. Keep Node balance runs and release limits unchanged.
+export const staffPlaytest = typeof __DEV__ !== 'undefined' && __DEV__;
+export const stalls = staffPlaytest ? reviewStalls.map(stall => ({
+  ...stall, maxEmployees: 3, maxCookingEquipment: Math.max(4, stall.maxCookingEquipment),
+})) : review ? reviewStalls : legacyStalls;
 export const baseStorageKg = review ? 24 : 18;
 export const stallAt = (level: StallLevel) => stalls[level - 1]!;

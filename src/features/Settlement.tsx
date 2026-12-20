@@ -85,6 +85,7 @@ export function Settlement({ save, result: r, busy, error, title, proceed, label
     ['생활비', -r.living], ['가게 유지비', r.upkeep === undefined ? undefined : -r.upkeep],
   ];
   const fame = fameEnabled ? r.fame?.delta : undefined;
+  if (r.expenses?.employeeWages) rows.push(['직원 급여', -r.expenses.employeeWages]);
   const cards: [number, string, string, string][] = [
     [cooked, '판매량', r.sold + '개', ink], [art.prep_icon_visitors, '구매 손님', r.buyers + '명', ink],
     [missed, '놓친 손님', r.lost + '명', red], [burnt, '폐기량', r.waste + '개', red],
