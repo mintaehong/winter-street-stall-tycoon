@@ -1,3 +1,4 @@
+import { Phone } from './Phone';
 import { preloadForecast } from './TodayForecast';
 import { YesterdayBusiness, preloadYesterday } from './YesterdayBusiness';
 import { useEffect, useState } from 'react';
@@ -25,6 +26,7 @@ export function Prep({ save, onTitle }: { save: Save; onTitle: () => void }) {
 
   const closePanel = () => setPanel(null);
   return <PrepDashboard save={save} forecast={forecast} panel={panel} select={setPanel} close={closePanel} onTitle={onTitle} details={<>
+    {panel === 'phone' && <Phone save={save} close={closePanel} />}
     {panel === 'forecastOrder' && <IngredientShop save={save} onClose={() => setPanel('forecast')} />}
     {panel === 'ingredients' && <IngredientShop save={save} onClose={closePanel} />}
     {panel === 'selling' && <SellingMenu save={save} close={closePanel} />}

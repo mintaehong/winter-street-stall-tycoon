@@ -1,3 +1,7 @@
+import { readNews } from '../src/engine/news';
+import { newsText } from '../src/features/newsText';
+import { events } from '../src/config/events';
+import { prepareEvents } from '../src/engine/events';
 import { staffStatus } from '../src/features/staffStatus';
 import { assignStaff, staffLimit, wage } from '../src/engine/staff';
 import { prepStatus, shortageMessage } from '../src/features/prepStatus';
@@ -1012,7 +1016,9 @@ test('QA-001: 300 trading days reconcile all five ledgers and preserve read-only
   assert.equal(encodeGame(save, {}), raw);
 });
 
-test('QA-001: queued checkpoints, write failure, double taps and fresh runs use the real Zustand actions', async () => {
+test('QA-001: queued checkpoints, write failure, double taps and fresh runs use the real Zustand actions', async t => {
+  let seed = 0;
+  t.mock.method(Math, 'random', () => 0.5 + (++seed % 10000) / 20000);
   const path = require.resolve('@react-native-async-storage/async-storage');
   const original = require.cache[path];
   let disk: string | null = null;
@@ -1168,7 +1174,7 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
         assert.deepEqual(decodeGame(disk).titles, titles);
         const fresh: Save = decodeGame(disk).save!;
         assert.ok(fresh.runId && fresh.runId !== closed.save?.runId);
-        assert.deepEqual(fresh, JSON.parse(JSON.stringify({ ...newGame(character), runId: fresh.runId })));
+        assert.deepEqual(fresh, JSON.parse(JSON.stringify({ ...newGame(character), eventDay: 1, runId: fresh.runId })));
       }
     }
     const fixture = promotionFixture(4);
@@ -2285,4 +2291,172 @@ test('worker display follows active orders, shared food, stock and the pause-saf
   const restored = decodeGame(encodeGame(save, {}, done)).shift!;
   assert.equal(status(restored), '제조 완료');
   assert.equal(status(tick(save, restored, 1200)), '제조 대기 중');
+});
+
+function drawEvent(save: Save, choice: number, target = 0) {
+  const rolls = [0, choice, target];
+  return prepareEvents(save, () => rolls.shift()!);
+}
+
+test('DEV-013: legacy prep, empty draws, streaks and equipped positive weight', () => {
+  const old = decodeGame(JSON.stringify(makeSave())).save!;
+  const empty = prepareEvents(old, () => 0.25);
+  assert.equal(empty.event, undefined);
+  for (const save of [empty, drawEvent(old, 0)]) {
+    const restored = decodeGame(encodeGame(save, {})).save!;
+    assert.equal(prepareEvents(restored, () => assert.fail()), restored);
+  }
+  assert.equal(drawEvent(old, 0.51).event?.kind, 'review');
+  assert.equal(drawEvent({ ...old, equippedTitle: 'goodLuck' }, 0.51).event?.kind, 'viral');
+  assert.equal(drawEvent({ ...old, currentStats: { ...defaultStats, luck: 10 } }, 0.51).event?.kind, 'viral');
+  const boom = drawEvent({ ...old, positiveStreak: 4, career: { ...careerState(old),
+    initialStats: { ...defaultStats, looks: 10 } } }, 0);
+  const awards = collectTitles({}, boom, '2026-12-20').collection;
+  assert.ok(awards.goodLuck && awards.marketing);
+  assert.equal(drawEvent({ ...old, positiveStreak: 4 }, 0.51).positiveStreak, 0);
+});
+
+test('DEV-013: traffic forecast matches sampled arrivals, trend reweights only listed flavors', () => {
+  const base = makeSave();
+  base.ingredients.cream = 50;
+  const expected = (s: Save) => forecastShift(s).periods.reduce((sum, p) => sum + p.expected, 0);
+  for (const [choice, factor] of [[0, 1.15], [0.4, 1.3], [0.51, 0.85]] as const) {
+    const save = drawEvent(base, choice);
+    assert.ok(Math.abs(expected(save) - expected(base) * factor) < 1e-8);
+    let count = 0;
+    for (let i = 0; i < 300; i++) count += startShift(save, () => (i + 0.5) / 300).arrivals.length;
+    assert.ok(Math.abs(count / 300 - expected(save)) < 0.2);
+  }
+  const trend = drawEvent(base, 0.15, 0.99);
+  const odds = (s: Save) => {
+    const p = startShift(s).orderOffers.reduce((sum, o) => sum + (o.items.cream ? o.chance : 0), 0);
+    return p / (1 - p);
+  };
+  assert.ok(Math.abs(odds(trend) / odds(base) - 1.6) < 1e-8);
+  assert.ok(forecastShift(trend).demandByFlavor.cream > forecastShift(base).demandByFlavor.cream);
+  const beans = selectRecipes(base, ['beans']);
+  const inactive = drawEvent(beans, 0.15, 0.99);
+  assert.deepEqual(inactive.recipes, beans.recipes);
+  assert.deepEqual(forecastShift(inactive), forecastShift(beans));
+});
+
+test('DEV-013: influencer satisfaction survives checkpoints and reward spans winter boundary', () => {
+  const save = drawEvent({ ...makeSave(), day: 60, cash: 500000 }, 0.3);
+  const shift = tick(save, startShift(save, () => 0), 1, () => 0);
+  assert.ok(shift.customers[0]?.influencer);
+  const serve = (quality: number) => sell(save, { ...shift,
+    food: { beans: Array(12).fill(quality), cream: Array(12).fill(quality) } }, 1);
+  assert.equal(settle(save, shift).event, undefined);
+  assert.equal(settle(save, serve(70)).event, undefined);
+  const restored = decodeGame(encodeGame(save, {}, serve(100)));
+  const day61 = prepareEvents(nextYear(settle(restored.save!, restored.shift!)), () => assert.fail());
+  assert.deepEqual(day61.event, { kind: 'influencer', remaining: 2, reward: true });
+  const day62 = nextDay(settle(day61, startShift(day61)));
+  assert.equal(day62.event?.remaining, 1);
+  assert.equal(settle(day62, startShift(day62)).event, undefined);
+  const last = { ...day61, day: 300, year: 5 };
+  assert.equal(settle(last, startShift(last)).event, undefined);
+});
+
+test('DEV-013: ingredient pricing, original lots and delivery block', () => {
+  const base = { ...makeSave(), cash: 500000 };
+  for (const [choice, factor] of [[0.65, 0.8], [0.8, 1.2]] as const) {
+    const s = drawEvent(base, choice);
+    const bought = buyIngredients(s, 'batter');
+    assert.equal(s.cash - bought.cash, Math.round(ingredientPrices(base).batter * 50 * factor));
+    assert.deepEqual(startShift(s).ingredientLots, startShift(base).ingredientLots);
+    assert.deepEqual(bought.ingredientLots?.batter[0], startShift(base).ingredientLots?.batter[0]);
+    let next = s;
+    for (let day = 0; day < (s.event?.remaining ?? 0); day++) next = nextDay(settle(next, startShift(next)));
+    assert.equal(ingredientPrices(next).batter, ingredientPrices(base).batter);
+    assert.equal(ingredientPrices(s).beans, ingredientPrices(base).beans);
+  }
+  const delay = drawEvent(base, 0.99);
+  assert.equal(buyIngredients(delay, 'batter'), delay);
+  assert.notEqual(buyIngredients(delay, 'beans'), delay);
+  const next = nextDay(settle(delay, startShift(delay)));
+  assert.notEqual(buyIngredients(next, 'batter'), next);
+});
+
+test('DEV-013.1: all eight messages snapshot the target and reading never changes the economy', () => {
+  const base = makeSave();
+  assert.equal(prepareEvents(base, () => 0.99).news, undefined);
+  Object.entries(events).forEach(([kind, rule], i) => {
+    const save = drawEvent(base, (i + 0.5) / 8, 0.99);
+    const n = save.news![0]!;
+    assert.deepEqual(n.event, save.event);
+    assert.equal(n.event.kind, kind);
+    assert.equal(n.channel, 'ingredient' in n.event ? 'supplier' : 'sns');
+    assert.equal(n.end, rule.days);
+    const text = newsText(n);
+    assert.equal(text.title, rule.name);
+    if (n.event.kind === 'trend') {
+      assert.equal(text.label, '슈크림 주문 선호도');
+      assert.equal(newsText({ ...n, event: { ...n.event, flavor: 'beans' } }).label, '팥 주문 선호도');
+    }
+    assert.ok(text.description && text.label && text.value);
+    assert.equal(n.read, false);
+    const read = readNews(save, n.id);
+    assert.equal(readNews(read, n.id), read);
+    assert.deepEqual(forecastShift(read), forecastShift(save));
+    assert.deepEqual(startShift(read, () => 0.5), startShift(save, () => 0.5));
+    assert.deepEqual(buyIngredients(read, 'cream').cash, buyIngredients(save, 'cream').cash);
+    const loaded = decodeGame(encodeGame(read, {})).save!;
+    assert.equal(loaded.news?.[0]?.read, true);
+    assert.equal(prepareEvents(loaded, () => assert.fail()).news?.length, 1);
+  });
+});
+
+test('DEV-013.1: unread archive, repeat occurrence, year change, old saves and fresh run', () => {
+  const day60 = drawEvent({ ...makeSave(), cash: 500000, day: 60 }, 0);
+  const closed = settle(day60, startShift(day60));
+  const legacy = decodeGame(encodeGame({ ...closed, news: undefined }, {})).save!;
+  assert.deepEqual(legacy.news, closed.news);
+  const day61 = prepareEvents(nextYear(legacy), () => assert.fail());
+  assert.equal(day61.news?.[0]?.event.remaining, 1);
+  const day62 = drawEvent(nextDay(settle(day61, startShift(day61))), 0);
+  const [latest, past] = day62.news!;
+  assert.notEqual(latest!.id, past!.id);
+  assert.equal(past!.end, 61);
+  assert.equal(past!.event.remaining, 0);
+  assert.equal(latest!.start, 62);
+  const loaded = decodeGame(encodeGame(readNews(day62, past!.id), {})).save!;
+  assert.deepEqual(loaded.news?.map(n => n.read), [false, true]);
+  assert.equal(decodeGame(encodeGame({ ...loaded, news: undefined }, {})).save?.news?.length, 1);
+  assert.equal(decodeGame(encodeGame({ ...loaded, news: undefined, event: undefined }, {})).save?.news, undefined);
+  assert.equal(newGame(character)?.news, undefined);
+  const final = drawEvent({ ...makeSave(), day: 300, year: 5 }, 0);
+  const ended = settle(final, startShift(final));
+  assert.equal(ended.news?.[0]?.end, 300);
+  assert.equal(ended.news?.[0]?.event.remaining, 0);
+});
+
+test('DEV-013.1: influencer outcome updates the same item, notifies once and preserves final result', () => {
+  const visit = drawEvent({ ...makeSave(), cash: 500000 }, 0.3);
+  const pending = visit.news![0]!;
+  assert.equal(pending.result, 'pending');
+  assert.match(newsText(pending).label, /^인플루언서 만족도 80점 이상 달성 시\n/);
+  const seen = readNews(visit, pending.id);
+  const shift = startShift(seen);
+  const missed = settle(seen, shift).news![0]!;
+  assert.equal(missed.result, 'missed');
+  assert.equal(missed.event.remaining, 0);
+  assert.equal(missed.read, false);
+  assert.equal(newsText(missed).value, '없음');
+  const rewarded = nextDay(settle(seen, { ...shift, influencerSatisfied: true }));
+  const item = rewarded.news![0]!;
+  assert.equal(item.id, pending.id);
+  assert.equal(item.result, 'earned');
+  assert.equal(item.read, false);
+  assert.equal(item.end, 3);
+  assert.equal(item.event.remaining, 2);
+  assert.equal(newsText(item).value, '+20%');
+  const last = nextDay(settle(readNews(rewarded, item.id), startShift(rewarded)));
+  assert.equal(last.news![0]!.read, true);
+  const legacy = decodeGame(encodeGame({ ...last, news: undefined }, {})).save!;
+  assert.equal(legacy.news![0]!.start, 1);
+  const history = settle(last, startShift(last)).news!;
+  assert.equal(history.length, 1);
+  assert.equal(history[0]?.result, 'earned');
+  assert.equal(history[0]?.event.remaining, 0);
 });

@@ -1,3 +1,4 @@
+import { PhoneButton } from './Phone';
 import { StaffManager } from './StaffManager';
 import { prepStatus, shortageMessage } from './prepStatus';
 import { TodayForecast } from './TodayForecast';
@@ -26,7 +27,7 @@ const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
   selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', staff: '직원 관리', manager: '가게 관리', review: '개발 검수',
 };
-export type PrepPanel = keyof typeof titles | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
+export type PrepPanel = keyof typeof titles | 'phone' | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 const menuTabs = [
@@ -96,7 +97,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
               <View style={{ flex: 1 }}>
-                <View style={[ui.row, { height: 44, gap: 4 }]}>
+                <View style={[ui.row, { height: compact ? 48 : 52, gap: 4 }]}>
                   <Pressable accessibilityRole="button" accessibilityLabel="타이틀로 돌아가기" onPress={onTitle}
                     style={[ui.center, { width: compact ? 44 : 72, height: 44 }]}>
                     <Frame source={art.prep_back_button} />
@@ -104,15 +105,16 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                   </Pressable>
                   <View style={[ui.center, { flex: 1, height: 44 }]}>
                     <Frame source={art.prep_header} />
-                    <Text accessibilityRole="header" style={[ui.light, { fontSize: compact ? 17 : 23 }]}>영업 준비</Text>
+                    <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[ui.light, { fontSize: compact ? 14 : 23 }]}>영업 준비</Text>
                   </View>
+                  <PhoneButton compact={compact} unread={!!save.news?.some(n => !n.read)} open={() => select('phone')} />
                 </View>
                 <View style={[ui.row, { height: compact ? 42 : 49, paddingHorizontal: compact ? 7 : 14,
                   paddingTop: 8, gap: compact ? 2 : 6 }]}>
                   <Frame source={art.prep_date_frame} />
                   <Icon source={art.prep_icon_calendar} size={compact ? 19 : 29} />
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { flex: 1, fontSize }]}>
-                    {winterDate(save.day)}
+                  <Text numberOfLines={compact ? 2 : 1} adjustsFontSizeToFit style={[ui.text, { flex: 1, fontSize }]}>
+                    {compact ? winterDate(save.day).replace(' · ', '\n') : winterDate(save.day)}
                   </Text>
                   <View style={[ui.row, ui.weather, { paddingLeft: compact ? 3 : 10, gap: compact ? 1 : 4 }]}>
                     <Icon source={weather} size={compact ? 18 : 26} />
@@ -202,7 +204,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
     </SafeAreaView>
     {panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
       missing={missing} close={close} order={() => select('forecastOrder')} />
-      : panel === 'forecastOrder' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
+      : panel === 'forecastOrder' || panel === 'phone' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
       manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
       ? details : panel && <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="fade" onRequestClose={close}>
       <SafeAreaView style={styles.overlay}>

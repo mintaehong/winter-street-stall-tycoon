@@ -60,7 +60,7 @@ export const titles = {
 
 export type TitleId = keyof typeof titles;
 export const titleIds = Object.keys(titles) as TitleId[];
-export const plannedTitles: readonly TitleId[] = ['goldenHands', 'marketing', 'angel', 'goodLuck', ...(fameEnabled ? [] : ['wordOfMouth'] as const)];
+export const plannedTitles: readonly TitleId[] = ['goldenHands', 'angel', ...(fameEnabled ? [] : ['wordOfMouth'] as const)];
 export const normalTitles = ['goldenHands', 'noSleep', 'angel', 'marketing'] as const satisfies readonly TitleId[];
 export const hiddenTitles = ['comebackCapital', 'snowSeller', 'failure', 'recovery', 'goodLuck', 'wordOfMouth'] as const satisfies readonly TitleId[];
 export const titleTargets = { snowRevenue: 50000, assets: 100000000, failure: 100, longDays: 30,

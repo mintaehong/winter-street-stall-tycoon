@@ -1,3 +1,4 @@
+import { delayed } from '../engine/events';
 import { landscapeArt } from '../components/landscapeArt';
 import { useState } from 'react';
 import { Asset, useAssets } from 'expo-asset';
@@ -39,7 +40,7 @@ const art = {
   cream: require('../../assets/pocha/ingredients/custard_1kg.png'),
 };
 const emptyOrder = (): IngredientOrder => ({});
-const packageImage = (id: Ingredient) => id === 'batter' || id === 'beans' || id === 'cream' ? art[id] : recipeArt(id)?.pack;
+export const packageImage = (id: Ingredient) => id === 'batter' || id === 'beans' || id === 'cream' ? art[id] : recipeArt(id)?.pack;
 const tabs = ['재료 주문', '보유 재고'] as const;
 const weight = (ingredient: Ingredient, quantity: number) => packageKg(ingredient) * quantity / balance.fish.purchaseLot;
 const kg = (value: number) => Number(value.toFixed(2)) + 'kg';
@@ -211,7 +212,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                     <View style={styles.orderInfo}>
                       <View style={styles.line}>
                         <Label bold style={styles.itemName}>{ingredient === 'batter' ? '붕어빵 반죽' : recipes[ingredient].ingredient}</Label>
-                        <Label bold style={styles.itemPrice}>{won(cost)}</Label>
+                        <Label bold style={styles.itemPrice}>{delayed(save, ingredient) ? '배송 지연' : won(cost)}</Label>
                       </View>
                       {stock}
                       <Label style={styles.meta}>{packageKg(ingredient)}kg / {purchaseLot}개분 · 유통기한 {shelfLifeDays[ingredient]}일</Label>
@@ -227,7 +228,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                             <Frame source={art.count} />
                             <Label bold style={styles.quantityText}>{cart[ingredient] ?? 0}</Label>
                           </View>
-                          <QuantityButton ingredient={name} delta={1} disabled={busy}
+                          <QuantityButton ingredient={name} delta={1} disabled={busy || delayed(save, ingredient)}
                             onPress={() => adjust(ingredient, 1)} />
                         </View>
                       </View>

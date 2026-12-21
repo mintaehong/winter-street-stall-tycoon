@@ -1,3 +1,6 @@
+import { closeNews } from './news';
+import { events } from '../config/events';
+import { afterEvent, delayed, eventTraffic, visiting } from './events';
 import { shiftDuration, openStaff } from './staff';
 import { h1, staffPeriod, staffEnabled } from '../config/staff';
 import { baseRemark, currentRemark } from './ownerRemark';
@@ -63,7 +66,7 @@ export function storage(save: Save, order: IngredientOrder = {}) {
 export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
   if (save.phase !== 'prep' || !Object.entries(order).every(([key, quantity]) =>
     ingredientKeys.includes(key as Ingredient) && Number.isSafeInteger(quantity) && quantity >= 0 &&
-    (quantity === 0 || ingredientAllowed(save, key as Ingredient)))) return save;
+    (quantity === 0 || (ingredientAllowed(save, key as Ingredient) && !delayed(save, key as Ingredient))))) return save;
   if (storage(save, order).remaining < 0) return save;
   const cost = ingredientOrderCost(save, order);
   if (!Number.isSafeInteger(cost) || cost === 0 || save.cash < cost) return save;
@@ -83,7 +86,7 @@ export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
     paid = charge;
     const batches = lots[ingredient] ?? [];
     const existing = batches.at(-1);
-    ingredientLots[ingredient] = existing?.usableThrough === usableThrough
+    ingredientLots[ingredient] = existing?.usableThrough === usableThrough && existing.value * quantity === batch.value * existing.quantity
       ? [...batches.slice(0, -1), { ...batch, quantity: existing.quantity + quantity, value: existing.value + batch.value }]
       : [...batches, batch];
     ingredients[ingredient] = (ingredients[ingredient] ?? 0) + quantity;
@@ -95,7 +98,14 @@ export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
 }
 
 export const ingredientWeek = (day: number) => Math.floor((day - 1) / balance.ingredientMarket.daysPerWeek) + 1;
-export const ingredientPrices = (save: Save) => ({ ...fish.ingredients, ...save.marketPrices });
+const basePrices = (save: Save) => ({ ...fish.ingredients, ...save.marketPrices });
+export function ingredientPrices(save: Save) {
+  const prices = basePrices(save);
+  const e = save.event;
+  if (e?.kind === 'sale' || e?.kind === 'surge')
+    prices[e.ingredient] *= 1 + events[e.kind].price / 100;
+  return prices;
+}
 
 function stockLots(save: Save): IngredientLots {
   if (save.ingredientLots) return save.ingredientLots;
@@ -192,7 +202,7 @@ function planVisits(save: Save, growth = influx(save)) {
     const from = Math.max(open, band.from);
     const to = Math.min(close, band.to);
     const hours = to - from;
-    return { label: band.label, from, to, expected: hours * band.perHour * demand * growth.multiplier * promotion,
+    return { label: band.label, from, to, expected: hours * band.perHour * demand * growth.multiplier * promotion * eventTraffic(save.event),
       startMs: (from - open) * msPerHour, spanMs: hours * msPerHour };
   });
 }
@@ -297,11 +307,11 @@ export function bundleChoicePreview(save: Save, bundles: Bundle[], draft: Bundle
     ...save, schedule: { ...save.schedule, bundles: bundles.map(b =>
       bundleKey(b) === key ? { ...draft, pricePercent } : b) },
   });
-  const base = availableBundles(market(100));
-  const current = availableBundles(market(draft.pricePercent));
+  const base = orderMarkets(market(100));
+  const current = orderMarkets(market(draft.pricePercent));
   return customer.types.flatMap(({ id, name }) => [...new Set(customer.orderUnits)].map(units => {
-    const select = (source: Bundle[]) => orderMarket(source, [], id, units)
-      .find(offer => bundleKey(offer.items) === key)?.chance ?? 0;
+    const select = (source: Shift['orderOffersByType']) => source[id][customer.orderUnits.indexOf(units)]!
+      .find(offer => offer.fixed && bundleKey(offer.items) === key)?.chance ?? 0;
     return { id, name, pieces: units * fish.orderUnit, base: select(base), current: select(current) };
   }));
 }
@@ -310,7 +320,14 @@ function orderMarkets(save: Save, bundles = availableBundles(save)) {
   const markets = {} as Shift['orderOffersByType'];
   for (const type of customer.types) {
     const { offers } = regularMarket(save, true, type.id);
-    markets[type.id] = customer.orderUnits.map(units => orderMarket(bundles, offers, type.id, units));
+    const trend = save.event;
+    markets[type.id] = customer.orderUnits.map(units => {
+      const market = orderMarket(bundles, offers, type.id, units);
+      if (trend?.kind !== 'trend' || !recipeState(save).active.includes(trend.flavor)) return market;
+      const weighted = market.map(o => o.chance * ((o.items[trend.flavor] ?? 0) > 0 ? events.trend.weight : 1));
+      const total = weighted.reduce((a, b) => a + b, 0);
+      return market.map((o, i) => ({ ...o, chance: weighted[i]! / total }));
+    });
   }
   return markets;
 }
@@ -357,6 +374,7 @@ export function forecastShift(save: Save, compareBundles = false) {
     return { operatingProfit, profit, expenses, closingCash: payment.cashAfter, expectedUnpaid: payment.unpaid };
   }
   const plan = planVisits(save);
+  if (visiting(save.event) && plan[0]) plan[0].expected++;
   const periods = plan.map(({ label, from, to, expected }) => ({ label, from, to, expected, count: Math.round(expected) }));
   const visitors = plan.reduce((total, period) => total + period.expected, 0);
   const batterUnits = Math.floor(save.ingredients.batter / fish.orderUnit);
@@ -450,7 +468,7 @@ export function forecastShift(save: Save, compareBundles = false) {
 export function startShift(save: Save, random = Math.random): Shift {
   const issue = menuIssue(save);
   if (issue) throw new Error(issue);
-  const arrivals: number[] = [];
+  const arrivals: number[] = visiting(save.event) ? [0] : [];
   const duration = shiftDuration(save.schedule);
   const bundles = availableBundles(save);
   const orderOffersByType = orderMarkets(save, bundles);
@@ -742,6 +760,7 @@ function advanceCustomers(save: Save, shift: Shift, elapsed: number, random: () 
       const items = recipeCounts(recipeIds.filter(id => (offer.items[id] ?? 0) > 0), id => (offer.items[id] ?? 0) * units, 0);
       const quantity = pieceCount(items);
       customers.push({
+        influencer: arrival === 0 && visiting(save.event),
         id: ++stats.visits, type: type.id, arrival, name: type.name, quantity, items, bundleOrder: offer.fixed,
         deadline: arrival + customer.patienceMs + personality * customer.personalityPatienceMs + type.patience,
         satisfaction: customer.maximumSatisfaction, returning: returnType !== undefined,
@@ -795,7 +814,8 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
     recipeMetrics = recordRecipe(recipeMetrics, id, { sold: quantity, revenue });
   });
   return {
-    ...shift, recipeMetrics, mixedSales, cash: shift.cash + payment,
+    ...shift, recipeMetrics, mixedSales,
+    influencerSatisfied: entry.influencer ? satisfaction >= customer.returnVisit.minimumSatisfaction : shift.influencerSatisfied, cash: shift.cash + payment,
     soldIngredientCost: (shift.soldIngredientCost ?? 0) + soldIds.reduce((sum, id) =>
       sum + (shift.foodCosts?.[id] ?? []).slice(0, entry.items[id] ?? 0).reduce((total, cost) => total + cost, 0), 0),
     foodCosts: recipeCounts(recipeState(save).active, id => (shift.foodCosts?.[id] ?? []).slice(entry.items[id] ?? 0), []),
@@ -900,14 +920,15 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     id => save.finishedReserve?.[id] ?? [], []);
   const phase = bankrupt ? 'runComplete' : settlementPhase(save.day);
   const growth = save.growth ?? { since: save.day + 1, recipes: {}, titles: {} };
-  const next: Save = { ...save, runId, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+  const next = closeNews(save, { ...save, runId, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+    event: phase === 'runComplete' ? undefined : afterEvent(save.event, shift.influencerSatisfied),
     ingredientValues: undefined, phase, career, finishedReserve, prepSpending: undefined,
     survivedDays: save.day - Number(bankrupt),
     ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
     ...(bankrupt ? { bankruptcyDay: save.day } : {}),
     history: [...save.history, result], totalRevenue: save.totalRevenue + stats.revenue, totalSold: save.totalSold + stats.sold,
     recipes: { ...recipeProgress, metrics },
-  };
+  }, shift.influencerSatisfied);
   result.baseRemark = baseRemark(result, save.history);
   result.closingRemark = currentRemark(next, result);
   const unlocks = pendingMastery(next);
@@ -950,7 +971,7 @@ function advanceDay(save: Save, random: () => number): Save {
     expiredIngredients: expiredIngredients.cost > 0 ? expiredIngredients : undefined,
   };
   if (ingredientWeek(day) === ingredientWeek(save.day)) return next;
-  const prices = ingredientPrices(save);
+  const prices = basePrices(save);
   const marketPrices = { ...save.marketPrices, ...Object.fromEntries(ingredientKeys.filter(id => ingredientAllowed(save, id)).map(ingredient => {
     const options = balance.ingredientMarket.pricePercents
       .map(percent => Math.round(fish.ingredients[ingredient] * percent / 100))

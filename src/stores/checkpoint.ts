@@ -1,3 +1,4 @@
+import { restoreNews } from '../engine/news';
 import { recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
 import { recipeState, pendingMastery } from '../engine/progression';
@@ -103,11 +104,11 @@ export function decodeGame(raw: string | null): StoredGame {
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: { ...save, employees: save.employees ?? [], fame, equipment, day, year: operatingYear(day), phase,
+    save: restoreNews({ ...save, employees: save.employees ?? [], fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
-      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) },
+      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) }),
     ...(shift ? { shift } : {}),
   };
 }

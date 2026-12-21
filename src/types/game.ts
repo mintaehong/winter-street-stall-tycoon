@@ -78,6 +78,10 @@ export type Worker = Employee & {
   events: { index: number; at: number }[];
 };
 export type Save = {
+  news?: import('../engine/news').News[];
+  eventDay?: number;
+  event?: import('../config/events').DailyEvent;
+  positiveStreak?: number;
   employees?: Employee[];
   fame: import('../engine/fame').Fame;
   equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
@@ -113,11 +117,13 @@ export type Slot = (
   | { phase: 'cook' | 'flipped'; flavor: Flavor; since: number; quality: number }
 ) & { equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
 export type Customer = {
+  influencer?: boolean;
   id: number; type: CustomerType; quantity: number; items: FlavorMap<number>;
   name: string; arrival: number; deadline: number; satisfaction: number; returning: boolean;
   bundleOrder?: boolean;
 };
 export type Shift = {
+  influencerSatisfied?: boolean;
   workers?: Worker[]; openingWages?: number;
   runId?: string;
   openingUpkeep?: number;

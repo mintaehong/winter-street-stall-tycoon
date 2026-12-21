@@ -192,7 +192,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
         const compactOrder = size < 124 && (ready || entry.returning || order.length > 6);
         const flavors = recipeIds.filter(id => entry.items[id]);
         return <Pressable key={entry.id} accessibilityRole="button" disabled={blocked}
-          accessibilityLabel={`${index + 1}번째 주문 ${entry.name}${entry.returning ? ' 재방문' : ''} ${order}, ${seconds}초 남음, 판매 ${total}`}
+          accessibilityLabel={`${index + 1}번째 주문 ${entry.influencer ? '인플루언서' : entry.name}${entry.returning ? ' 재방문' : ''} ${order}, ${seconds}초 남음, 판매 ${total}`}
           onPress={() => {
             if (ready) {
               serve(entry.id);
@@ -207,7 +207,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
             {(urgent || target === entry.id) && <Image source={urgent ? ui.order_alert : ui.grill_selected} style={styles.back} resizeMode="stretch" />}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
               {flavors.length === 1 && <Image source={cutArt(flavors[0]!)} resizeMode="contain" style={{ width: compactOrder ? 17 : 21, height: 21 }} />}
-              <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.orderQuantity, compactOrder && { fontSize: 12 }, urgent && { color: '#ab2312' }]}>{entry.returning ? '↻ ' : ''}{order}{ready ? ' ✓' : ''}</Text>
+              <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.orderQuantity, compactOrder && { fontSize: 12 }, urgent && { color: '#ab2312' }]}>{entry.influencer ? 'SNS ' : entry.returning ? '↻ ' : ''}{order}{ready ? ' ✓' : ''}</Text>
             </View>
           </View>
           {size >= 140 && <Text style={{ position: 'absolute', right: 2, bottom: 18, fontSize: 11, fontFamily: 'MarketBold', color: '#fff3cb', backgroundColor: '#572413ed', paddingHorizontal: 4, borderRadius: 5 }}>{entry.returning ? '재방문 ' : ''}{total}</Text>}

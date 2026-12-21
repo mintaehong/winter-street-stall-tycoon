@@ -1,3 +1,5 @@
+import { readNews } from '../engine/news';
+import { prepareEvents } from '../engine/events';
 import { assignStaff } from '../engine/staff';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -25,6 +27,7 @@ const sandbox = primary + '.qa002';
 type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  readNews(id: string): Promise<boolean>;
   staff(team: NonNullable<Save['employees']>): Promise<boolean>;
   testing: boolean;
   review(request: Review | 'resume' | 'exit'): Promise<boolean>;
@@ -75,6 +78,7 @@ export const useGame = create<State>((set, get) => {
     if (get().busy || save === get().save) return false;
     set({ busy: true, error: null });
     try {
+      save = prepareEvents(save);
       const career = careerState(save);
       if (save.cash < titleTargets.lowCash && !career.hadLowCash) save = { ...save, career: { ...career, hadLowCash: true } };
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
@@ -154,6 +158,7 @@ export const useGame = create<State>((set, get) => {
         const decoded = decodeGame(raw);
         let { save } = decoded;
         const { shift, titles } = decoded;
+        if (save && !shift) save = prepareEvents(save);
         // Preserve the previous payload before any migration writes the new envelope.
         if (raw && JSON.parse(raw).schema !== 3 && await AsyncStorage.getItem(key + '.legacy') === null) {
           await AsyncStorage.setItem(key + '.legacy', raw);
@@ -177,6 +182,7 @@ export const useGame = create<State>((set, get) => {
       const save = newGame(character);
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
     },
+    readNews: id => update(save => readNews(save, id)),
     staff: team => update(save => assignStaff(save, team)),
     purchaseEquipment: request => update(save => installGrill(save, request)),
     expand: (from, to) => update(save => expandStall(save, from, to)),

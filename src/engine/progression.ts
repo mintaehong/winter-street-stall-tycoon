@@ -137,6 +137,8 @@ export function earnedTitles(save: Save): TitleId[] {
   const career = careerState(save);
   const last = save.history.at(-1);
   const unlocked: TitleId[] = [];
+  if (career.initialStats.looks === 10 && save.event?.kind === 'boom') unlocked.push('marketing');
+  if ((save.positiveStreak ?? 0) >= titleTargets.positiveEvents) unlocked.push('goodLuck');
   if (fameEnabled && career.initialStats.location === 1 && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
   if (save.totalSold >= 1) unlocked.push('firstSale');
   if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');

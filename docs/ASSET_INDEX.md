@@ -537,3 +537,13 @@
 - 동봉된 재사용 자료는 기존 `assets/pocha/preparation/dashboard/` 장부·간판·버튼·아이콘과 `assets/pocha/food/bungeoppang/` 메뉴별 단면 이미지를 참조한다.
 - 직원 관리 및 배정 창 닫기 버튼은 `assets/pocha/preparation/sales_menu/ui_sales_menu_close_button.png`, `icon_sales_menu_close.png`를 재사용한다.
 - 영업 중 직원 담당 틀 탭과 담당자 정보에는 같은 공용 직원 초상을 사용한다.
+
+## 휴대폰 소식
+
+원본 UI-007-19.1_phone_event_handoff/assets/new/의 아래 PNG 6종을 동일 파일명으로 assets/pocha/phone/에 배치한다.
+
+- phone_frame_landscape.png, phone_menu_icon.png, phone_message_item.png, phone_sns_message_icon.png
+- event_influencer_icon.png, event_negative_review_icon.png
+- 사용자 첨부 event_bungeoppang_popularity_icon.png(붕어빵 대유행), event_viral_video_icon.png(바이럴 영상) → assets/pocha/phone/ 동일 파일명. 목록과 상세에서 원본을 공유한다.
+- 맛 유행 목록과 상세는 assets/pocha/preparation/sales_menu/icon_sales_recipe_*.png의 통붕어빵과 속이 함께 보이는 판매 메뉴 아이콘 9종을 공유한다.
+- 재료는 기존 재료 주문의 이미지 매핑을 공유한다. assets/pocha/preparation/dashboard/의 icon_price.png와 상하 반전한 icon_profit.png 또는 icon_loss.png를 합성한다. 배송 지연은 icon_clock.png를 사용한다.
