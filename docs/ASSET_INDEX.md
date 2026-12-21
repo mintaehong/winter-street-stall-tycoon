@@ -547,3 +547,19 @@
 - 사용자 첨부 event_bungeoppang_popularity_icon.png(붕어빵 대유행), event_viral_video_icon.png(바이럴 영상) → assets/pocha/phone/ 동일 파일명. 목록과 상세에서 원본을 공유한다.
 - 맛 유행 목록과 상세는 assets/pocha/preparation/sales_menu/icon_sales_recipe_*.png의 통붕어빵과 속이 함께 보이는 판매 메뉴 아이콘 9종을 공유한다.
 - 재료는 기존 재료 주문의 이미지 매핑을 공유한다. assets/pocha/preparation/dashboard/의 icon_price.png와 상하 반전한 icon_profit.png 또는 icon_loss.png를 합성한다. 배송 지연은 icon_clock.png를 사용한다.
+
+## UI-007-20 아이템
+
+원본 UI-007-20-assets/의 투명 PNG 4종을 assets/pocha/common/items/에 동일 파일명으로 보관한다. src/components/ItemIcon.tsx에서 보관함·상점·출석·폐업 직전 안내에 공유한다.
+
+- item_sns_ad.png — SNS 광고 이용권
+- item_ingredient_preservation.png — 재료 보존권
+- item_fame_booster.png — 유명세 부스터
+- item_emergency_support.png — 긴급 생계 지원금
+
+출석 현금과 무작위 보상은 기존 recipes/navigation/icon_prep_cash_trimmed.png와 preparation/bundle.png를 사용한다. 최근 수령한 무작위 보상은 지급된 아이템 이미지로 표시한다.
+
+사용자 제공 UI-007-20 시안 3종을 기준으로 assets/pocha/ 아래 new_game/stats_frame.png와 product_card_default.png, preparation/dashboard/의 간판·자금·달력·메뉴·영업 시작 버튼, preparation/sales_menu/의 닫기 버튼, market/ui/check.png를 재사용한다.
+
+### UI-007-21 광고 지원 팝업
+전달 원본은 Downloads/UI-007-21_ad_support_popup_handoff의 README 및 layout_spec.json이다. 신규 이미지 등록 없이 preparation/dashboard의 forecast_ledger.png, header.png, menu_button_default.png, start_button.png, icon_cash.png와 common/items의 보존권·생계지원금, ingredients의 실제 재료 패키지를 재사용한다. 적용 코드는 RewardPanel.tsx 및 Rewards.tsx이며 재료 이미지 매핑은 components/packageImage.ts에서 공유한다.

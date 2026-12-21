@@ -1,3 +1,5 @@
+import { offer } from '../engine/items';
+import { useCheckout } from './Rewards';
 import { MenuRibbon } from '../components/MenuRibbon';
 ﻿import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Asset, useAssets } from 'expo-asset';
@@ -26,7 +28,7 @@ const artwork = [art.header, art.close, art.ribbon_cream, art.badge_green, art.b
 export const preloadRecipePanel = () => Asset.loadAsync(artwork);
 const filters = ['전체', '보유', '미해금'] as const;
 const unlockLabels = { basic: '기본 레시피', purchase: '구매 해금', mastery: '숙련도 해금', event: '이벤트 해금' };
-type Screen = { type: 'detail' | 'confirm' | 'acquired'; id: RecipeId };
+type Screen = { type: 'detail' | 'confirm' | 'acquired'; id: RecipeId; paid?: number };
 type UI = typeof wideRecipeUI;
 const image = (id: RecipeId) => id === 'beans' || id === 'cream' || id === 'chocolate' || id === 'cheese' || id === 'pizza'
   ? icons[id] : recipeArt(id)?.cut;
@@ -90,7 +92,8 @@ function RecipeInfo({ screen, save, ui, short, price, failure }: {
   const acquired = type === 'acquired';
   const detail = type === 'detail';
   const insufficient = type === 'confirm' && save.cash < price;
-  const warning = failure || (insufficient ? '보유 자금이 부족해요.' : null);
+  const discounted = offer(save, 'recipe', price);
+  const warning = failure || (insufficient ? discounted !== undefined ? '광고 시청 시 ' + won(discounted) + '에 구매할 수 있어요.' : '보유 자금이 부족해요.' : null);
   const owned = recipeState(save).unlocked.includes(id);
   const note = detail ? owned ? '보유한 레시피예요.' : requirement(save, id)
     : acquired ? '판매 메뉴에서 직접 편성하세요.' : '해금 후 판매 메뉴에서 직접 편성하세요.';
@@ -121,7 +124,7 @@ function RecipeInfo({ screen, save, ui, short, price, failure }: {
         <Metric label="수요 지수" value={String(recipe.demand)} background={ui.tile} />
       </> : acquired ? <>
         <Metric label="획득 레시피" value={recipe.name} icon={icons.book} color={green} />
-        <Metric label="구매 비용" value={won(price)} icon={icons.coin} />
+        <Metric label="구매 비용" value={won(screen.paid ?? price)} icon={icons.coin} />
         <Metric label="현재 보유 자금" value={won(save.cash)} icon={icons.balance} background={ui.tile} />
       </> : <>
         <Metric label="해금 비용" value={won(price)} icon={icons.coin} color={red} />
@@ -140,7 +143,8 @@ function RecipeInfo({ screen, save, ui, short, price, failure }: {
 }
 
 export function RecipePanel({ save, close }: { save: Save; close: () => void }) {
-  const { busy, unlockRecipe, error } = useGame();
+  const checkout = useCheckout(save);
+  const { busy, error } = useGame();
   const [assets, artError] = useAssets(artwork);
   const [loaded, fontError] = useFonts(fonts);
   const { width, height } = useWindowDimensions();
@@ -168,7 +172,8 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
   const price = rule?.kind === 'purchase' ? rule.cost : 0;
   const acquired = screen?.type === 'acquired';
   const confirm = screen?.type === 'confirm';
-  const disabled = busy || save.cash < price;
+  const adPrice = offer(save, 'recipe', price);
+  const disabled = busy || (save.cash < price && adPrice === undefined);
   const visible = recipeIds.filter(id => {
     const owned = state.unlocked.includes(id);
     return filter === '전체' || (filter === '보유' && owned) || (filter === '미해금' && !owned);
@@ -178,8 +183,10 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
     pending.current = true;
     setFailed(false);
     try {
-      if (await unlockRecipe(screen.id)) setScreen({ type: 'acquired', id: screen.id });
-      else setFailed(true);
+      if (await checkout.buy({ target: 'recipe', id: screen.id })) setScreen({
+        type: 'acquired', id: screen.id, paid: save.cash - useGame.getState().save!.cash,
+      });
+      else setFailed(!!useGame.getState().error);
     } finally { pending.current = false; }
   };
   const [listHeight, setListHeight] = useState(0);
@@ -228,9 +235,10 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
                 const active = state.active.includes(id);
                 const locked = !owned && unlock.kind === 'purchase';
                 const enough = unlock.kind === 'purchase' && save.cash >= unlock.cost;
+                const hasOffer = locked && offer(save, 'recipe', unlock.cost) !== undefined;
                 const label = owned ? active ? '판매 중' : '보유'
-                  : locked ? enough ? '구매 가능' : '자금 부족' : '잠금';
-                const badge = owned ? art.badge_green : locked ? enough ? art.badge_yellow : art.badge_red : art.badge_neutral;
+                  : locked ? hasOffer ? '광고 할인' : enough ? '구매 가능' : '자금 부족' : '잠금';
+                const badge = owned ? art.badge_green : locked ? enough || hasOffer ? art.badge_yellow : art.badge_red : art.badge_neutral;
                 const inspect = () => setScreen({ type: locked ? 'confirm' : 'detail', id });
                 const progress = unlock.kind === 'mastery' && !owned ? Math.min(1, Math.max(
                   masteryProgress(save, unlock.metric) / unlock.count,
@@ -268,12 +276,13 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
         <View style={styles.footer}>
           {confirm ? <>
             <Button source={ui.cancel} style={{ flexGrow: 0.74 }} disabled={busy} onPress={goBack}>취소</Button>
-            <Button source={ui.buy} disabledSource={ui.disabled} light disabled={disabled} onPress={buy}>해금하기</Button>
+            <Button source={ui.buy} disabledSource={ui.disabled} light disabled={disabled} onPress={buy}>{adPrice === undefined ? '해금하기' : '광고 할인 · 해금하기'}</Button>
           </> : screen ? <Button source={ui.apply} light onPress={goBack}>레시피 목록으로 돌아가기</Button>
             : <Button source={ui.apply} light onPress={goBack}>닫기</Button>}
         </View>
       </View>
     </SafeAreaView>
+    {checkout.prompt}
   </Modal>;
 }
 

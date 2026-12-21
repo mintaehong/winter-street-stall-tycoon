@@ -1,3 +1,4 @@
+import { itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
 import { readNews } from '../src/engine/news';
 import { newsText } from '../src/features/newsText';
 import { events } from '../src/config/events';
@@ -1146,7 +1147,8 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
       hold = new Promise<void>(resolve => { release = resolve; });
       state().suspend();
       await new Promise(resolve => setImmediate(resolve));
-      const pending = state().close();
+      if (cash === 29999) assert.equal(state().rescue?.unpaid, 1);
+      const pending = state().close(state().rescue ? 'decline' : undefined);
       assert.equal(await state().close(), false);
       assert.equal(disk, before);
       release();
@@ -1174,7 +1176,7 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
         assert.deepEqual(decodeGame(disk).titles, titles);
         const fresh: Save = decodeGame(disk).save!;
         assert.ok(fresh.runId && fresh.runId !== closed.save?.runId);
-        assert.deepEqual(fresh, JSON.parse(JSON.stringify({ ...newGame(character), eventDay: 1, runId: fresh.runId })));
+        assert.deepEqual(fresh, JSON.parse(JSON.stringify(prepareSupport({ ...newGame(character)!, eventDay: 1, runId: fresh.runId }))));
       }
     }
     const fixture = promotionFixture(4);
@@ -1189,6 +1191,43 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
     assert.equal(await state().close(), false);
     assert.ok(await state().next());
     assert.equal(todayPromotion(decodeGame(disk).save!)?.multiplierBonus, .1);
+
+    // DEV-014: the async write lock covers both the reward and its receipt.
+    await state().create(character);
+    fail = true;
+    assert.equal(await state().claim(), false);
+    assert.equal(state().save!.attendance, undefined);
+    fail = false;
+    assert.deepEqual(await Promise.all([state().claim(), state().claim()]), [true, false]);
+    const claimed = decodeGame(disk).save!.attendance!;
+    assert.equal(claimed.step, 1);
+    const richBag = { ...claimed, grants: 1, bag: { fame: 2 } };
+    useGame.setState({ save: { ...state().save!, attendance: richBag, support: { purchased: { fame: 4 } } } });
+    await state().create(character);
+    assert.deepEqual(decodeGame(disk).save!.attendance, richBag);
+    assert.equal(state().save!.support?.purchased, undefined);
+    assert.equal(await state().claim(), false);
+    const ready = { ...state().save!, cash: 4500 };
+    useGame.setState({ save: ready });
+    const adOrder = { target: 'ingredients', order: { batter: 1 } } as const;
+    assert.ok(await state().checkout(ready, adOrder, 'completed'));
+    assert.equal(await state().checkout(ready, adOrder, 'completed'), false);
+    assert.equal(state().save!.cash, 500);
+    state().start();
+    state().suspend();
+    assert.ok(await state().crisis('supply', 'cream', 'completed'));
+    assert.equal(decodeGame(disk).shift?.ingredients.cream, 50);
+    assert.equal(await state().crisis('supply', 'cream', 'completed'), false);
+    assert.equal(await state().close(), false);
+    assert.equal(state().rescue?.waiver, 0);
+    fail = true;
+    assert.equal(await state().close('grant'), false);
+    assert.equal(state().save?.attendance?.grants, 1);
+    fail = false;
+    assert.ok(await state().close('grant'));
+    assert.equal(decodeGame(disk).save?.attendance?.grants, 0);
+    assert.equal(decodeGame(disk).save?.phase, 'settlement');
+    assert.equal(await state().close('grant'), false);
   } finally {
     if (original) require.cache[path] = original;
     else delete require.cache[path];
@@ -2459,4 +2498,213 @@ test('DEV-013.1: influencer outcome updates the same item, notifies once and pre
   assert.equal(history.length, 1);
   assert.equal(history[0]?.result, 'earned');
   assert.equal(history[0]?.event.remaining, 0);
+});
+
+test('DEV-014: shop and general ad decisions persist, refresh once per period and day', () => {
+  let save = prepareSupport(makeSave(), () => 0.1);
+  for (let day = 1; day <= 300; day++) {
+    const old = save.support!.shop!;
+    save = prepareSupport({ ...save, day, year: Math.ceil(day / 60) }, () => 0.1);
+    const shop = save.support!.shop!;
+    assert.equal(new Set(shop.goods).size, 2);
+    assert.equal(shop.refresh, 1 + 30 * Math.ceil(day / 30));
+    if (day > 1 && (day - 1) % 30 === 0) assert.notDeepEqual(shop.goods, old.goods);
+    else assert.deepEqual(shop.goods, old.goods);
+    const reload = decodeGame(encodeGame(save, {})).save!;
+    assert.equal(prepareSupport(reload, () => assert.fail()), reload);
+    assert.equal(reload.support?.offers?.day, day);
+    assert.equal(offer(reload, 'ingredients', 5000), undefined);
+  }
+  const risky = { ...save, cash: 14999, day: 1 };
+  assert.equal(offer(risky, 'ingredients', 5000), 4000);
+  assert.equal(offer({ ...risky, cash: 15000 }, 'ingredients', 5000), undefined);
+  assert.equal(offer({ ...risky, cash: 3999 }, 'ingredients', 5000), undefined);
+  assert.equal(offer({ ...risky, cash: 4000 }, 'ingredients', 5000), 4000);
+  const normal = prepareSupport(makeSave(), () => 0.0999);
+  assert.equal(offer(normal, 'ingredients', 5000), 4000);
+});
+
+test('DEV-014: ads discount actual orders, equipment, expansion and recipe, no transferable coupon', () => {
+  const s = prepareSupport({ ...makeSave(), cash: 600000 }, () => 0);
+  const sale = drawEvent(s, 0.65);
+  const cart = { target: 'ingredients', order: { batter: 1, beans: 1 } } as const;
+  assert.equal(purchase(sale, cart, 'failed'), sale);
+  assert.equal(purchase(sale, cart, 'declined'), sale);
+  const regular = purchase(sale, cart, 'normal');
+  const bought = purchase(sale, cart, 'completed');
+  assert.equal(regular.cash, s.cash - 9000);
+  assert.equal(bought.cash, s.cash - 7200);
+  assert.equal(bought.ingredientLots!.batter.at(-1)!.value, 3200);
+  assert.equal(bought.ingredientLots!.beans.at(-1)!.value, 4000);
+  assert.equal(purchase(bought, cart, 'completed').cash, bought.cash - 7200);
+  assert.equal(purchase(bought, cart, 'normal').cash, bought.cash - 9000);
+  assert.equal(purchase(drawEvent(s, 0.99), cart, 'completed').cash, s.cash);
+  const expanded = purchase(s, { target: 'expansion', from: 1, to: 2 }, 'completed');
+  assert.equal(expanded.cash, s.cash - 135000);
+  assert.equal(expanded.expansions[0]?.cost, 135000);
+  const equip = { target: 'equipment', quote: equipmentQuote(expanded) } as const;
+  const installed = purchase(expanded, equip, 'completed');
+  assert.equal(installed.equipment[1]?.price, 40000);
+  assert.equal(purchase(installed, equip, 'completed'), installed);
+  const recipe = { target: 'recipe', id: 'chocolate' } as const;
+  const unlocked = purchase(installed, recipe, 'completed');
+  assert.equal(unlocked.cash, installed.cash - 21000);
+  assert.equal(unlocked.prepSpending?.investment, 196000);
+  assert.equal(purchase(unlocked, recipe, 'completed'), unlocked);
+  assert.equal(unlocked.support?.log?.length, 3);
+  assert.equal(unlocked.support?.purchased, undefined);
+  const noOffer = prepareSupport({ ...s, support: undefined }, () => 0.9);
+  assert.equal(purchase(noOffer, recipe, 'completed'), noOffer);
+  assert.equal(offer({ ...noOffer, cash: 161000 }, 'expansion', 150000), 135000);
+});
+
+test('DEV-014: attendance uses real dates, skips days, loops and spends paid stock first', () => {
+  let save = prepareSupport(makeSave(), () => 0.99);
+  const start = save.cash;
+  for (const day of [1, 2, 8, 9, 10, 12, 30]) {
+    const date = '2026-01-' + String(day).padStart(2, '0');
+    save = claimAttendance(save, date, () => 0);
+    save = decodeGame(encodeGame(save, {})).save!;
+    assert.equal(claimAttendance(save, date, () => assert.fail()), save);
+  }
+  assert.equal(save.cash, start + 12000);
+  assert.equal(save.attendance?.step, 7);
+  assert.equal(save.attendance?.grants, 1);
+  assert.equal(save.attendance?.bag.sns, 2);
+  assert.equal(claimAttendance(save, '2026-01-01'), save);
+  assert.equal(claimAttendance(save, '2026-02-01').attendance?.step, 1);
+  assert.equal(buyItem(save, 'fame'), save);
+  const first = buyItem(save, 'sns');
+  const refreshed = prepareSupport({ ...first, day: 31 }, () => 0.99);
+  const stocked = buyItem(refreshed, 'sns');
+  assert.equal(stocked.cash, save.cash - 20000);
+  const active = useItem(stocked, 'sns');
+  assert.equal(active.attendance?.bag.sns, 2);
+  assert.equal(active.support?.purchased?.sns, 1);
+  assert.equal(useItem(active, 'sns'), active);
+  assert.equal(useItem({ ...active, day: 34 }, 'sns').support?.purchased?.sns, 0);
+  const last = { ...active, day: 300, year: 5 };
+  const ended = settle(last, startShift(last));
+  assert.deepEqual(ended.support?.purchased, {});
+  assert.equal(ended.attendance?.bag.sns, 2);
+  assert.equal(claimAttendance(ended, '2026-02-01'), ended);
+});
+
+test('DEV-014: boosters stack with events, respect 3 days and leave fame penalties untouched', () => {
+  const base = drawEvent({ ...makeSave(), day: 60, support: { purchased: { sns: 1, fame: 2 } } }, 0);
+  const boosted = useItem(useItem(base, 'sns'), 'fame');
+  assert.equal(boosted.support?.until?.fame, 62);
+  for (const id of ['sns', 'fame'] as const) {
+    assert.equal(itemDaysLeft(base, id), 0);
+    assert.equal(itemDaysLeft(boosted, id), 3);
+    assert.equal(itemDaysLeft({ ...boosted, day: 62 }, id), 1);
+    assert.equal(itemDaysLeft({ ...boosted, day: 63 }, id), 0);
+  }
+  assert.equal(useItem(boosted, 'fame'), boosted);
+  const visits = (s: Save) => forecastShift(s).periods.reduce((sum, p) => sum + p.expected, 0);
+  for (const day of [60, 61, 62, 63]) {
+    const s = { ...boosted, day, year: Math.ceil(day / 60) };
+    assert.ok(Math.abs(visits(s) / visits({ ...s, support: undefined }) - (day < 63 ? 1.3 : 1)) < 1e-8);
+    const shift = startShift(s);
+    Object.assign(shift.stats, { visits: 50, buyers: 8, sold: 24 });
+    const fame = settle(s, shift).history.at(-1)!.fame!;
+    assert.equal(fame.gain, day < 63 ? 3 : 2);
+    assert.equal(fame.loss, 2);
+  }
+});
+
+test('DEV-014: preservation reorders lots without restoring expired stock, supply capped and persisted', () => {
+  const save: Save = { ...makeSave(), day: 30, cash: 200000, support: { purchased: { preserve: 2 } },
+    ingredients: { batter: 3, beans: 0, cream: 0 }, ingredientLots: {
+      batter: [29,30,31].map(usableThrough => ({ usableThrough, quantity: 1, value: 100 })), beans: [], cream: [],
+    } };
+  const once = useItem(save, 'preserve');
+  const twice = useItem(once, 'preserve');
+  assert.deepEqual(twice.ingredientLots?.batter.map(l => l.usableThrough), [29,34,35]);
+  assert.deepEqual(buyIngredients(twice, 'batter').ingredientLots?.batter.map(l => l.usableThrough), [29,32,34,35]);
+  const empty: Save = { ...save, ingredients: { batter: 0, beans: 0 }, ingredientLots: undefined };
+  assert.equal(useItem(empty, 'preserve'), empty);
+  assert.equal(crisisReward(save, undefined, 'extension', undefined, 'declined'), undefined);
+  const ext = crisisReward(save, undefined, 'extension', undefined, 'completed')!.save;
+  assert.deepEqual(ext.ingredientLots?.batter.map(l => l.usableThrough), [29,31,32]);
+  assert.equal(crisisReward({ ...save, support: ext.support }, undefined, 'extension', undefined, 'completed'), undefined);
+  assert.ok(crisisReward({ ...ext, day: 31 }, undefined, 'extension', undefined, 'completed'));
+  assert.deepEqual(shortages({ ...save, ingredients: { batter: 240, beans: 0 } }), []);
+  assert.equal(crisisReward(save, undefined, 'supply', 'beans', 'failed'), undefined);
+  const grant = crisisReward(ext, startShift(ext), 'supply', 'beans', 'completed')!;
+  const restored = decodeGame(encodeGame(grant.save, {}, grant.shift));
+  assert.equal(restored.shift!.ingredients.beans, 50);
+  assert.equal(restored.shift!.ingredientLots.beans[0]?.value, 0);
+  assert.equal(crisisReward(restored.save!, restored.shift, 'supply', 'cream', 'completed'), undefined);
+  assert.ok(crisisReward({ ...restored.save!, day: 31 }, undefined, 'supply', 'cream', 'completed'));
+});
+
+test('DEV-014: upkeep rescue once a winter, exact shortfall grant and day 300 survival', () => {
+  const poor = { ...makeSave(), cash: 4999 };
+  assert.equal(finish(poor, startShift(poor)).closed?.endReason, 'bankrupt');
+  const s = { ...poor, cash: 5000 };
+  const shift = startShift(s);
+  assert.equal(finish(s, shift).options?.waiver, 5000);
+  const waived = finish(s, shift, 'waiver').closed!;
+  assert.equal(waived.phase, 'settlement');
+  assert.equal(waived.history[0]?.expenses?.upkeep, 0);
+  const again = { ...s, support: waived.support, day: 31 };
+  assert.equal(finish(again, startShift(again)).closed?.endReason, 'bankrupt');
+  const next = { ...again, day: 61, year: 2, cash: 8000 };
+  assert.equal(finish(next, startShift(next)).options?.waiver, 5000);
+  const last: Save = { ...poor, day: 300, year: 5, attendance: {
+    step: 7, grants: 2, bag: {}, date: '2026-10-03', reward: 'grant',
+  } };
+  const shortage = finish(last, startShift(last)).options!;
+  assert.equal(shortage.waiver, 0);
+  assert.equal(shortage.unpaid, 25001);
+  const saved = finish(last, startShift(last), 'grant').closed!;
+  assert.equal(saved.endReason, 'survived');
+  assert.equal(saved.attendance?.grants, 1);
+  assert.equal(saved.history[0]?.cashFlow?.grant, shortage.unpaid);
+  assert.equal(saved.history[0]?.cashFlow?.failureRefund, 0);
+  assert.equal(saved.cash, 0);
+  assert.equal(saved.history[0]?.payment?.unpaid, 0);
+});
+
+test('DEV-014: attendance cash, item expense and grant reconcile without changing sale revenue', () => {
+  const start = prepareSupport({ ...makeSave(), cash: 5000 }, () => 0);
+  const paid = buyItem(claimAttendance(start, '2026-12-21'), 'preserve');
+  const save: Save = { ...paid, attendance: { ...paid.attendance!, grants: 1 } };
+  const closed = finish(save, startShift(save), 'grant').closed!;
+  const summary = report(closed, 1);
+  assert.equal(summary.opening, 5000);
+  assert.equal(summary.attendance, 1000);
+  assert.equal(summary.otherInvestment, 3000);
+  assert.equal(summary.investment, 0);
+  assert.equal(summary.grants, 7000);
+  assert.equal(summary.revenue, 0);
+  assert.equal(summary.refunds, 0);
+  assert.equal(summary.cash, 0);
+});
+
+test('DEV-014: rescue accounts for outstanding wages and the full upfront upkeep', () => {
+  const save = { ...makeSave(), cash: 6000 };
+  const shift = { ...startShift(save), openingUpkeep: 7000, openingWages: 1001 };
+  assert.equal(finish(save, shift).closed?.endReason, 'bankrupt');
+  const eligible = { ...shift, cash: 6001 };
+  assert.equal(finish(save, eligible).options?.waiver, 7000);
+  const closed = finish(save, eligible, 'waiver').closed!;
+  assert.equal(closed.history[0]?.expenses?.employeeWages, 1001);
+  assert.equal(closed.history[0]?.payment?.unpaid, 0);
+  assert.equal(closed.support?.log?.[0]?.amount, 7000);
+});
+
+test('DEV-014: each product sells once per rotation even after consumption and reload', () => {
+  const base = prepareSupport({ ...makeSave(), cash: 100000 }, () => 0.99);
+  const sold = buyItem(base, 'sns');
+  assert.equal(buyItem(sold, 'sns'), sold);
+  const restored = decodeGame(encodeGame(useItem(sold, 'sns'), {})).save!;
+  const day30 = prepareSupport({ ...restored, day: 30 });
+  assert.equal(buyItem(day30, 'sns'), day30);
+  const both = buyItem(day30, 'preserve');
+  assert.equal(both.cash, 87000);
+  assert.deepEqual(both.support?.shop?.sold, ['sns', 'preserve']);
+  const day31 = prepareSupport({ ...both, day: 31 }, () => 0.99);
+  assert.equal(buyItem(day31, 'sns').cash, 77000);
 });

@@ -1,3 +1,5 @@
+import { offer } from '../engine/items';
+import { useCheckout } from './Rewards';
 import { landscapeArt } from '../components/landscapeArt';
 import { MenuRibbon } from '../components/MenuRibbon';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +17,8 @@ import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 
 export function StallManager({ save, close }: { save: Save; close: () => void }) {
-  const { purchaseEquipment, expand, busy, error } = useGame();
+  const { buy, prompt } = useCheckout(save);
+  const { busy, error } = useGame();
   const [approval, setApproval] = useState<Save>();
   const [message, setMessage] = useState('');
   const [quote, setQuote] = useState<ReturnType<typeof equipmentQuote>>();
@@ -26,6 +29,8 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
   const [planned, setPlanned] = useState(0);
   const preview = expansionPreview(save, planned);
   const next = preview?.next;
+  const expansionAd = next && offer(save, 'expansion', next.cost);
+  const equipmentAd = offer(save, 'equipment', grill.price);
   const now = dailyExpenses(save);
   const after = preview?.expenses;
   const cash = preview?.afterExpansion ?? save.cash;
@@ -74,14 +79,14 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
             ? won(preview.shortfall) + ' 부족' : won(preview.surplus) + ' 여유'}</Note>
           <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
             <Button secondary disabled={busy} onPress={cancel}>확장 보류</Button>
-            <Button disabled={busy || cash < 0} onPress={async () => {
+            <Button disabled={busy || (cash < 0 && expansionAd === undefined)} onPress={async () => {
               if (useGame.getState().save !== save) return;
-              if (await expand(current.level, next.level)) {
+              if (await buy({ target: 'expansion', from: current.level, to: next.level })) {
                 setApproval(undefined);
                 setPlanned(0);
                 setMessage('Lv.' + next.level + ' ' + next.name + ' 확장 완료');
               }
-            }}>{won(next.cost)} 결제하고 Lv.{next.level} 확장 확정</Button>
+            }}>{expansionAd !== undefined ? '광고 할인 · ' + won(expansionAd) + ' 확장 검토' : won(next.cost) + ' 결제하고 Lv.' + next.level + ' 확장 확정'}</Button>
           </View>
         </> : <ScrollView key="management" style={{ flex: 1 }} contentContainerStyle={{ gap: 8 }}>
           {!!message && <Note>{message}</Note>}
@@ -102,14 +107,14 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
             {quote && approval === save ? <>
               <Button disabled={busy} onPress={async () => {
                 if (useGame.getState().save !== save) return;
-                if (await purchaseEquipment(quote)) {
+                if (await buy({ target: 'equipment', quote })) {
                   setMessage(quote.position + '번 붕어빵 틀 설치 완료');
                   setQuote(undefined);
                   setApproval(undefined);
                 }
-              }}>{won(grill.price)} 결제하고 {quote.position}번에 설치</Button>
+              }}>{equipmentAd !== undefined ? '광고 할인 · ' + won(equipmentAd) + ' 설치 검토' : won(grill.price) + ' 결제하고 ' + quote.position + '번에 설치'}</Button>
               <Button secondary disabled={busy} onPress={() => { setApproval(undefined); setQuote(undefined); }}>취소</Button>
-            </> : <Button disabled={busy || remaining < 0} onPress={() => {
+            </> : <Button disabled={busy || (remaining < 0 && equipmentAd === undefined)} onPress={() => {
               setMessage(''); setApproval(save); setQuote(equipmentQuote(save));
             }}>붕어빵 틀 구매 검토</Button>}
           </> : <Note>{next ? '추가 설치하려면 가게를 확장하세요.' : '모든 설치 공간을 사용 중입니다.'}</Note>}
@@ -129,5 +134,6 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
         </ScrollView>}
       </View>
     </SafeAreaView>
+    {prompt}
   </Modal>;
 }

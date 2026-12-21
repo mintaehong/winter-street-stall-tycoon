@@ -1,3 +1,5 @@
+import { offer } from '../engine/items';
+import { useCheckout, CrisisButton } from './Rewards';
 import { delayed } from '../engine/events';
 import { landscapeArt } from '../components/landscapeArt';
 import { useState } from 'react';
@@ -7,7 +9,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { balance, ingredientKeys, ingredientLabels, type Ingredient } from '../config/balance';
 import { packageKg, storage, ingredientOrderCost, ingredientPrices, ingredientWeek, nearestExpiration } from '../engine/game';
 import { recipes } from '../config/progression';
-import { recipeArt, recipePackAssets } from '../components/recipeArt';
+import { packageImage, packages } from '../components/packageImage';
+import { recipePackAssets } from '../components/recipeArt';
 import { recipeState } from '../engine/progression';
 import { useGame } from '../stores/game';
 import { won } from '../components/ui';
@@ -35,12 +38,9 @@ const art = {
   clock: require('../../assets/pocha/ingredients/icon_clock.png'),
   warning: require('../../assets/pocha/ingredients/icon_warning.png'),
   success: require('../../assets/pocha/ingredients/icon_success.png'),
-  batter: require('../../assets/pocha/ingredients/batter_5kg.png'),
-  beans: require('../../assets/pocha/ingredients/red_bean_3kg.png'),
-  cream: require('../../assets/pocha/ingredients/custard_1kg.png'),
+  ...packages,
 };
 const emptyOrder = (): IngredientOrder => ({});
-export const packageImage = (id: Ingredient) => id === 'batter' || id === 'beans' || id === 'cream' ? art[id] : recipeArt(id)?.pack;
 const tabs = ['재료 주문', '보유 재고'] as const;
 const weight = (ingredient: Ingredient, quantity: number) => packageKg(ingredient) * quantity / balance.fish.purchaseLot;
 const kg = (value: number) => Number(value.toFixed(2)) + 'kg';
@@ -67,7 +67,8 @@ function Frame({ source, cover = false }: { source: ImageSourcePropType; cover?:
 
 export function IngredientShop({ save, onClose }: { save: Save; onClose: () => void }) {
   const [assets, assetError] = useAssets(artwork);
-  const { orderIngredients, busy, error } = useGame();
+  const { buy, prompt } = useCheckout(save);
+  const { busy, error } = useGame();
   const [tab, setTab] = useState<typeof tabs[number]>('재료 주문');
   const [cart, setCart] = useState(emptyOrder);
   const [receipt, setReceipt] = useState('');
@@ -88,7 +89,9 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
   const { used: storageKg, ordered: orderKg, max, remaining } = storage(save, cart);
   const shopping = tab === '재료 주문';
   const shortCash = orderTotal > save.cash;
-  const canOrder = remaining >= 0 && !busy && orderCount > 0 && !shortCash;
+  const adPrice = offer(save, 'ingredients', orderTotal);
+  const canOrder = remaining >= 0 && !busy && orderCount > 0 && (!shortCash || adPrice !== undefined) &&
+    !availableKeys.some(id => cart[id] && delayed(save, id));
 
   function adjust(ingredient: Ingredient, delta: number) {
     setReceipt('');
@@ -96,9 +99,9 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
   }
 
   async function purchase() {
-    if (await orderIngredients(cart)) {
+    if (await buy({ target: 'ingredients', order: cart })) {
       setCart(emptyOrder());
-      setReceipt(orderCount + '봉을 주문했어요.');
+      setReceipt(orderCount + '봉 · ' + won(save.cash - useGame.getState().save!.cash) + ' 결제 완료');
     }
   }
 
@@ -106,7 +109,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
     setReceipt('');
     setCart(previous => {
       const next = { ...previous };
-      for (const ingredient of short) next[ingredient] = Math.max(next[ingredient] ?? 0, 1);
+      for (const ingredient of short) if (!delayed(save, ingredient)) next[ingredient] = Math.max(next[ingredient] ?? 0, 1);
       return next;
     });
     setTab('재료 주문');
@@ -253,6 +256,7 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
                   </View>
                   <Label style={styles.productionNote}>모든 맛은 반죽을 함께 써요.</Label>
                 </View>}
+            <CrisisButton save={save} />
             {shopping ? <View style={styles.checkout}>
               <Frame source={art.paper} />
               <Label bold style={{ textAlign: 'center', fontSize: 17 }}>주문 요약</Label>
@@ -281,9 +285,9 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
               <Frame source={landscapeArt.storage_warning} />
               <Label accessibilityLiveRegion="polite" bold style={[styles.footerNote, (remaining < 0 || shortCash) && styles.red]}>
                 {remaining < 0 ? '! 보관 용량 ' + kg(-remaining) + ' 초과' : remaining === 0 ? '보관 한도 도달' : '남은 용량 ' + kg(remaining)}
-                {shortCash ? ' · 자금 ' + won(orderTotal - save.cash) + ' 부족' : ''}
+                {adPrice !== undefined && canOrder ? ' · 광고 적용 시 ' + won(adPrice) : shortCash ? ' · 자금 ' + won(orderTotal - save.cash) + ' 부족' : ''}
               </Label>
-              {(remaining < 0 || shortCash) && <Label style={styles.footerNote}>{storageKg > max
+              {(remaining < 0 || (shortCash && !canOrder)) && <Label style={styles.footerNote}>{storageKg > max
                 ? '기존 재료는 유지됩니다. 재고를 사용해 공간을 확보하세요.' : '주문 수량을 줄여 주세요.'}</Label>}
             </View>}
             {(receipt || error) && shopping && <Label accessibilityLiveRegion="polite" style={[styles.receipt, error ? styles.red : styles.green]}>
@@ -295,12 +299,13 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
               accessibilityState={{ disabled: shopping && !canOrder }} onPress={shopping ? () => void purchase() : shopForShortages}
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
               <Frame source={shopping && !canOrder ? landscapeArt.order_disabled : art.action} />
-              <Label bold numberOfLines={1} adjustsFontSizeToFit style={[styles.actionText, compact && { fontSize: 15 }]}>{shopping ? '주문하기' : short.length ? '부족한 재료 주문하기' : '재료 주문 열기'}</Label>
+              <Label bold numberOfLines={1} adjustsFontSizeToFit style={[styles.actionText, compact && { fontSize: 15 }]}>{shopping ? adPrice !== undefined && canOrder ? '광고 할인 · 주문하기' : '주문하기' : short.length ? '부족한 재료 주문하기' : '재료 주문 열기'}</Label>
             </Pressable>
           </View></View>
         </View>
       </SafeAreaView>
     </SafeAreaProvider>
+    {prompt}
   </Modal>;
 }
 

@@ -1,3 +1,4 @@
+import { items, discounted } from '../config/items';
 import { closeNews } from './news';
 import { events } from '../config/events';
 import { afterEvent, delayed, eventTraffic, visiting } from './events';
@@ -63,12 +64,13 @@ export function storage(save: Save, order: IngredientOrder = {}) {
   return { max, used: used / fish.purchaseLot, ordered, remaining: remaining / fish.purchaseLot };
 }
 
-export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
+export function buyIngredientOrder(save: Save, order: IngredientOrder, ad = false): Save {
   if (save.phase !== 'prep' || !Object.entries(order).every(([key, quantity]) =>
     ingredientKeys.includes(key as Ingredient) && Number.isSafeInteger(quantity) && quantity >= 0 &&
     (quantity === 0 || (ingredientAllowed(save, key as Ingredient) && !delayed(save, key as Ingredient))))) return save;
   if (storage(save, order).remaining < 0) return save;
-  const cost = ingredientOrderCost(save, order);
+  const normal = ingredientOrderCost(save, order);
+  const cost = ad ? discounted(normal, 'ingredients') : normal;
   if (!Number.isSafeInteger(cost) || cost === 0 || save.cash < cost) return save;
   const prices = ingredientPrices(save);
   const lots = stockLots(save);
@@ -81,14 +83,15 @@ export function buyIngredientOrder(save: Save, order: IngredientOrder): Save {
     if (quantity === 0) continue;
     const usableThrough = save.day + fish.shelfLifeDays[ingredient] - 1;
     cumulative += quantity * prices[ingredient];
-    const charge = Math.round(cumulative * (1 - titleEffect(save, 'comebackCapital')));
+    const subtotal = Math.round(cumulative * (1 - titleEffect(save, 'comebackCapital')));
+    const charge = ad ? discounted(subtotal, 'ingredients') : subtotal;
     const batch = { quantity, value: charge - paid, usableThrough };
     paid = charge;
     const batches = lots[ingredient] ?? [];
     const existing = batches.at(-1);
     ingredientLots[ingredient] = existing?.usableThrough === usableThrough && existing.value * quantity === batch.value * existing.quantity
       ? [...batches.slice(0, -1), { ...batch, quantity: existing.quantity + quantity, value: existing.value + batch.value }]
-      : [...batches, batch];
+      : [...batches, batch].sort((a, b) => a.usableThrough - b.usableThrough);
     ingredients[ingredient] = (ingredients[ingredient] ?? 0) + quantity;
   }
   return {
@@ -107,7 +110,7 @@ export function ingredientPrices(save: Save) {
   return prices;
 }
 
-function stockLots(save: Save): IngredientLots {
+export function stockLots(save: Save): IngredientLots {
   if (save.ingredientLots) return save.ingredientLots;
   const lots: IngredientLots = { batter: [], beans: [], cream: [] };
   for (const ingredient of ingredientKeys) {
@@ -202,7 +205,8 @@ function planVisits(save: Save, growth = influx(save)) {
     const from = Math.max(open, band.from);
     const to = Math.min(close, band.to);
     const hours = to - from;
-    return { label: band.label, from, to, expected: hours * band.perHour * demand * growth.multiplier * promotion * eventTraffic(save.event),
+    return { label: band.label, from, to, expected: hours * band.perHour * demand * growth.multiplier * promotion * eventTraffic(save.event)
+      * ((save.support?.until?.sns ?? 0) >= save.day ? 1 + items.sns.bonus / 100 : 1),
       startMs: (from - open) * msPerHour, spanMs: hours * msPerHour };
   });
 }
@@ -839,7 +843,7 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
-export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages)): Save {
+export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages), grant = 0): Save {
   if ((shift.runId && save.runId && shift.runId !== save.runId) || shift.influx.day !== save.day || save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.history.some(r => r.day === save.day)) return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
   const active = recipeState(save).active;
@@ -873,14 +877,15 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     waste: wasteBreakdown.burnt + wasteBreakdown.poorQuality + wasteBreakdown.unsold + wasteBreakdown.unfinished,
   };
   const { living, upkeep } = expenses;
-  const payment = payExpenses(shift.cash + refund, expenses);
+  const payment = payExpenses(shift.cash + refund + grant, expenses);
   const cash = payment.cashAfter;
   const bankrupt = payment.unpaid > 0;
   const ingredientPurchases = save.prepSpending?.ingredients ?? 0;
   const investment = save.prepSpending?.investment ?? 0;
-  const openingCash = save.cash + ingredientPurchases + investment;
-  const cashFlow = { openingCash, ingredientPurchases, investment, expansion: save.prepSpending?.expansion ?? 0, equipment: save.prepSpending?.equipment ?? 0, otherInvestment: 0,
-    failureRefund: payment.cashBefore - save.cash - stats.revenue, change: cash - openingCash };
+  const attendance = save.prepSpending?.attendance ?? 0;
+  const openingCash = save.cash + ingredientPurchases + investment - attendance;
+  const cashFlow = { ...(attendance ? { attendance } : {}), ...(grant ? { grant } : {}), openingCash, ingredientPurchases, investment, expansion: save.prepSpending?.expansion ?? 0, equipment: save.prepSpending?.equipment ?? 0, otherInvestment: save.prepSpending?.items ?? 0,
+    failureRefund: payment.cashBefore - grant - save.cash - stats.revenue, change: cash - openingCash };
   const expiredIngredientCost = save.expiredIngredients?.cost ?? 0;
   const production = Object.fromEntries(recipeIds.flatMap(id => {
     const { made = 0, failed = 0, best = 0 } = shiftMetrics?.[id] ?? {};
@@ -891,7 +896,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const fame = fameEnabled ? scoreDay({ ...save.fame, score: shift.influx.score }, save.day, {
     ...stats, made: metricsToday.reduce((n, row) => n + row.made, 0),
     failed: wasteBreakdown.burnt + wasteBreakdown.poorQuality,
-  }) : undefined;
+  }, (save.support?.until?.fame ?? 0) >= save.day ? 1 + items.fame.bonus / 100 : 1) : undefined;
   const runId = save.runId ?? shift.runId ?? createRunId();
   const result: Result = {
     bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
@@ -921,6 +926,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const phase = bankrupt ? 'runComplete' : settlementPhase(save.day);
   const growth = save.growth ?? { since: save.day + 1, recipes: {}, titles: {} };
   const next = closeNews(save, { ...save, runId, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+    ...(phase === 'runComplete' && save.support ? { support: { ...save.support, purchased: {}, until: {} } } : {}),
     event: phase === 'runComplete' ? undefined : afterEvent(save.event, shift.influencerSatisfied),
     ingredientValues: undefined, phase, career, finishedReserve, prepSpending: undefined,
     survivedDays: save.day - Number(bankrupt),

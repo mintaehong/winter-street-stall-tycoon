@@ -21,7 +21,7 @@ type DailyPerformance = {
   qualityCount?: number; qualitySum?: number;
 };
 
-export function scoreDay(state: Fame, day: number, performance: DailyPerformance) {
+export function scoreDay(state: Fame, day: number, performance: DailyPerformance, gainMultiplier = 1) {
   const { visits, buyers, sold, made, failed, qualityCount = 0, qualitySum = 0 } = performance;
   const eligible = buyers > 0 && sold > 0;
   const rate = visits ? buyers / visits : 0;
@@ -35,7 +35,7 @@ export function scoreDay(state: Fame, day: number, performance: DailyPerformance
   const qualityCarry = Math.max(0, accrued - quality);
   const failure = made + failed >= rules.minAttempts && failed / (made + failed) >= rules.failureRate
     ? -rules.failurePenalty : 0;
-  const gain = Math.min(rules.gainCap, sales + Math.max(service, 0) + quality);
+  const gain = Math.round(Math.min(rules.gainCap, sales + Math.max(service, 0) + quality) * gainMultiplier);
   const loss = Math.min(rules.lossCap, Math.abs(failure) + Math.max(0, -service));
   const start = state.score;
   const score = Math.max(0, Math.min(stages.at(-1)!.min, start + gain - loss));

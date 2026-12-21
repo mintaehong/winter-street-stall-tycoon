@@ -1,3 +1,4 @@
+import { discounted } from '../config/items';
 import { wage } from './staff';
 import { staffEnabled } from '../config/staff';
 import { grill, usedSpace } from '../config/equipment';
@@ -13,15 +14,16 @@ export function equipmentQuote(save: Save) {
   return { position, transaction: [save.runId, save.day, grill.type, position, grill.price].join('/') };
 }
 
-export function installGrill(save: Save, request: ReturnType<typeof equipmentQuote>): Save {
+export function installGrill(save: Save, request: ReturnType<typeof equipmentQuote>, ad = false): Save {
+  const price = ad ? discounted(grill.price, 'equipment') : grill.price;
   const { position, transaction } = equipmentQuote(save);
   if (save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays ||
-      save.history.some(row => row.day === save.day) || !(save.cash >= grill.price) ||
+      save.history.some(row => row.day === save.day) || !(save.cash >= price) ||
       position + grill.space - 1 > stallAt(save.stallLevel).maxCookingEquipment ||
       position !== request.position || transaction !== request.transaction ||
       save.equipment.some(item => item.position === position || item.transaction === transaction)) return save;
   const spending = save.prepSpending;
-  const item = { id: 'grill-' + position, type: grill.type, position, transaction, day: save.day, price: grill.price };
+  const item = { id: 'grill-' + position, type: grill.type, position, transaction, day: save.day, price };
   return { ...save, cash: save.cash - item.price, equipment: [...save.equipment, item],
     prepSpending: { ...spending, investment: (spending?.investment ?? 0) + item.price,
       equipment: (spending?.equipment ?? 0) + item.price } };
@@ -35,18 +37,20 @@ export function mandatoryExpenses(baseLiving: number, living: number, upkeep: nu
     total: living + upkeep + employeeWages + otherFixedCosts };
 }
 
-export function expandStall(save: Save, from: StallLevel, to: StallLevel): Save {
+export function expandStall(save: Save, from: StallLevel, to: StallLevel, ad = false): Save {
   const next = stalls.at(from);
+  if (!next) return save;
+  const cost = ad ? discounted(next.cost, 'expansion') : next.cost;
   if (save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.stallLevel !== from ||
-      !next || next.level !== to || !(save.cash >= next.cost) || save.history.some(r => r.day === save.day)) return save;
+      next.level !== to || !(save.cash >= cost) || save.history.some(r => r.day === save.day)) return save;
   const runId = save.runId ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-  const cashAfter = save.cash - next.cost;
+  const cashAfter = save.cash - cost;
   const entry = { id: runId + '-' + to, runId, day: save.day, year: operatingYear(save.day),
-    winterDay: winterDay(save.day), from, to, cost: next.cost, cashAfter };
+    winterDay: winterDay(save.day), from, to, cost, cashAfter };
   const spending = save.prepSpending;
   return { ...save, runId, cash: cashAfter, stallLevel: to, expansions: [...save.expansions, entry],
-    prepSpending: { ...spending, investment: (spending?.investment ?? 0) + next.cost,
-      expansion: (spending?.expansion ?? 0) + next.cost } };
+    prepSpending: { ...spending, investment: (spending?.investment ?? 0) + cost,
+      expansion: (spending?.expansion ?? 0) + cost } };
 }
 
 export function dailyExpenses(save: Save, day = save.day, upkeep = stallAt(save.stallLevel).upkeep,

@@ -1,3 +1,4 @@
+import { CrisisButton, RescueDialog } from './Rewards';
 import { landscapeArt as ui } from '../components/landscapeArt';
 import { recentCollection, staffStatus } from './staffStatus';
 import { ServiceArt } from '../components/ServiceArt';
@@ -369,6 +370,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
             <Text maxFontSizeMultiplier={1.25} style={[styles.pantryAmount, empty && { color: '#b62914' }]}>{ingredient === 'batter' && amount === 0 && hasReservedBatter ? '윗반죽 남음' : amount + '개'}</Text></View>
           </Pressable>;
         })}
+        <CrisisButton save={save} shift={shift} />
         </ScrollView>
       </View>
       <View style={{ flex: 1 }}>
@@ -409,6 +411,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
         </Pressable>
       </View>
     </View>
+    <RescueDialog />
     <RecipeToast ids={newRecipes} />
     {showCodex && <TitleCollectionPanel close={() => setShowCodex(false)} />}
   </ImageBackground>;

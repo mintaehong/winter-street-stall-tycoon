@@ -42,7 +42,7 @@ export type Expansion = {
   id: string; runId: string; day: number; year: number; winterDay: number;
   from: StallLevel; to: StallLevel; cost: number; cashAfter: number;
 };
-export type PrepSpending = { equipment?: number; ingredients?: number; investment?: number; expansion?: number };
+export type PrepSpending = { items?: number; attendance?: number; equipment?: number; ingredients?: number; investment?: number; expansion?: number };
 export type BundlePromotion = {
   runId: string; sourceDay: number; targetDay: number; closed: boolean; complete: boolean;
   buyers: number; discountedBuyers: number; eligibleBuyers: number; actualDiscount: number;
@@ -66,7 +66,7 @@ export type Result = DayStats & {
   operatingProfit?: number;
   expenses?: DailyMandatoryExpenses;
   payment?: ExpensePayment;
-  cashFlow?: { equipment?: number; openingCash: number; ingredientPurchases: number; investment: number; expansion?: number; otherInvestment?: number; failureRefund: number; change: number };
+  cashFlow?: { grant?: number; attendance?: number; equipment?: number; openingCash: number; ingredientPurchases: number; investment: number; expansion?: number; otherInvestment?: number; failureRefund: number; change: number };
   production?: Partial<Record<Flavor, { made: number; failed: number; best: number; discarded: number }>>;
   bankrupt?: boolean;
 };
@@ -78,6 +78,8 @@ export type Worker = Employee & {
   events: { index: number; at: number }[];
 };
 export type Save = {
+  support?: import('../engine/items').Support;
+  attendance?: import('../engine/items').Attendance;
   news?: import('../engine/news').News[];
   eventDay?: number;
   event?: import('../config/events').DailyEvent;

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ItemIcon } from '../components/ItemIcon';
+import { items as products } from '../config/items';
+import { itemDaysLeft } from '../engine/items';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { salesArt } from '../components/salesArt';
 import { events, type DailyEvent } from '../config/events';
@@ -8,7 +11,7 @@ import { winterDate } from '../engine/calendar';
 import { channels, type News } from '../engine/news';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
-import { packageImage } from './IngredientShop';
+import { packageImage } from '../components/packageImage';
 import { newsText } from './newsText';
 
 const images = {
@@ -56,7 +59,20 @@ function Graphic({ e, size }: { e: DailyEvent; size: number }) {
   return <View style={square(size)}>{content}</View>;
 }
 
-type Selection = { item: News; scale: number };
+const posts = {
+  sns: { title: '홍보 릴스 인기 폭발!', description: '갓 구운 붕어빵을 올린 릴스에 “여기 어디예요?” 댓글이 줄줄이 달렸어요!', label: '신규 고객 유입' },
+  fame: { title: '동네에 소문난 붕어빵집', description: '손님들이 친구를 태그하며 우리 가게를 추천하고 있어요!', label: '유명세 획득량' },
+};
+type Post = News | {
+  id: string; product: keyof typeof posts; channel: 'sns'; start: number; end: number;
+  event: { remaining: number }; read: true; result: 'applied';
+};
+
+function PostIcon({ item, size }: { item: Post; size: number }) {
+  return 'product' in item ? <ItemIcon id={item.product} size={size} /> : <Graphic e={item.event} size={size} />;
+}
+
+type Selection = { item: Post; scale: number };
 function Detail({ item, scale: s }: Selection) {
   const { event: e, result } = item;
   const [visible, setVisible] = useState(false);
@@ -66,9 +82,11 @@ function Detail({ item, scale: s }: Selection) {
   useEffect(() => {
     if (visible && !item.read && !busy && !error) void read(item.id);
   }, [visible, item, busy, error, read]);
-  const { title, description, label, value } = newsText(item);
+  const { title, description, label, value } = 'product' in item
+    ? { ...posts[item.product], value: '+' + products[item.product].bonus + '%' }
+    : newsText(item);
   const ended = !e.remaining;
-  const tone = ended || result === 'pending' ? muted : events[e.kind].positive ? '#37733d' : '#a94631';
+  const tone = ended || result === 'pending' ? muted : ('product' in item || events[item.event.kind].positive) ? '#37733d' : '#a94631';
   return <View onLayout={() => setVisible(true)} style={{ flex: 1, paddingHorizontal: 21*s }}>
     <View style={[row, { height: 38*s, justifyContent: 'space-between' }]}>
       <Text style={font(14*s, muted)}>{channels[item.channel]}</Text>
@@ -76,7 +94,7 @@ function Detail({ item, scale: s }: Selection) {
     </View>
     <View style={[row, { height: 82*s, gap: 15*s }]}>
       <View style={[center, { width: 90*s, height: 82*s, backgroundColor: '#f9dba0', borderRadius: 14*s, borderColor: '#c99453', borderWidth: 1 }]}>
-        <Graphic e={e} size={72*s} />
+        <PostIcon item={item} size={72*s} />
       </View>
       <View style={{ flex: 1, gap: 6*s }}>
         <Text adjustsFontSizeToFit numberOfLines={1} style={font(25*s)}>{title}</Text>
@@ -98,7 +116,14 @@ function Detail({ item, scale: s }: Selection) {
 
 export function Phone({ save, close }: { save: Save; close(): void }) {
   const [s, setScale] = useState(0);
-  const news = save.news ?? [];
+  const news: Post[] = [...(save.news ?? [])];
+  for (const product of ['sns', 'fame'] as const) {
+    const remaining = itemDaysLeft(save, product);
+    if (!remaining) continue;
+    const end = save.day + remaining - 1;
+    news.push({ id: 'item-' + product, product, channel: 'sns', start: end - products[product].days + 1,
+      end, event: { remaining }, read: true, result: 'applied' });
+  }
   const active = news.filter(n => n.event.remaining);
   const past = news.filter(n => !n.event.remaining);
   const unreadPast = past.filter(n => !n.read).length;
@@ -106,19 +131,21 @@ export function Phone({ save, close }: { save: Save; close(): void }) {
   const selected = news.find(n => n.id === id);
   // Two headings and four cards fit the 278pt inbox at design size.
   const cardHeight = Math.max(44, 52*s);
-  const card = (item: News) => {
+  const card = (item: Post) => {
     const e = item.event;
     return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: id === item.id }}
-      onPress={() => select(item.id)} style={[row, { height: cardHeight, paddingHorizontal: 13*s, gap: 8*s }]}>
+      onPress={() => select(item.id)} style={{ height: cardHeight, alignSelf: 'stretch' }}>
       <Image source={images.card} resizeMode="stretch" style={{ position: 'absolute', width: '100%', height: '100%', left: 0 }} />
-      {id === item.id && <View style={{ position: 'absolute', left: 4*s, width: 4*s, height: cardHeight - 12*s, borderRadius: 3, backgroundColor: '#b9783c' }} />}
-      <Graphic e={e} size={38*s} />
-      <View style={{ flex: 1, gap: 2*s }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={font(15*s)}>{events[e.kind].name}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={font(13*s, muted)}>{e.remaining ?
-          item.result === 'pending' ? '오늘 방문 예정' : '남은 ' + e.remaining + '일' : item.start + '일차 · 종료'}</Text>
+      {id === item.id && <View style={{ position: 'absolute', left: 4*s, width: 4*s, top: 6*s, bottom: 6*s, borderRadius: 3, backgroundColor: '#b9783c' }} />}
+      <View style={[row, { flex: 1, paddingHorizontal: 13*s, gap: 8*s }]}>
+        <PostIcon item={item} size={38*s} />
+        <View style={{ flex: 1, gap: 2*s }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={font(15*s)}>{'product' in item ? posts[item.product].title : events[item.event.kind].name}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={font(13*s, muted)}>{e.remaining ?
+            item.result === 'pending' ? '오늘 방문 예정' : '남은 ' + e.remaining + '일' : item.start + '일차 · 종료'}</Text>
+        </View>
+        <View style={center}>{!item.read && <View style={dot} />}<Text style={font(21*s, muted)}>›</Text></View>
       </View>
-      <View style={center}>{!item.read && <View style={dot} />}<Text style={font(21*s, muted)}>›</Text></View>
     </Pressable>;
   };
   return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={close}>

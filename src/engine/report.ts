@@ -76,6 +76,8 @@ export function report(save: Save, year?: number) {
     expansions, startLevel, endLevel: expansions.at(-1)?.to ?? startLevel,
     expansion: expansions.reduce((sum, e) => sum + e.cost, 0),
     investment: aggregate(r => r.cashFlow && r.cashFlow.investment - (r.cashFlow.equipment ?? 0) - (r.cashFlow.otherInvestment ?? 0) - (r.cashFlow.expansion ?? 0)),
+    attendance: aggregate(r => r.cashFlow && (r.cashFlow.attendance ?? 0)),
+    grants: aggregate(r => r.cashFlow && (r.cashFlow.grant ?? 0)),
     otherInvestment: aggregate(r => r.cashFlow?.otherInvestment),
     totalInvestment: aggregate(r => r.cashFlow?.investment), refunds: aggregate(r => r.cashFlow?.failureRefund),
     opening, cash, change: cash === undefined || opening === undefined ? undefined : cash - opening,

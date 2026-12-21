@@ -1,3 +1,4 @@
+import { Items } from './Items';
 import { PhoneButton } from './Phone';
 import { StaffManager } from './StaffManager';
 import { prepStatus, shortageMessage } from './prepStatus';
@@ -27,7 +28,7 @@ const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
   selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', staff: '직원 관리', manager: '가게 관리', review: '개발 검수',
 };
-export type PrepPanel = keyof typeof titles | 'phone' | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
+export type PrepPanel = keyof typeof titles | 'items' | 'phone' | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 const menuTabs = [
@@ -40,6 +41,7 @@ const menuTabs = [
   ] },
   { label: '가게 운영', items: [
     ['manager', '가게 관리', art.prep_icon_stall],
+    ['items', '아이템', art.prep_icon_inventory],
     ...(__DEV__ ? [['staff', '직원 관리', art.prep_icon_visitors] as const] : []),
     ['recipes', '레시피 도감', art.prep_icon_recipe],
     ['collection', '칭호 도감', art.prep_icon_title],
@@ -202,7 +204,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
         </View>
       </View>
     </SafeAreaView>
-    {panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
+    {panel === 'items' ? <Items save={save} close={close} /> : panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
       missing={missing} close={close} order={() => select('forecastOrder')} />
       : panel === 'forecastOrder' || panel === 'phone' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
       manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'

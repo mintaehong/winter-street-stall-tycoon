@@ -1,3 +1,6 @@
+import { buyItem, claimAttendance, crisisReward, finish, prepareSupport, purchase, useItem,
+  type AdResult, type Crisis, type Purchase, type Rescue } from '../engine/items';
+import type { Item } from '../config/items';
 import { readNews } from '../engine/news';
 import { prepareEvents } from '../engine/events';
 import { assignStaff } from '../engine/staff';
@@ -11,7 +14,7 @@ import { stallAt, type StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, settle, startShift, tick } from '../engine/game';
+import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, menuIssue, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
@@ -27,6 +30,12 @@ const sandbox = primary + '.qa002';
 type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  rescue?: Rescue;
+  buyItem(id: Item): Promise<boolean>;
+  useItem(id: Item): Promise<boolean>;
+  claim(): Promise<boolean>;
+  checkout(expected: Save, order: Purchase, result: AdResult | 'normal'): Promise<boolean>;
+  crisis(action: Crisis, id: Ingredient | undefined, result: AdResult): Promise<boolean>;
   readNews(id: string): Promise<boolean>;
   staff(team: NonNullable<Save['employees']>): Promise<boolean>;
   testing: boolean;
@@ -37,7 +46,7 @@ type State = {
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
-  start(): void; close(): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
+  start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
   completeRecipeEvent(event: RecipeEvent): Promise<boolean>;
@@ -78,14 +87,14 @@ export const useGame = create<State>((set, get) => {
     if (get().busy || save === get().save) return false;
     set({ busy: true, error: null });
     try {
-      save = prepareEvents(save);
+      save = prepareSupport(prepareEvents(save));
       const career = careerState(save);
       if (save.cash < titleTargets.lowCash && !career.hadLowCash) save = { ...save, career: { ...career, hadLowCash: true } };
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
       if (found.length) save = recordTitles(save, found);
       await write(encodeGame(save, collection));
       set({ save, titles: collection, newTitles: save.day === 1 && save.phase === 'prep' && endShift ? found : [...get().newTitles, ...found],
-        ...(endShift ? { shift: null, paused: false } : {}) });
+        ...(endShift ? { shift: null, paused: false, rescue: undefined } : {}) });
       return true;
     } catch {
       set({ error: '저장에 실패했습니다. 다시 시도해 주세요.', ...(endShift ? { paused: true } : {}) });
@@ -125,12 +134,13 @@ export const useGame = create<State>((set, get) => {
           if (!Object.values(request).every(Number.isSafeInteger) || day < 1 || day > 300 ||
               cash < 0 || cash > 999999999999 || !stallAt(level) || count < 1 || count > stallAt(level).maxCookingEquipment ||
               score < 0 || score > 1000 || load < 0 || load > 100) throw Error('Invalid review setup');
-          const save = newGame({ owner: '검수', shop: '검수 전용', stats: defaultStats })!;
+          let save = newGame({ owner: '검수', shop: '검수 전용', stats: defaultStats })!;
           const equipment = Array.from({length: count}, (_,i) =>
             i ? { ...starter(), id: 'test-' + i, position: i+1, price: 0 } : starter());
           Object.assign(save, { day, year: operatingYear(day), cash, equipment, stallLevel: level,
             ingredients: { batter: 100, beans: 100, cream: 50 } });
           Object.assign(save.fame, { score, peak: score });
+          save = prepareSupport(save);
           const shift = load ? tick(save, { ...startShift(save),
             arrivals: Array.from({length: load}, (_,i) => i+1), returnVisits: {} }, load) : undefined;
           raw = encodeGame(save, {}, shift);
@@ -158,7 +168,7 @@ export const useGame = create<State>((set, get) => {
         const decoded = decodeGame(raw);
         let { save } = decoded;
         const { shift, titles } = decoded;
-        if (save && !shift) save = prepareEvents(save);
+        if (save && !shift) save = prepareSupport(prepareEvents(save));
         // Preserve the previous payload before any migration writes the new envelope.
         if (raw && JSON.parse(raw).schema !== 3 && await AsyncStorage.getItem(key + '.legacy') === null) {
           await AsyncStorage.setItem(key + '.legacy', raw);
@@ -180,7 +190,31 @@ export const useGame = create<State>((set, get) => {
     },
     create(character) {
       const save = newGame(character);
+      const attendance = get().save?.attendance;
+      if (save && attendance) save.attendance = attendance;
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
+    },
+    buyItem: id => update(save => buyItem(save, id)),
+    useItem: id => update(save => useItem(save, id)),
+    claim: () => update(save => claimAttendance(save)),
+    checkout: (expected, order, result) => update(save => save === expected ? purchase(save, order, result) : save),
+    async crisis(action, id, result) {
+      const { save, shift, busy, rescue, paused } = get();
+      if (!save || busy || rescue || (shift && !paused)) return false;
+      const next = crisisReward(save, shift ?? undefined, action, id, result);
+      if (!next) return false;
+      if (!next.shift) return commit(next.save);
+      set({ busy: true, error: null });
+      try {
+        await write(encodeGame(next.save, get().titles, next.shift));
+        set({ save: next.save, shift: next.shift });
+        return true;
+      } catch {
+        set({ error: '위기 지원을 저장하지 못했습니다.' });
+        return false;
+      } finally {
+        set({ busy: false });
+      }
     },
     readNews: id => update(save => readNews(save, id)),
     staff: team => update(save => assignStaff(save, team)),
@@ -203,9 +237,16 @@ export const useGame = create<State>((set, get) => {
       set({ shift: startShift(save), paused: false, error: null });
       checkpoint();
     },
-    close() {
-      const { save, shift } = get();
-      return save && shift ? commit(settle(save, shift), true) : Promise.resolve(false);
+    async close(choice) {
+      const { save, shift, busy, rescue } = get();
+      if (!save || !shift || busy || (!!choice !== !!rescue)) return false;
+      const result = finish(save, shift, choice);
+      if (result.options) {
+        set({ rescue: result.options, paused: true });
+        checkpoint();
+        return false;
+      }
+      return commit(result.closed, true);
     },
     step(delta) {
       play((save, shift) => tick(save, shift, delta));
@@ -223,7 +264,7 @@ export const useGame = create<State>((set, get) => {
     },
     pause() {
       const { shift, paused, busy } = get();
-      if (!shift || busy) return;
+      if (!shift || busy || get().rescue) return;
       set({ paused: !paused });
       if (!paused) checkpoint();
     },

@@ -1,3 +1,4 @@
+import { discounted } from '../config/items';
 import { fameEnabled } from '../config/fame';
 import { balance, ingredientKeys, type Flavor, type Ingredient } from '../config/balance';
 import { basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
@@ -73,14 +74,15 @@ export function pendingMastery(save: Save, shift?: Shift) {
   });
 }
 
-export function purchaseRecipe(save: Save, id: Flavor): Save {
+export function purchaseRecipe(save: Save, id: Flavor, ad = false): Save {
   const state = recipeState(save);
   const rule = recipes[id].unlock;
-  if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase' ||
-    state.unlocked.includes(id) || save.cash < rule.cost) return save;
-  return { ...save, cash: save.cash - rule.cost,
+  if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase') return save;
+  const cost = ad ? discounted(rule.cost, 'recipe') : rule.cost;
+  if (state.unlocked.includes(id) || save.cash < cost) return save;
+  return { ...save, cash: save.cash - cost,
     growth: save.growth && { ...save.growth, recipes: { ...save.growth.recipes, [id]: save.day } },
-    prepSpending: { ...save.prepSpending, investment: (save.prepSpending?.investment ?? 0) + rule.cost },
+    prepSpending: { ...save.prepSpending, investment: (save.prepSpending?.investment ?? 0) + cost },
     recipes: { ...state, unlocked: [...state.unlocked, id] } };
 }
 
