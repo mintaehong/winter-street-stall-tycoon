@@ -1,3 +1,6 @@
+import { attendance, ownsSlot } from '../engine/staff';
+import { rates } from '../engine/energy';
+const serviceTime = (minutes: number) => minutes > 1440 ? '+' + time(minutes - 1440) : time(minutes);
 import { CrisisButton, RescueDialog } from './Rewards';
 import { landscapeArt as ui } from '../components/landscapeArt';
 import { recentCollection, staffStatus } from './staffStatus';
@@ -33,6 +36,7 @@ function statusIcon(status: ReturnType<typeof staffStatus>) {
     case '판매 메뉴 제외': return ui.icon_danger;
     case '제조 중': return ui.icon_turn;
     case '제조 완료': return ui.icon_ready;
+    case '출근 전': case '퇴근': case '당일 미근무':
     case '주문 대기 중':
     case '제조 대기 중': return ui.prep_icon_clock;
   }
@@ -253,14 +257,24 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const workers = (shift.workers ?? []).map((worker, i) => ({
     worker, number: i + 1, status: staffStatus(worker, shift, active),
   } as const));
+  const notices = workers.flatMap(({ worker, number }) => {
+    if (worker.off) return [];
+    const end = worker.endMs ?? Infinity;
+    const start = worker.startMs ?? 0;
+    if (shift.elapsed >= end && shift.elapsed < end + 3000) return ['직원 ' + number + ' 퇴근 · 진행 중인 제조를 이어받으세요'];
+    if (shift.elapsed >= start && shift.elapsed < start + 3000) return ['직원 ' + number + ' 출근'];
+    return [];
+  });
   const operator = workers.find(entry => entry.worker.equipmentId === device);
-  const assigned = operator?.worker;
+  const assigned = operator && attendance(operator.worker, shift.elapsed) === '근무 중' ? operator.worker : undefined;
+  const manual = !assigned || shift.slots.some((slot, i) => slot.equipmentId === device && !ownsSlot(assigned, shift.elapsed, i, slot.phase === 'empty'));
   const collected = assigned && recentCollection(assigned, shift.elapsed);
   const foodCount = active.reduce((sum, id) => sum + (shift.food[id]?.length ?? 0), 0);
   const newRecipes = pendingMastery(save, shift);
   const hasReservedBatter = shift.slots.some(value => value.phase === 'batter' || value.phase === 'filled');
   const minutes = save.schedule.open * 60 + shift.elapsed * balance.clock.gameMinutes / balance.clock.realMs;
-  const ended = shift.elapsed >= shift.duration;
+  const ratio = shift.energy ? shift.energy.remaining / rates(save.currentStats.stamina).max : 1;
+  const ended = shift.elapsed >= shift.duration || !!shift.energy?.rest;
   const blocked = paused || busy || ended;
   const multiple = save.equipment.length > 1;
   return <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={ui.service_alley} resizeMode="cover"  style={{ flex: 1 }}>
@@ -275,14 +289,17 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       {roomy && <Image source={ui.hud_divider} style={{ width: 2, height: 24 }} />}
       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', flexShrink: 1 }}>
         {roomy && <Image source={pochaArt.clock} style={styles.ingredient} resizeMode="contain" />}
-        <Text maxFontSizeMultiplier={1.2} accessibilityLabel={`현재 시각 ${time(minutes)} 마감 ${time(save.schedule.close * 60)}`} style={styles.clock}>{time(minutes)} → {time(save.schedule.close * 60)}</Text>
+        <Text maxFontSizeMultiplier={1.2} accessibilityLabel={`현재 시각 ${serviceTime(minutes)} 마감 ${serviceTime(save.schedule.close * 60)}`} style={styles.clock}>{serviceTime(minutes)} → {serviceTime(save.schedule.close * 60)}</Text>
       </View>
       {roomy && <Image source={ui.hud_divider} style={{ width: 2, height: 24 }} />}
       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', flexShrink: 1 }}>
         {roomy && <Image source={pochaArt.coin} style={styles.ingredient} resizeMode="contain" />}
         <Text maxFontSizeMultiplier={1.2} style={styles.info}>매출 {won(shift.stats.revenue)}</Text>
       </View>
-      <Text style={styles.info}>Lv.{save.stallLevel}</Text>
+      <View style={{ width: 62 }}>
+        <Text style={{ fontSize: 11, color: ratio <= .2 ? '#ff967c' : '#fff2c4' }}>{shift.energy?.rest ? '휴무' : !ratio ? '소진 마감' : ratio <= .2 ? '체력 부족' : '체력 ' + Math.ceil(shift.energy?.remaining ?? 0)}</Text>
+        <View style={{ backgroundColor: '#543527' }}><View style={{ height: 5, width: (ratio * 100 + '%') as `${number}%`, backgroundColor: ratio <= .2 ? '#ff7354' : '#87d688' }} /></View>
+      </View>
       <Pressable accessibilityRole="button" disabled={busy || ended} onPress={pause} style={styles.key}>
         <Image source={ui.hud_button} style={styles.back} resizeMode="stretch" />
         <Text maxFontSizeMultiplier={1.25} style={styles.bold}>{paused ? '영업 재개' : '일시 정지'}</Text>
@@ -296,6 +313,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
         </View>
     </View>
     <View style={{ flex: 3.8, overflow: 'hidden' }}>
+      {notices.length > 0 && <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', zIndex: 1, alignSelf: 'center', color: '#fff2d5', backgroundColor: '#523725' }}>{notices.join(' · ')}</Text>}
       <ServiceArt part="posts" style={{ left: -18, right: -18 }} />
       <ServiceArt part="canopy" style={{ height: '34%', top: -5 }} />
       <ServiceArt part="lights" style={{ height: '30%', top: '12%' }} />
@@ -331,7 +349,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           <Image source={ui.grill_tab} resizeMode="stretch" style={styles.back} />
           <View style={[styles.tabTitle, !roomy && { gap: 2 }]}>
             {operator && <Image source={portrait} resizeMode="contain" style={{ width: roomy ? 21 : 16, height: 24 }} />}
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { fontSize: roomy ? 14 : 12, flexShrink: 1 }]}>틀 {item.position}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { fontSize: roomy ? 14 : 12, flexShrink: 1 }]}>{operator ? attendance(operator.worker, shift.elapsed) + ' · ' : ''}틀 {item.position}</Text>
             {operator ? <Image source={statusIcon(operator.status)} resizeMode="contain"
               style={{ width: roomy ? 17 : 14, height: 17 }} /> :
               alerts.length > 0 ? <View style={styles.alerts}>
@@ -354,11 +372,11 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           const icon = ingredient === 'cream' ? ui.ingredient_custard
             : ingredient === 'batter' || ingredient === 'beans' ? pochaArt[ingredient] : recipeArt(ingredient)?.filling;
           const amount = shift.ingredients[ingredient] ?? 0;
-          const isSelected = !assigned && selected === ingredient;
+          const isSelected = manual && selected === ingredient;
           const empty = amount === 0 && !(ingredient === 'batter' && hasReservedBatter);
-          const unavailable = !!assigned || blocked || empty;
-          return <Pressable key={ingredient} accessibilityRole={assigned ? 'text' : 'button'}
-            accessibilityLabel={assigned ? ingredientLabels[ingredient] + ' ' + amount + '개' : ingredientLabels[ingredient] + ' 선택'}
+          const unavailable = !manual || blocked || empty;
+          return <Pressable key={ingredient} accessibilityRole={!manual ? 'text' : 'button'}
+            accessibilityLabel={!manual ? ingredientLabels[ingredient] + ' ' + amount + '개' : ingredientLabels[ingredient] + ' 선택'}
             aria-selected={isSelected} accessibilityState={{ disabled: unavailable }} disabled={unavailable}
             onPress={() => setSelected(ingredient)}
             style={[styles.pantryFilling, isSelected && styles.pantrySelected, empty && styles.pantryEmpty]}>
@@ -378,7 +396,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
         <ServiceArt part="grill" />
         {operator && <WorkerPanel {...operator} />}
       <View accessibilityRole="header" accessibilityLabel="붕어빵 제조" style={styles.griddle}>
-        {visible.map((value, index) => assigned
+        {visible.map((value, index) => assigned && ownsSlot(assigned, shift.elapsed, shift.slots.indexOf(value), value.phase === 'empty')
           ? <AutomaticSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed} worker={assigned} slotIndex={shift.slots.indexOf(value)}
               collected={collected !== undefined && shift.slots[collected] === value} />
           : <CookingSlot key={value.slotId} slot={value} index={index} elapsed={shift.elapsed}

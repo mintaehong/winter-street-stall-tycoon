@@ -54,7 +54,7 @@ export function expandStall(save: Save, from: StallLevel, to: StallLevel, ad = f
 }
 
 export function dailyExpenses(save: Save, day = save.day, upkeep = stallAt(save.stallLevel).upkeep,
-  wages = staffEnabled ? wage(save) * (save.employees?.length ?? 0) : 0): DailyMandatoryExpenses {
+  wages = staffEnabled ? (save.employees ?? []).reduce((sum, e) => sum + wage(save, e), 0) : 0): DailyMandatoryExpenses {
   const year = Math.min(finance.laterLiving.length + 1, operatingYear(day));
   const baseLiving = year === 1 ? finance.living : finance.laterLiving[year - 2]!;
   return mandatoryExpenses(baseLiving, Math.round(baseLiving * (1 - titleEffect(save, 'recovery'))), upkeep, wages);

@@ -10,7 +10,7 @@ export function character(stats:Stats){
   // Isolated controls and growth points bypass only the total constraint.
   const base=newGame({...draft,stats:defaultStats})!;
   return {...base,character:draft,currentStats:stats,career:{...base.career!,initialStats:stats},
-    schedule:{...base.schedule,...hours(stats.diligence)},cash:base.cash+(stats.capital-5)*20000};
+    schedule:{...base.schedule,...hours(stats.stamina)},cash:base.cash+(stats.capital-5)*20000};
 }
 export const credit=(q:number)=>Math.min(1,Math.max(0,(q-80)/15));
 export function accumulate(prior:number,sum:number,sold:number){
@@ -20,8 +20,8 @@ export function accumulate(prior:number,sum:number,sold:number){
 }
 
 export const plans:Record<string,Stats>={
-  capital35:{looks:4,capital:10,location:4,luck:4,personality:4,cooking:4,diligence:5},
+  capital35:{...defaultStats,capital:10},
   skill4:{...defaultStats,cooking:4},
-  growth40:{...defaultStats,diligence:10},
-  growth45:{...defaultStats,diligence:10,location:10}
+  growth40:{...defaultStats,looks:10,stamina:10},
+  growth45:{...defaultStats,looks:10,luck:10,stamina:10}
 };

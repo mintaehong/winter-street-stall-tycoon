@@ -16,8 +16,8 @@ export const scenarios: Scenario[] = [
   { ...normal, name: 'expert', tapMs: 200, early: 0.01, slow: 0.005, buffer: 3 },
   { ...normal, name: 'lean', buffer: 0 },
   { ...normal, name: 'cooking', stats: { ...defaultStats, cooking: 10, capital: 2, luck: 3 } },
-  { ...normal, name: 'traffic', stats: { looks: 10, location: 10, capital: 2, luck: 2, personality: 3, cooking: 4, diligence: 4 } },
-  { ...normal, name: 'long', stats: { ...defaultStats, diligence: 10, capital: 2, luck: 3 } },
+  { ...normal, name: 'traffic', stats: { looks: 10, capital: 2, luck: 7, personality: 3, cooking: 4, stamina: 4 } },
+  { ...normal, name: 'long', stats: { ...defaultStats, stamina: 10, capital: 2, luck: 3 } },
 ];
 
 

@@ -1,3 +1,4 @@
+import { preview } from '../engine/energy';
 import { Items } from './Items';
 import { PhoneButton } from './Phone';
 import { StaffManager } from './StaffManager';
@@ -53,11 +54,12 @@ const menuTabs = [
 export function PrepDashboard({ save, forecast, panel, select, close, onTitle, details }:
   { save: Save; forecast: ReturnType<typeof forecastShift>; panel: PrepPanel | null; select: (panel: PrepPanel) => void;
     close: () => void; onTitle: () => void; details: ReactNode }) {
+  const power = preview(save);
   const { busy, start, error } = useGame();
   useFonts(fonts);
   const bonus = todayPromotion(save)?.multiplierBonus ?? 0;
   const opening = time(save.schedule.open * 60);
-  const closing = time(save.schedule.close * 60);
+  const closing = save.schedule.close > 24 ? '익일 ' + time((save.schedule.close - 24) * 60) : time(save.schedule.close * 60);
   const { active } = recipeState(save);
   const demand = active.reduce((sum, id) => sum + (forecast.demandByFlavor[id] ?? 0), 0);
   const growth = influx(save);
@@ -193,13 +195,14 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
               <Pressable accessibilityRole="button" onPress={() => select('hours')} style={[ui.row, { width: '34%', height: 44 }]}>
                 <Icon source={art.prep_icon_clock} size={compact ? 20 : 30} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[ui.text, { fontSize }]}>오늘 영업시간</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: 11 }]}>체력 {Math.floor(power.current)}/{power.max}</Text>
+                  <Gauge ratio={power.current / power.max} />
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: fontSize + 1 }]}>{opening} ~ {closing}</Text>
                 </View>
               </Pressable>
             </View>
           </View>
-          <ManagementMenu width={menuWidth} height={height} busy={busy} start={menuIssue(save) ? () => select('selling') : start}
+          <ManagementMenu width={menuWidth} height={height} busy={busy} start={power.blocked ? () => select('hours') : menuIssue(save) ? () => select('selling') : start}
             select={select} compact={compact} />
         </View>
       </View>
@@ -311,6 +314,9 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
   const visibleMenu = menuTabs[tab]!.items;
   const paddingTop = compact ? 9 : 14;
   const paddingBottom = compact ? 21 : 24;
+  const { save, rest } = useGame();
+  const power = preview(save!);
+  const [confirm, setConfirm] = useState(false);
   const startHeight = compact ? 44 : 52;
   const tabHeight = compact ? 32 : 38;
   const listHeight = height - paddingTop - paddingBottom - startHeight - tabHeight - 6;
@@ -343,12 +349,18 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
         </Pressable>;
       })}
     </ScrollView>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={start} style={[ui.center, { height: startHeight, marginTop: 3 }]}>
+    <View style={{ flexDirection: 'row', height: startHeight, marginTop: 3 }}>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirm ? setConfirm(false) : start()} style={[ui.center, { flex: 1 }]}>
       {({ pressed }) => <>
         <Frame source={busy ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button} />
-        <Text style={[ui.light, { fontSize: compact ? 20 : 25 }]}>영업 시작</Text>
+        <Text style={[ui.light, { fontSize: compact ? 14 : 18 }]}>{confirm ? '취소' : power.blocked ? '시간 조정' : '영업 시작'}</Text>
       </>}
     </Pressable>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirm ? rest() : setConfirm(true)}
+      style={[ui.center, { flex: confirm ? 2 : .65, backgroundColor: '#65382b', borderRadius: 9 }]}>
+      <Text style={[ui.light, { fontSize: 12, textAlign: 'center' }]}>{confirm ? '휴무 확정\n생활비·유지비 지출' : power.forced ? '체력 부족\n강제 휴무' : '휴무'}</Text>
+    </Pressable>
+    </View>
   </View>;
 }
 

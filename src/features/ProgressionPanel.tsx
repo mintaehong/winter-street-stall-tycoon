@@ -1,3 +1,4 @@
+import { longDays } from '../engine/progression';
 import { MenuRibbon } from '../components/MenuRibbon';
 import { TitleLaurel } from '../components/TitleLaurel';
 import { useState } from 'react';
@@ -31,7 +32,7 @@ function normalProgress(id: TitleId, save: Save | null, obtained: boolean) {
     case 'firstSale': return (obtained || (save?.totalSold ?? 0) >= 1 ? 1 : 0) + ' / 1개';
     case 'goldenHands': return obtained ? '제조 실력 10 / 10'
       : '초기 제조 실력 ' + (career?.initialStats.cooking ?? '—') + ' / 1 · 현재 ' + (save?.currentStats.cooking ?? '—') + ' / 10';
-    case 'noSleep': return (obtained ? titleTargets.longDays : Math.min(career?.maxDays ?? 0, titleTargets.longDays)) + ' / ' + titleTargets.longDays + '일';
+    case 'noSleep': return obtained ? '획득 완료' : (save ? longDays(save) : 0) + ' / 30일';
     case 'angel': return (obtained ? titleTargets.returnFreeMeals : 0) + ' / ' + titleTargets.returnFreeMeals + '회';
     case 'marketing': return obtained ? 'SNS 대유행 달성' : '초기 외모 ' + (career?.initialStats.looks ?? '—') + ' / 10 · SNS 대유행 미달성';
     default: return '';
@@ -64,6 +65,7 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
   const obtained = owned[selected];
   const secret = definition.hidden && !obtained;
   const equipped = equippedId === selected;
+  const availableHidden = hiddenTitles.filter(id => id !== 'wordOfMouth' || !save?.hasRelocated);
   const planned = !obtained && plannedTitles.includes(selected);
   const { height, width } = useWindowDimensions();
   const small = height < 360 || width < 680;
@@ -107,7 +109,7 @@ export function TitleCollectionPanel({ close }: { close: () => void }) {
           <View style={styles.count}>
             <Frame source={art.count} />
             <Text style={styles.countText}>일반 {collectionCount(normalTitles, owned)} · 히든 {collectionCount(hiddenTitles, owned)}</Text>
-            <Text style={styles.availableCount}>현재 획득 가능 · 일반 {collectionCount(normalTitles, owned, true)} · 히든 {collectionCount(hiddenTitles, owned, true)}</Text>
+            <Text style={styles.availableCount}>현재 획득 가능 · 일반 {collectionCount(normalTitles, owned, true)} · 히든 {collectionCount(availableHidden, owned, true)}</Text>
           </View>
         </View>
         <View style={[styles.columns, styles.body]}>

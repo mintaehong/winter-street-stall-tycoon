@@ -1,3 +1,5 @@
+import { preview } from '../engine/energy';
+import { energyRules as rule } from '../config/balance';
 import { MenuRibbon } from '../components/MenuRibbon';
 import { BundleLedger } from './BundleLedger';
 import { useFonts } from 'expo-font';
@@ -9,7 +11,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { time, won } from '../components/ui';
 import { balance } from '../config/balance';
-import { operatingHours, pieceCount, recipeName, recipeState, titleEffect } from '../engine/progression';
+import { operatingHours, pieceCount, recipeName, recipeState } from '../engine/progression';
 import { recipeIds, recipes, type RecipeId } from '../config/progression';
 import { recipeArt, recipeCutAssets } from '../components/recipeArt';
 import { canPromoteBundle } from '../engine/bundlePromotion';
@@ -48,7 +50,7 @@ const art = {
   icon_price_tag: prep.prep_icon_price_tag,
   icon_price_face: require('../../assets/pocha/preparation/popups/icon_price_face.png'),
   icon_pencil: require('../../assets/pocha/preparation/popups/icon_pencil.png'),
-  icon_diligence: require('../../assets/pocha/preparation/popups/icon_diligence.png'),
+  icon_stamina: require('../../assets/pocha/common/icon_stamina.png'),
   food_red_bean: require('../../assets/pocha/preparation/popups/food_red_bean.png'),
   food_custard: require('../../assets/pocha/preparation/popups/food_custard.png'),
   customer_trio: require('../../assets/pocha/preparation/popups/customer_trio.png'),
@@ -150,16 +152,18 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
   const insets = useSafeAreaInsets();
   const compact = width - insets.left - insets.right < 730;
   const allowed = operatingHours(save);
-  const step = titleEffect(save, 'noSleep') ? 0.5 : 1;
-  const [open, setOpen] = useState(save.schedule.open);
-  const [end, setEnd] = useState(save.schedule.close);
+  const step = 1;
+  const [open, setOpen] = useState(Math.max(rule.earliest, Math.ceil(save.schedule.open)));
+  const [end, setEnd] = useState(Math.max(open + step, Math.floor(save.schedule.close)));
+  const p = preview(save, open, end);
+  const earliest = Math.max(allowed.open, end - rule.day);
+  const latest = Math.min(rule.latest, end - step);
+  const last = allowed.close;
   // Keep demand and the vertical scale fixed while the player moves either handle.
-  const { open: dayStart, close: dayEnd } = operatingHours({
-    ...save, currentStats: { ...save.currentStats, diligence: balance.character.max },
-  });
+  const { open: dayStart, close: dayEnd } = allowed;
   const cycleHours = dayEnd - dayStart;
   const cyclePosition = (at: number) => (at - dayStart) / cycleHours * 100;
-  const clockLabel = (at: number) => hour(at > 24 ? at - 24 : at);
+  const clockLabel = (at: number) => at > 24 ? '익일 ' + hour(at - 24) : hour(at);
   const periods = useMemo(() => {
     const day = forecastShift({ ...save, schedule: { ...save.schedule, open: dayStart, close: dayEnd } });
     return day.periods.map(p => ({ ...p, perHour: p.count / (p.to - p.from) }));
@@ -175,8 +179,8 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     const { start, origin } = drag.current;
     const offset = (nativeEvent.pageX - origin) / trackWidth.current * span;
     const value = allowed.open + Math.round(offset / step) * step;
-    if (start) setOpen(Math.max(allowed.open, Math.min(value, end - step)));
-    else setEnd(Math.min(allowed.close, Math.max(value, open + step)));
+    if (start) setOpen(Math.max(earliest, Math.min(value, latest)));
+    else setEnd(Math.min(last, Math.max(value, open + step)));
   }
   function grabHandle(event: GestureResponderEvent) {
     if (!trackWidth.current) return;
@@ -204,15 +208,17 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     action={() => void schedule({ ...save.schedule, open, close: end }).then(saved => { if (saved) close(); })}>
     <>
     <View style={compact ? styles.stacked : styles.timeCards}>
-      {timeCard('개점', <Stepper label="개점" value={hour(open)} down={open > allowed.open} up={open + step < end}
+      {timeCard('개점', <Stepper label="개점" value={hour(open)} down={open > earliest} up={open < latest}
         less={() => setOpen(open - step)} more={() => setOpen(open + step)} />)}
-      {timeCard('마감', <Stepper label="마감" value={clockLabel(end)} down={end - step > open} up={end < allowed.close}
+      {timeCard('마감', <Stepper label="마감" value={clockLabel(end)} down={end - step > open} up={end < last}
         less={() => setEnd(end - step)} more={() => setEnd(end + step)} />)}
     </View>
     <Card style={styles.rangeCard}>
       <View style={styles.row}>
-        <Icon source={art.icon_diligence} size={17} />
-        <Text style={styles.ink}>성실함 {save.currentStats.diligence} · 영업 가능 시간</Text>
+        <Icon source={art.icon_stamina} size={22} />
+        <Text adjustsFontSizeToFit numberOfLines={3} style={[styles.ink, { flex: 1, fontSize: 12, color: p.blocked || !p.end ? '#ad3124' : '#503323' }]}>
+          {p.forced ? '체력 부족 · 강제 휴무' : p.blocked ? '개점을 늦추세요' : !p.end ? '체력 소진 마감 예상' : '예상 체력'} · 개점 {p.start.toFixed(1)} → 마감 {p.end.toFixed(1)}{'\n'}예정 필요 {p.cost.toFixed(2)} · 가능 {p.possibleHours.toFixed(2)}시간{'\n'}내일 같은 시각 개점 시 회복 +{p.nextRecovery.toFixed(2)}
+        </Text>
       </View>
       <View style={styles.range} hitSlop={{ top: 6, bottom: 6, left: 12, right: 12 }}
         onLayout={event => { trackWidth.current = event.nativeEvent.layout.width; }}
@@ -263,7 +269,7 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
       </View>
       <View style={styles.axis}>
         <Text style={styles.tick}>{clockLabel(dayStart)}</Text>
-        {[12, 16, 20].map(at => <Text key={at} style={[styles.tick, styles.axisTick, { left: `${cyclePosition(at)}%` }]}>{hour(at)}</Text>)}
+        {[12, 16, 20].map(at => <Text key={at} style={[styles.tick, styles.axisTick, { left: `${cyclePosition(at)}%` }]}>{clockLabel(at)}</Text>)}
         <Text style={styles.tick}>{clockLabel(dayEnd)}</Text>
       </View>
       <Skin source={art.popup_warning} style={styles.warningRow}>

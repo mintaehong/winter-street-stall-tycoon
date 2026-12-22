@@ -1,8 +1,10 @@
+import { hourlyCost, beginEnergy, energyRecord, hourMs, preview, rates, spend } from './energy';
+import { energyRules as rule } from '../config/balance';
 import { items, discounted } from '../config/items';
 import { closeNews } from './news';
 import { events } from '../config/events';
 import { afterEvent, delayed, eventTraffic, visiting } from './events';
-import { shiftDuration, openStaff } from './staff';
+import { shiftDuration, openStaff, fitShift, attendance, ownsSlot } from './staff';
 import { h1, staffPeriod, staffEnabled } from '../config/staff';
 import { baseRemark, currentRemark } from './ownerRemark';
 import type { Customer, Result, Traffic } from '../types/game';
@@ -14,7 +16,7 @@ import { balance, ingredientKeys, unitCost, type Flavor, type Ingredient } from 
 import { recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
 import { careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
   recipeState, recordRecipe, titleEffect } from './progression';
-import { hours, validCharacter } from './character';
+import { hours, initialQuality, newVisitorMultiplier, returnChance, satisfactionBonus, sideTime, startingCapital, validCharacter } from './character';
 import { operatingYear, settlementPhase, totalOperatingDays } from './calendar';
 import type { Bundle, Character, CustomerType, FlavorMap, IngredientLots, IngredientOrder, Save, Schedule, Shift, Slot } from '../types/game';
 import { dailyExpenses, payExpenses, profitAndLoss } from './economy';
@@ -31,12 +33,13 @@ export function newGame(character: Character): Save | null {
   const { initialStock } = fish;
   const { owner, shop, stats } = character;
   return {
+    energy: { remaining: rates(stats.stamina).max, anchor: 0 },
     employees: [], runId: createRunId(), fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
-    cash: finance.baseCash + (stats.capital - 1) * finance.capitalStep - finance.machine - initialStock * unitCost,
+    cash: startingCapital(stats.capital) - finance.machine - initialStock * unitCost,
     ingredients: { batter: initialStock, beans: initialStock, cream: 0 },
-    schedule: { ...hours(stats.diligence), unitPrices: { beans: fish.unitPrices.beans, cream: fish.unitPrices.cream } },
+    schedule: { ...hours(stats.stamina), unitPrices: { beans: fish.unitPrices.beans, cream: fish.unitPrices.cream } },
     totalRevenue: 0, totalSold: 0, history: [], survivedDays: 0, runTitles: [], growth: { since: 1, recipes: {}, titles: {} },
     recipes: { unlocked: [...defaultRecipes], active: [...defaultRecipes], metrics: {}, events: [] },
     career: { initialStats: { ...stats }, bestMade: 0, failures: 0, maxDays: 0, hadLowCash: false },
@@ -142,8 +145,8 @@ export function setSchedule(save: Save, schedule: Schedule): Save {
   const { open, close, unitPrices, price } = schedule;
   const discount = schedule.mixedDiscount ?? 0;
   const allowed = operatingHours(save);
-  if (save.phase !== 'prep' || ![open, close].every(value => Number.isInteger(value * 2) && (Number.isInteger(value) || !!titleEffect(save, 'noSleep')))
-    || open < allowed.open || close > allowed.close || open >= close
+  if (save.phase !== 'prep' || ![open, close].every(Number.isInteger)
+    || open > rule.latest || close - open > rule.day || open < allowed.open || close > allowed.close || open >= close
     || !Number.isInteger(discount) || discount < 0 || discount > fish.mixedBundle.maxDiscount) return save;
   if (unitPrices ? !Object.entries(unitPrices).every(([key, value]) => recipeIds.includes(key as Flavor) &&
     (value !== undefined) &&
@@ -154,7 +157,7 @@ export function setSchedule(save: Save, schedule: Schedule): Save {
   if (!bundles.every(bundle => (validBundle(bundle) &&
     recipeIds.every(id => !(bundle[id] ?? 0) || ingredientAllowed(save, id))) || previousBundles.some(previous =>
     bundleKey(previous) === bundleKey(bundle) && previous.pricePercent === bundle.pricePercent)) || new Set(bundles.map(bundleKey)).size !== bundles.length) return save;
-  return { ...save, schedule: { ...schedule } };
+  return { ...save, schedule: { ...schedule }, employees: save.employees?.map(e => fitShift(schedule, fitShift(save.schedule, e))) };
 }
 
 export function validBundle(bundle: Bundle) {
@@ -190,18 +193,15 @@ export function currentWeather(save: Save) {
 }
 
 function planVisits(save: Save, growth = influx(save)) {
-  const { looks, location, luck } = save.currentStats;
-  const baseline = balance.character.base;
-  const traffic = customer.arrivalBase + looks * customer.looksChance + location * customer.locationChance;
-  const standardTraffic = customer.arrivalBase + baseline * (customer.looksChance + customer.locationChance);
-  const demand = Math.min(customer.maxChance,
-    traffic * regularMarket(save, false).lift * (1 + (luck - baseline) * customer.luckDemand)
-      * (1 + titleEffect(save, 'marketing') + titleEffect(save, 'wordOfMouth')))
-    / standardTraffic * (1 - (1 - currentWeather(save).demand) * (1 - titleEffect(save, 'snowSeller')));
+  const { looks, luck } = save.currentStats;
+  // Expected visitors can exceed one per window. Only the fractional part is a probability.
+  const demand = newVisitorMultiplier(looks, luck) * regularMarket(save, false).lift
+    * (1 + titleEffect(save, 'marketing') + titleEffect(save, 'wordOfMouth'))
+    * (1 - (1 - currentWeather(save).demand) * (1 - titleEffect(save, 'snowSeller')));
   const promotion = 1 + (todayPromotion(save)?.multiplierBonus ?? 0);
   const msPerHour = 60 * clock.realMs / clock.gameMinutes;
   const { open, close } = save.schedule;
-  return customer.timeBands.filter(band => band.from < close && band.to > open).map(band => {
+  return [0, rule.day].flatMap(offset => customer.timeBands.map(b => ({ ...b, from: b.from + offset, to: b.to + offset }))).filter(band => band.from < close && band.to > open).map(band => {
     const from = Math.max(open, band.from);
     const to = Math.min(close, band.to);
     const hours = to - from;
@@ -470,9 +470,20 @@ export function forecastShift(save: Save, compareBundles = false) {
 }
 
 export function startShift(save: Save, random = Math.random): Shift {
-  const issue = menuIssue(save);
+  if (preview(save).blocked || save.schedule.open < rule.earliest || save.schedule.close > rule.day || save.schedule.close <= save.schedule.open) throw new Error('개점 시간을 조정하거나 휴무하세요.');
+  return buildShift(save, random);
+}
+
+export function restShift(save: Save): Shift {
+  const base = buildShift({ ...save, employees: [], finishedReserve: undefined,
+    recipes: { ...recipeState(save), active: [...defaultRecipes] } }, Math.random, true);
+  return { ...base, arrivals: [], workers: [], openingWages: 0, energy: beginEnergy(save, true) };
+}
+
+function buildShift(save: Save, random: () => number, rest = false): Shift {
+  const issue = !rest && menuIssue(save);
   if (issue) throw new Error(issue);
-  const arrivals: number[] = visiting(save.event) ? [0] : [];
+  const arrivals: number[] = !rest && visiting(save.event) ? [0] : [];
   const duration = shiftDuration(save.schedule);
   const bundles = availableBundles(save);
   const orderOffersByType = orderMarkets(save, bundles);
@@ -482,7 +493,7 @@ export function startShift(save: Save, random = Math.random): Shift {
   const singleBundle = bundles.length === 1 ? bundles[0] : undefined;
   const visitWindowMs = customer.visitWindowMinutes * clock.realMs / clock.gameMinutes;
   const growth = influx(save);
-  for (const period of planVisits(save, growth)) {
+  for (const period of rest ? [] : planVisits(save, growth)) {
     if (period.spanMs <= 0) continue;
     const windows = Math.ceil(period.spanMs / visitWindowMs);
     const windowMs = period.spanMs / windows;
@@ -499,9 +510,10 @@ export function startShift(save: Save, random = Math.random): Shift {
   }
   const returnVisits: Shift['returnVisits'] = {};
   const previous = save.history.at(-1);
-  if (previous?.day === save.day - 1) {
-    const { chance, dailyLimit, fromProgress, untilProgress } = customer.returnVisit;
-    const candidates = (previous.returnCandidates ?? []).filter(() => random() < Math.min(1, chance * (1 + titleEffect(save, 'angel')))).slice(0, dailyLimit);
+  if (!rest && previous?.day === save.day - 1) {
+    const { dailyLimit, fromProgress, untilProgress } = customer.returnVisit;
+    const chance = returnChance(save.currentStats.personality, titleEffect(save, 'angel'));
+    const candidates = (previous.returnCandidates ?? []).filter(() => random() < chance).slice(0, dailyLimit);
     candidates.forEach((type, index) => {
       const spread = (untilProgress - fromProgress) / candidates.length;
       let arrival = (fromProgress + spread * (index + 0.25 + random() * 0.5)) * duration;
@@ -512,7 +524,7 @@ export function startShift(save: Save, random = Math.random): Shift {
     arrivals.sort((left, right) => left - right);
   }
   return {
-    workers: openStaff(save), openingWages: dailyExpenses(save).employeeWages,
+    energy: beginEnergy(save), workers: openStaff(save), openingWages: dailyExpenses(save).employeeWages,
     elapsed: 0, duration, openingUpkeep: stallAt(save.stallLevel).upkeep,
     cash: save.cash, ingredients: { ...save.ingredients }, ingredientLots: stockLots(save),
     slots: slotLayout(save.equipment).map(ids => ({ ...empty(), ...ids })),
@@ -532,7 +544,7 @@ export function startShift(save: Save, random = Math.random): Shift {
 }
 
 export function cookTiming(skill: number, graceBonus = 0) {
-  const ready = Math.max(fish.minimumSideMs, fish.sideMs - (skill - 1) * fish.speedPerStat);
+  const ready = sideTime(skill);
   const ideal = ready + (fish.graceMs + (skill - 1) * fish.gracePerStat) * (1 + graceBonus);
   return { ready, ideal, burn: ideal + fish.burnAfterGraceMs };
 }
@@ -548,13 +560,15 @@ export function slotStatus(slot: Slot, elapsed: number, skill: number, graceBonu
 function productQuality(slot: { since: number; quality: number }, elapsed: number, skill: number, early = false, graceBonus = 0) {
   const late = Math.max(0, elapsed - slot.since - cookTiming(skill, graceBonus).ideal);
   const penalty = early ? fish.earlyTapQualityPenalty : late / 1000 * fish.delayPenaltyPerSecond;
-  return Math.max(0, slot.quality - penalty);
+  return Math.max(0, Math.min(fish.maximumQuality, slot.quality) - penalty);
 }
 
 export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+  if (shift.energy?.rest) return shift;
   const slot = typeof target === 'number' ? shift.slots[target] : target;
-  if (shift.workers?.some(w => w.equipmentId === slot?.equipmentId)) return shift;
-  return operate(save, shift, target, ingredient);
+  if (shift.workers?.some(w => w.equipmentId === slot?.equipmentId && ownsSlot(w, shift.elapsed, typeof target === 'number' ? target : shift.slots.indexOf(target), slot?.phase === 'empty'))) return shift;
+  const next = operate(save, shift, target, ingredient);
+  return next === shift ? shift : spend(next, 'manufacture');
 }
 
 function operate(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
@@ -590,7 +604,7 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
     return useIngredient(ingredient, { phase: 'filled', flavor: ingredient });
   }
   if (slot.phase === 'filled' && ingredient === 'batter') return replace({ phase: 'cook', flavor: slot.flavor, cost: slot.cost,
-    startedAt: shift.elapsed, since: shift.elapsed, quality: fish.initialQuality + skill * fish.qualityPerStat });
+    startedAt: shift.elapsed, since: shift.elapsed, quality: initialQuality(skill) });
   const fail = (kind: 'burnt' | 'poorQuality', next: Slot) => {
     const refund = Math.floor((slot.cost ?? 0) * titleEffect(save, 'failure'));
     return replace(next, { cash: shift.cash + refund, stats: { ...shift.stats,
@@ -674,11 +688,19 @@ function recordMiss(save: Save, shift: Shift, order: Customer, traffic: Traffic)
 
 export function tick(save: Save, shift: Shift, delta: number, random = Math.random): Shift {
   if (!Number.isFinite(delta) || delta <= 0 || shift.elapsed >= shift.duration) return shift;
-  const elapsed = Math.min(shift.duration, shift.elapsed + delta);
+  if (shift.energy?.rest) return shift;
+  const rate = hourlyCost(save) / hourMs;
+  const limit = shift.elapsed + (shift.energy?.remaining ?? Infinity) / rate;
+  const elapsed = Math.min(shift.duration, shift.elapsed + delta, limit);
+  const draining = elapsed === limit ? { ...shift, duration: limit } : shift;
+  return spend(advanceClock(save, draining, elapsed, random), (elapsed - shift.elapsed) * rate);
+}
+
+function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => number): Shift {
   if (!staffEnabled || !shift.workers?.length) return advanceCustomers(save, shift, elapsed, random);
   // Resolve events on the simulation clock, including every boundary crossed by a long frame.
   let current = shift;
-  if (shift.workers.every(w => w.launch > elapsed && w.events.every(e => e.at > elapsed)))
+  if (shift.workers.every(w => w.launch > elapsed && (!w.events.length || elapsed < (w.endMs ?? Infinity)) && w.events.every(e => e.at > elapsed)))
     return advanceCustomers(save, shift, elapsed, random);
   const workers = shift.workers.map(w => ({ ...w, events: [...w.events] }));
   const { ready, burn } = cookTiming(save.currentStats.cooking, titleEffect(save, 'goldenHands'));
@@ -691,6 +713,7 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
       for (const event of w.events.filter(e => e.at === at)) {
         const { index } = event;
         w.events = w.events.filter(e => e !== event);
+        if (attendance(w, at) !== '근무 중') continue;
         const failed = current.slots[index]?.phase === 'cook' &&
           slotStatus(current.slots[index]!, at, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt';
         current = operate(save, current, index);
@@ -702,6 +725,7 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
     for (const w of workers) {
       if (w.launch !== at) continue;
       w.launch += staffPeriod;
+      if (attendance(w, at) !== '근무 중') continue;
       const f = w.menu;
       w.status = w.events.length ? '제조 중' : '제조 대기';
       if (!active.includes(f)) { w.status = '판매 제외'; continue; }
@@ -718,6 +742,7 @@ export function tick(save: Save, shift: Shift, delta: number, random = Math.rand
       w.status = '제조 중';
     }
   }
+  for (const w of workers) if (elapsed >= (w.endMs ?? Infinity)) w.events = [];
   return { ...advanceCustomers(save, current, elapsed, random), workers };
 }
 
@@ -748,7 +773,7 @@ function advanceCustomers(save: Save, shift: Shift, elapsed: number, random: () 
   };
   while (nextArrivalIndex < shift.arrivals.length) {
     const arrival = shift.arrivals[nextArrivalIndex]!;
-    if (arrival > elapsed) break;
+    if (arrival >= shift.duration || arrival > elapsed) break;
     expire(arrival);
     if (customers.length < limit) {
       const returnType = shift.returnVisits[arrival];
@@ -781,6 +806,12 @@ function advanceCustomers(save: Save, shift: Shift, elapsed: number, random: () 
 }
 
 export function sell(save: Save, shift: Shift, id: number): Shift {
+  if (shift.energy?.rest) return shift;
+  const next = processSale(save, shift, id);
+  return next === shift ? shift : spend(next, 'service');
+}
+
+function processSale(save: Save, shift: Shift, id: number): Shift {
   const entry = shift.customers.find(item => item.id === id);
   if (!entry || shift.elapsed >= entry.deadline || shift.elapsed >= shift.duration) return shift;
   const { beans, cream } = entry.items;
@@ -805,7 +836,7 @@ export function sell(save: Save, shift: Shift, id: number): Shift {
   const quality = soldFood.reduce((sum, value) => sum + value, 0) / entry.quantity;
   const waitRatio = (shift.elapsed - entry.arrival) / (entry.deadline - entry.arrival);
   const satisfaction = Math.round(Math.max(customer.minimumSatisfaction, Math.min(entry.satisfaction,
-    quality + (save.currentStats.personality - balance.character.base) * customer.personalityBonus - waitRatio * customer.waitPenalty)));
+    quality + satisfactionBonus(save.currentStats.personality) - waitRatio * customer.waitPenalty)));
   const soldIds = recipeIds.filter(id => (entry.items[id] ?? 0) > 0);
   let recipeMetrics = shift.recipeMetrics;
   let allocated = 0;
@@ -899,7 +930,11 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   }, (save.support?.until?.fame ?? 0) >= save.day ? 1 + items.fame.bonus / 100 : 1) : undefined;
   const runId = save.runId ?? shift.runId ?? createRunId();
   const result: Result = {
-    bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
+    energy: energyRecord(save, shift), bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
+    shifts: shift.workers?.map(w => ({ equipmentId: w.equipmentId, menu: w.menu, shiftOpen: w.shiftOpen ?? save.schedule.open,
+      shiftClose: w.shiftClose ?? save.schedule.close, off: w.off, pay: w.pay ?? (shift.openingWages ?? 0) / shift.workers!.length,
+      hours: w.off ? 0 : Math.max(0, Math.min(shift.elapsed, w.endMs ?? shift.duration) - (w.startMs ?? 0)) / hourMs,
+      made: w.made, failed: w.failed })),
     staff: shift.workers?.reduce((sum, w) => ({ made: sum.made + w.made, failed: sum.failed + w.failed }),
       { made: 0, failed: 0 }),
     fame: fame?.change, production, ...stats, day: save.day, year: operatingYear(save.day), elapsedMs: shift.elapsed, living, upkeep, cash, wasteBreakdown, soldIngredientCost: shift.soldIngredientCost ?? 0,
@@ -911,10 +946,9 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     expenses, payment, cashFlow, bankrupt,
   };
   const previous = careerState(save);
-  const allowed = operatingHours(save);
-  const atMaximum = shift.elapsed >= shift.duration && save.schedule.open === allowed.open && save.schedule.close === allowed.close;
+  const energy = result.energy!;
   const career = { ...previous, hadLowCash: previous.hadLowCash || cash < titleTargets.lowCash,
-    maxDays: atMaximum ? previous.maxDays + 1 : 0,
+    maxDays: previous.maxDays,
     failures: previous.failures + wasteBreakdown.burnt + wasteBreakdown.poorQuality,
     bestMade: previous.bestMade + Object.values(shiftMetrics ?? {}).reduce((sum, row) => sum + row.best, 0),
   };
@@ -925,10 +959,10 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
     id => save.finishedReserve?.[id] ?? [], []);
   const phase = bankrupt ? 'runComplete' : settlementPhase(save.day);
   const growth = save.growth ?? { since: save.day + 1, recipes: {}, titles: {} };
-  const next = closeNews(save, { ...save, runId, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
+  const next = closeNews(save, { ...save, energy: { remaining: energy.remaining, anchor: (energy.close ?? rule.day) - rule.day }, runId, fame: fame?.state ?? save.fame, growth, year: result.year, cash, ingredients: shift.ingredients, ingredientLots: shift.ingredientLots,
     ...(phase === 'runComplete' && save.support ? { support: { ...save.support, purchased: {}, until: {} } } : {}),
     event: phase === 'runComplete' ? undefined : afterEvent(save.event, shift.influencerSatisfied),
-    ingredientValues: undefined, phase, career, finishedReserve, prepSpending: undefined,
+    ingredientValues: undefined, phase, career, finishedReserve: energy.rest ? save.finishedReserve : finishedReserve, prepSpending: undefined,
     survivedDays: save.day - Number(bankrupt),
     ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
     ...(bankrupt ? { bankruptcyDay: save.day } : {}),
@@ -973,7 +1007,7 @@ function advanceDay(save: Save, random: () => number): Save {
     }
   }
   const next: Save = {
-    ...save, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
+    ...save, employees: save.employees?.map(e => ({ ...e, off: false })), schedule: { ...save.schedule, close: Math.min(rule.day, save.schedule.close) }, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
     expiredIngredients: expiredIngredients.cost > 0 ? expiredIngredients : undefined,
   };
   if (ingredientWeek(day) === ingredientWeek(save.day)) return next;

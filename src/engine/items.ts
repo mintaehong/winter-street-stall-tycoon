@@ -173,7 +173,7 @@ export function canExtend(save: Save, shift?: Shift) {
     ingredientKeys.some(id => lots[id]?.some(l => l.quantity > 0 && l.usableThrough === save.day));
 }
 export function crisisReward(save: Save, shift: Shift | undefined, action: Crisis, id: Ingredient | undefined, result: AdResult) {
-  if (result !== 'completed' || save.phase !== 'prep' || (shift && shift.elapsed >= shift.duration)) return;
+  if (result !== 'completed' || save.phase !== 'prep' || shift?.energy?.rest || (shift && shift.elapsed >= shift.duration)) return;
   const inventory = shift ?? save;
   const lots = inventory.ingredientLots ?? stockLots(save);
   const ingredients = { ...inventory.ingredients };

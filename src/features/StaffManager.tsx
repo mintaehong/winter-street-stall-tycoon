@@ -65,7 +65,7 @@ function Action({ title, label, icon, disabled, hire, danger, selected, onPress,
 
 export function StaffManager({ save, close }: { save: Save; close: () => void }) {
   const { staff, busy, error } = useGame();
-  const [picker, pick] = useState<{ index: number; field: 'menu' | 'equipment' }>();
+  const [picker, pick] = useState<{ index: number; field: 'menu' | 'equipment' | 'shift' }>();
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const h = Math.min(480, height - inset.top - inset.bottom);
@@ -124,7 +124,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
           </View>
           <View style={[s.row, s.summary, { height: small ? 28 : 36, marginBottom: gap }]}>
             {([['고용 인원', team.length + ' / ' + capacity + '명', art.prep_icon_visitors],
-              ['예상 급여', won(pay * team.length), art.prep_icon_cash]] as const).map(([title, value, icon], i) =>
+              ['예상 급여', won(team.reduce((sum, e) => sum + wage(save, e), 0)), art.prep_icon_cash]] as const).map(([title, value, icon], i) =>
               <View key={title} style={[s.row, { flex: 1, gap: small ? 5 : 9 }, i === 1 && s.divider]}>
                 <Image source={icon} style={{ width: font + 6, height: font + 6 }} resizeMode="contain" />
                 <Text style={[s.text, { color: muted, fontSize: font - 2 }]}>{title}</Text>
@@ -138,6 +138,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
               const position = save.equipment.find(item => item.id === worker.equipmentId)?.position;
               return <View key={index} style={card}>
                 <Frame />
+                <ScrollView>
                 <View style={[s.row, { gap: small ? 6 : 11, flex: 1, paddingBottom: small ? 3 : 6 }]}>
                   <View style={{ backgroundColor: '#ebcf9f', borderRadius: 12 }}>
                     <Image source={portrait} resizeMode="contain" style={{ width: face, height: face }} />
@@ -149,10 +150,11 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                         paddingVertical: 2, borderRadius: 5, textAlign: 'center' }]}>
                       {hired === index + 1 ? '직원 ' + hired + ' 고용 완료' : '직원 ' + (index + 1)}
                     </Text>
-                    <Text numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: font - 1, color: muted }]}>일급 {won(pay)}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: font - 1, color: muted }]}>일급 {won(wage(save, worker))}</Text>
                   </View>
                 </View>
                 <View style={[s.fields, { paddingVertical: small ? 1 : 3 }]}>
+                  <Action title={worker.off ? '당일 미근무' : (worker.shiftOpen ?? save.schedule.open) + '시~' + (worker.shiftClose ?? save.schedule.close) + '시 · ' + ((worker.shiftClose ?? save.schedule.close) - (worker.shiftOpen ?? save.schedule.open)) + '시간'} disabled={busy} onPress={() => pick({ index, field: 'shift' })} />
                   <Action label="담당 조리기구" title={'붕어빵 틀 ' + position} size={font} height={fieldHeight}
                     disabled={busy} onPress={() => pick({ index, field: 'equipment' })} />
                   <Action label={inactive ? '판매 제외 · 제조 중단(급여 지급)' : '담당 메뉴'} danger={inactive}
@@ -163,6 +165,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                   setHired(undefined);
                   void staff(team.filter(w => w !== worker));
                 }} />
+                </ScrollView>
               </View>;
             })}
             {team.length < level.maxEmployees && <View style={[card, { alignItems: 'center', justifyContent: 'center', gap: small ? 5 : 7 }]}>
@@ -197,11 +200,26 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
           <View style={{ width: Math.min(360, frameWidth - 20), maxHeight: '94%', padding: 19 }}>
             <Frame />
             <View style={[s.row, { justifyContent: 'space-between' }]}>
-              <Text style={[s.text, { fontSize: 17 }]}>직원 {picker.index + 1} · 담당 {picker.field === 'menu' ? '메뉴' : '조리기구'}</Text>
+              <Text style={[s.text, { fontSize: 17 }]}>직원 {picker.index + 1} · 담당 {picker.field === 'menu' ? '메뉴' : picker.field === 'shift' ? '근무시간' : '조리기구'}</Text>
               <CloseButton onPress={dismiss} />
             </View>
             <ScrollView style={{ flexShrink: 1 }}>
-              {picker.field === 'menu' ? menus.map(menu =>
+              {picker.field === 'shift' ? <>
+                <Action title={selected.off ? '당일 미근무 · 출근으로 변경' : '당일 출근 · 미근무로 변경'} disabled={busy}
+                  onPress={() => void staff(team.map(w => w === selected ? { ...w, off: !w.off } : w))} />
+                {(['shiftOpen', 'shiftClose'] as const).map(key => {
+                  const start = selected.shiftOpen ?? save.schedule.open;
+                  const end = selected.shiftClose ?? save.schedule.close;
+                  const opening = key === 'shiftOpen';
+                  const value = opening ? start : end;
+                  return <View key={key} style={s.row}>
+                    {[-1, 1].map(step => <Action key={step} title={(opening ? '출근 ' : '퇴근 ') + value + '시 ' + (step < 0 ? '−' : '+')}
+                      disabled={busy || selected.off || value + step < (opening ? save.schedule.open : start + 1) || value + step > (opening ? end - 1 : save.schedule.close)}
+                      onPress={() => void staff(team.map(w => w === selected ? { ...w, [key]: value + step } : w))} />)}
+                  </View>;
+                })}
+                <Text style={s.text}>예상 급여 {won(wage(save, selected))}</Text>
+              </> : picker.field === 'menu' ? menus.map(menu =>
                 <Action key={menu} title={recipes[menu].name} icon={food(menu)} selected={selected.menu === menu}
                   disabled={busy} onPress={() => {
                     void staff(team.map(w => w === selected ? { ...w, menu } : w));

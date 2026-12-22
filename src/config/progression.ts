@@ -52,9 +52,9 @@ export const titles = {
   goodLuck: { name: '하늘이 돕는 장사', icon: 'star', hidden: true, condition: '긍정적인 랜덤 이벤트 5회 연속', passive: '긍정적 이벤트 가중치 +15%', effect: 0.15, hint: '좋은 일이 계속되는 건 정말 우연일까?' },
   snowSeller: { name: '눈이 와도 장사한다', icon: 'snow', hidden: true, condition: '폭설 날 목표 매출 달성', passive: '악천후 고객 감소량 20% 완화', effect: 0.20, hint: '모두가 문을 닫는 날, 누군가는 따뜻한 불을 밝힌다.' },
   angel: { name: '사장님은 천사', icon: 'heart', hidden: false, condition: '어려운 손님에게 무료 음식 10회 제공', passive: '단골 전환율 +10%', effect: 0.10 },
-  noSleep: { name: '잠은 죽어서 자는 것', icon: 'clock', hidden: false, condition: '최대 영업시간으로 30일 연속 영업', passive: '개점·마감 가능 범위 양쪽 30분 확장', effect: 0.5 },
+  noSleep: { name: '잠은 죽어서 자는 것', icon: 'clock', hidden: false, condition: '14시간 이상 정상 영업 누적 30일', passive: '기본 시간당 체력 소모 5% 감소', effect: 0.05 },
   failure: { name: '실패는 성공의 어머니', icon: 'fish', hidden: true, condition: '붕어빵 제조 실패 100회', passive: '제조 실패 원가의 20% 환급', effect: 0.20, hint: '새까맣게 타버린 붕어빵에도 언젠가는 의미가 생긴다.' },
-  wordOfMouth: { name: '은둔 고수', icon: 'visitors', hidden: true, condition: '초기 위치 1로 높은 가게 인지도 달성', passive: '입소문 신규 고객 유입률 +15%', effect: 0.15, hint: '아무도 찾아오지 않던 골목에 사람들이 줄을 서기 시작했다.' },
+  wordOfMouth: { name: '은둔 고수', icon: 'visitors', hidden: true, condition: '최초 영업 위치에서 상권 이동 없이 최고 인지도 100 달성', passive: '입소문 신규 고객 유입률 +15%', effect: 0.15, hint: '아무도 찾아오지 않던 골목에 사람들이 줄을 서기 시작했다.' },
   recovery: { name: '망할 줄 알았지?', icon: 'wallet', hidden: true, condition: '보유금 1만원 미만에서 100만원까지 회복', passive: '일일 생활비 10% 감소', effect: 0.10, hint: '마지막 동전까지 떨어져도 장사는 끝나지 않았다.' },
 } as const;
 

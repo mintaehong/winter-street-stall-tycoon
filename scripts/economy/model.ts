@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { newVisitorMultiplier, sideTime } from '../../src/engine/character';
 import { balance, defaultStats, statKeys, type Stats } from '../../src/config/balance';
 import { recipes, recipeIds, type RecipeId } from '../../src/config/progression';
 import { hours } from '../../src/engine/character';
@@ -80,7 +81,7 @@ const initialCash = (stats: Stats) => balance.finance.baseCash + (stats.capital 
 function simulate(mode: Mode, seed: number, baseline?: { cash: number }[]) {
   const { profile: policy } = mode;
   const stats = policy.stats;
-  const { open, close } = hours(stats.diligence);
+  const { open, close } = hours(stats.stamina);
   const seconds = (close - open) * (mode.scale ?? 30);
   const stock = Object.fromEntries(ingredients.map(id => [id, []])) as unknown as Record<Ingredient, Lot[]>;
   for (const id of ['batter', 'beans'] as const) stock[id].push({ quantity: 24, unit: balance.fish.ingredients[id], expires: balance.fish.shelfLifeDays[id] });
@@ -168,8 +169,7 @@ function simulate(mode: Mode, seed: number, baseline?: { cash: number }[]) {
       }
 
       const regular = Math.min(2, priorBuyers * (.065 + .006 * (stats.personality - 5)));
-      const rawTraffic = (.25 + .036 * stats.looks + .04 * stats.location) * (1 + .025 * (stats.luck - 5));
-      const traffic = Math.min(.96, rawTraffic) / .63;
+      const traffic = newVisitorMultiplier(stats.looks, stats.luck);
       const growth = mode.growth === 'expand' || mode.level !== undefined;
       const marketing = growth ? levels[level]!.traffic * (1 + recognition * .12) : 1;
       const trend = weatherLift === 1 && market() < .09 ? 1 : 0;
@@ -215,7 +215,7 @@ function simulate(mode: Mode, seed: number, baseline?: { cash: number }[]) {
       const assisted = mode.assisted && level >= 2;
       const tapsPerPiece = assisted ? 4 : 5;
       const capacity = Math.min(Math.floor(seconds * 1000 / Math.max(160, policy.tapMs) / tapsPerPiece),
-        Math.floor(seconds * machines * 6 / (2 * Math.max(1.2, 3.6 - .14 * (stats.cooking - 1)))));
+        Math.floor(seconds * machines * 6 / (2 * (sideTime(stats.cooking) / 1000))));
       const ability = (stats.cooking - 5) * .013;
       const success = Math.max(.35, Math.min(.995, 1 - policy.early * .55 - policy.slow * 1.3 + ability
         - (seconds < 200 ? (policy.tapMs / 900) ** 2 * .17 : 0)));

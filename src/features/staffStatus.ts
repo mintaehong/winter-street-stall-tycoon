@@ -1,3 +1,4 @@
+import { attendance } from '../engine/staff';
 import type { Flavor } from '../config/balance';
 import type { Shift, Worker } from '../types/game';
 
@@ -7,6 +8,8 @@ export function recentCollection(worker: Worker, elapsed: number) {
 }
 
 export function staffStatus(worker: Worker, shift: Shift, active: readonly Flavor[]) {
+  const state = attendance(worker, shift.elapsed);
+  if (state !== '근무 중') return state;
   const menu = worker.menu;
   if (!active.includes(menu)) return '판매 메뉴 제외';
   if (worker.events.length) return '제조 중';

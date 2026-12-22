@@ -156,18 +156,53 @@ async function run() {
     await button('새로운 게임').click();
     await page.getByLabel('사장님 이름').fill('하늘');
     await page.getByLabel('가게 이름').fill('눈꽃 붕어빵');
+    await button('랜덤 배분').click();
+    await page.getByText('남은 포인트 0 / 30').waitFor();
+    await button('능력치 초기화').click();
+    await page.getByText('체력', { exact: true }).waitFor();
+    await snapshot('02-allocation');
     await button('외모 감소').click();
-    await button('위치 증가').click();
+    assert.ok(await button('포인트를 배분하세요').isDisabled());
+    if (process.env.DEV015) {
+      for (const [width, height] of [[568,320],[1024,768],[844,390]]) {
+        await page.setViewportSize({ width, height });
+        await button('체력 증가').scrollIntoViewIfNeeded();
+        await snapshot('stats-' + width);
+      }
+    }
+    await button('체력 증가').click();
     await button('상품 선택').click();
-    assert.ok(await button('타코야끼 · 개발 예정').isDisabled());
+    assert.ok(await button('타코야끼 개발 예정').isDisabled());
     await button('붕어빵').click();
-    await button('가게 개설').click();
+    await button('붕어빵 장사 시작하기').click();
     await heading('영업 준비').waitFor();
     await page.getByLabel('오늘 날씨 · 맑음', { exact: true }).waitFor();
+    if (process.env.DEV015) {
+      await button('영업시간').click();
+      await page.getByText(/예상 소모/).waitFor();
+      await snapshot('hours');
+      await button('취소').click();
+      await snapshot('prep');
+      await button('영업 시작').click();
+      await button('영업 마감').waitFor();
+      await snapshot('service');
+      await button('영업 마감').click();
+      await page.getByText(/정상 마감/).waitFor();
+      await snapshot('settlement');
+      await button('다음 날 준비').click();
+      await button('휴무').click();
+      await page.getByText(/휴무 확정/).click();
+      await page.getByText(/자발적 휴무/).waitFor();
+      await snapshot('rest');
+      assert.deepEqual(errors, []);
+      return;
+    }
+    await page.getByRole('tab', { name: '가게 운영' }).click();
     await button('칭호 도감').click();
     await page.getByTestId('title-codex-detail').getByText('진행도 0 / 1개', { exact: true }).waitFor();
     await page.getByTestId('title-codex-detail').getByText('획득 조건 붕어빵 1개 판매', { exact: true }).waitFor();
     await button('닫기').click();
+    await page.getByRole('tab', { name: '영업 준비' }).click();
     await snapshot('06-prep-dashboard');
     await page.setViewportSize({ width: 667, height: 375 });
     await button('예상 영업 상세보기').scrollIntoViewIfNeeded();
@@ -177,7 +212,7 @@ async function run() {
     await page.setViewportSize({ width: 844, height: 390 });
     await button('영업시간').click();
     await heading('영업시간 설정').waitFor();
-    await page.getByText(/영업 가능 시간/).waitFor();
+    await page.getByText(/예상 소모/).waitFor();
     const hourControl = await button('마감 낮추기').boundingBox();
     assert.ok(hourControl && hourControl.width >= 44);
     await button('마감 낮추기').click();
@@ -489,7 +524,7 @@ async function run() {
     await page.getByLabel('가게 이름').fill('두 번째 가게');
     await button('상품 선택').click();
     await button('붕어빵').click();
-    await button('가게 개설').click();
+    await button('붕어빵 장사 시작하기').click();
     await heading('영업 준비').waitFor();
     await button('칭호 도감').click();
     await page.getByTestId('title-codex-detail').getByText('첫 손님', { exact: true }).waitFor();
@@ -701,7 +736,7 @@ async function run() {
     await page.getByLabel('가게 이름').fill('다시 겨울');
     await button('상품 선택').click();
     await button('붕어빵').click();
-    await button('가게 개설').click();
+    await button('붕어빵 장사 시작하기').click();
     await heading('영업 준비').waitFor();
     const restarted = await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')));
     assert.deepEqual(restarted.titles, closed.titles);

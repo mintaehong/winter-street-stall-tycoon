@@ -563,3 +563,7 @@
 
 ### UI-007-21 광고 지원 팝업
 전달 원본은 Downloads/UI-007-21_ad_support_popup_handoff의 README 및 layout_spec.json이다. 신규 이미지 등록 없이 preparation/dashboard의 forecast_ledger.png, header.png, menu_button_default.png, start_button.png, icon_cash.png와 common/items의 보존권·생계지원금, ingredients의 실제 재료 패키지를 재사용한다. 적용 코드는 RewardPanel.tsx 및 Rewards.tsx이며 재료 이미지 매핑은 components/packageImage.ts에서 공유한다.
+
+## 공용 체력 아이콘
+
+사용자 첨부 팔 근육 PNG 원본(1254×1254)을 `assets/pocha/common/icon_stamina.png`에 저장했다. 새 게임 능력치 배분과 영업시간 설정의 체력 표시에 공용으로 사용한다.

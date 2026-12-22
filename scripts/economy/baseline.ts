@@ -165,6 +165,6 @@ function run(base:Scenario, policy:string, mode:string, i:number) {
 
 const [, ,name,policy,mode,count]=process.argv;
 if(process.argv[6]) configure(process.argv[6]);
-const profile=name==="beginner40"?{...scenarios.find(p=>p.name==="beginner")!,stats:{looks:6,capital:6,location:6,luck:5,personality:5,cooking:6,diligence:6}}:plans[name!] ? {...scenarios.find(p=>p.name==='normal')!,name:name!,stats:plans[name!]!}
+const profile=name==="beginner40"?{...scenarios.find(p=>p.name==="beginner")!,stats:{looks:7,capital:7,luck:6,personality:6,cooking:7,stamina:7}}:plans[name!] ? {...scenarios.find(p=>p.name==='normal')!,name:name!,stats:plans[name!]!}
   :scenarios.find(p=>p.name===name)!;
 for(let i=Number(process.argv[10]??0);i<Number(count??100);i++) console.log(JSON.stringify(run(profile,policy!,mode!,i)));

@@ -7,10 +7,10 @@ from itertools import accumulate,islice
 root=Path('.test-build/economy')
 src=root/'attributes'
 out='docs/development/BAL-003.006-'
-keys='looks capital location luck personality cooking diligence'.split()
-plans=dict(normal=[5]*7,traffic=[10,2,10,2,3,4,4],capital35=[4,10,4,4,4,4,5],
-           skill4=[5,5,5,5,5,4,5],long=[5,2,5,3,5,5,10],cooking=[5,2,5,3,5,10,5],
-           growth40=[5,5,5,5,5,5,10],growth45=[5,5,10,5,5,5,10])
+keys='looks capital luck personality cooking stamina'.split()
+plans=dict(normal=[5]*6,traffic=[10,2,7,3,4,4],capital35=[5,10,5,5,5,5],
+           skill4=[5,5,5,5,4,5],long=[5,2,3,5,5,10],cooking=[5,2,3,5,10,5],
+           growth40=[10,5,5,5,5,10],growth45=[10,5,10,5,5,10])
 rows=[]
 single=[]
 runs={}
@@ -40,7 +40,7 @@ for phase in ('single','original','wide'):
         assert len(g)==(10 if phase=='single' else 20)
         stats=next(d['stats'] for d in single if d['name']==name)
         line(phase,name,level,[stats[k] for k in keys],g)
-assert len(single)==380
+assert len(single)==340
 slopes=[]
 for level in (1,5):
     m={r['label']:r for r in rows if r['stage']=='single' and r['level']==level}
@@ -112,17 +112,19 @@ for name in ('normal','long','cooking','traffic'):
     row.update(reused=True,staffDeltaCash=fmean(x['cash']-b['cash'] for x,b in zip(runs[name+'-Q0'],g)))
 # Clear weather, original prices, no returning buyers, no titles, Lv.1.
 def expected(v):
-    looks,capital,location,luck,persona,cook,diligence=v
-    start=12-(diligence-1)//2
-    end=19+diligence//2
+    looks,capital,luck,persona,cook,stamina=v
+    start=12-(stamina-1)//2
+    end=19+stamina//2
     bands=[(8,11,.85),(11,14,1.9),(14,17,1),(17,20,2.6),(20,24,.85)]
     base=sum(max(0,min(b,end)-max(a,start))*rate for a,b,rate in bands)
-    demand=min(.96,(.25+.036*looks+.04*location)*(1+.025*(luck-5)))/.63
+    appearance=(looks-5)*(.036 if looks<=5 else .018)
+    frequency=1+(luck-5)*(.025 if luck<=5 else .015)
+    demand=(.63+appearance)/.63*frequency
     return dict(startCash=45200+20000*(capital-1),minutes=(end-start)/2,attempts=base*demand,
         wagePerHead=round(4000*(end-start)/11),nominalPerHead=30*(end-start)/11)
-for name,v in dict(plans,balanced40=[6,6,6,5,5,6,6],balanced45=[7,6,7,6,6,6,7],
-    looks35=[10,4,4,4,4,4,5],location35=[4,4,10,4,4,4,5],luck35=[4,4,4,10,4,4,5],
-    personality35=[4,4,4,4,10,4,5]).items():
+for name,v in dict(plans,balanced40=[7,7,6,6,7,7],balanced45=[8,7,7,7,8,8],
+    looks35=[10,5,5,5,5,5],luck35=[5,5,10,5,5,5],
+    personality35=[5,5,5,10,5,5]).items():
     if name!='skill4':
         rows.append(dict(stage='formula',label=name,level=1,points=sum(v),**dict(zip(keys,v)),n=0,**expected(v)))
 paired={}
@@ -132,7 +134,7 @@ for a,b in [('skill4-Q1','skill4-Q0'),('normal-Q1','normal-Q0'),('normal-Q0','sk
 with open(out+'simulation.json','w') as f:
     json.dump(dict(environment='C2S1F2B3H1',order=keys,plans=plans,single=single,slopes=slopes,
       longSeed='100001 + arrayIndex + day * 104729',bySeed=runs,paired=paired,summary=rows,
-      counts=dict(single=300,optional=80,search=160,additional=240,reused=280)),f,allow_nan=False)
+      counts=dict(single=260,optional=80,search=160,additional=240,reused=280)),f,allow_nan=False)
 with open(out+'summary.csv','w',encoding='utf-8-sig') as f:
     w=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
     w.writeheader()

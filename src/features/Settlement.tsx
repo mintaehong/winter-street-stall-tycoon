@@ -137,7 +137,7 @@ export function Settlement({ save, result: r, busy, error, title, proceed, label
         <View style={[frame([18,201,375,56], [12,167,242,49]), { paddingHorizontal: summaryInset * x,
           paddingTop: (small ? 5 : 6) * y, paddingBottom: (small ? 7 : 8) * y, alignItems: 'flex-start', justifyContent: 'space-evenly' }]}>
           {paper()}
-          {text(events.length ? '특별 성과' : '사장님의 한마디', size(12.5,10.5))}
+          {text(r.energy ? r.energy.status + ' · 체력 ' + r.energy.start.toFixed(1) + ' → ' + r.energy.remaining.toFixed(1) + ' (소모 ' + r.energy.spent.toFixed(1) + ')' : events.length ? '특별 성과' : '사장님의 한마디', size(11,10))}
           {events.length ? <ScrollView horizontal style={{ flexGrow: 0, maxWidth: '100%' }}
             contentContainerStyle={{ alignItems: 'center', gap: 9 * scale }}>
             {events.map(([image, name, color]) => <View key={name} style={s.row}>

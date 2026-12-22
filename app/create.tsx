@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../src/components/landscapeArt';
 import { time, won } from '../src/components/ui';
 import { balance, defaultStats, statKeys, statLabels, type Stat } from '../src/config/balance';
-import { hours, randomStats, remaining, validCharacter } from '../src/engine/character';
+import { hours, startingCapital, randomStats, remaining, validCharacter } from '../src/engine/character';
 import { ProductSelection } from '../src/features/ProductSelection';
 import { useGame } from '../src/stores/game';
 
 const effects = {
-  looks: '신규 고객 유입', capital: '초기 자금', location: '유동 인구', luck: '방문 간격',
-  personality: '만족도와 대기 시간', cooking: '조리 속도와 품질', diligence: '영업 가능 시간',
+  looks: '신규 고객 유입', capital: '초기 자금', luck: '방문 간격과 좋은 소식',
+  personality: '만족도·대기·재방문', cooking: '조리 속도와 품질', stamina: '최대 체력·소모·회복',
 };
 
 export default function Create() {
@@ -23,8 +23,8 @@ export default function Create() {
   const [selected, setSelected] = useState(false);
   const { create, busy, error } = useGame();
   const left = remaining(stats);
-  const { min, max, nameLimit } = balance.character;
-  const available = hours(stats.diligence);
+  const { min, initialMax: max, nameLimit } = balance.character;
+  const available = hours(stats.stamina);
   const character = { owner, shop, stats };
   function adjust(key: Stat, direction: number) {
     setStats(current => {
@@ -48,7 +48,7 @@ export default function Create() {
   const rows = scroll ? Math.max(1, Math.floor((height - 100) / 44)) : statKeys.length;
   const [first, setFirst] = useState(0);
   const [editing, setEditing] = useState('');
-  const cash = won(balance.finance.baseCash + (stats.capital - 1) * balance.finance.capitalStep);
+  const cash = won(startingCapital(stats.capital));
   const schedule = time(available.open * 60) + '~' + time(available.close * 60);
   const valid = validCharacter(character);
 
@@ -119,7 +119,7 @@ export default function Create() {
               <Text style={[s.text, { fontSize: 11 }]}>초기 자본 {cash}{'\n'}영업 {schedule}</Text>
             </View> : <View style={[s.row, { flex: 1 }]}>
               <Summary icon={art.setup_coin} label="초기 자본금" value={cash} />
-              <Summary icon={art.setup_clock} label="영업 가능 시간" value={schedule} />
+              <Summary icon={art.setup_clock} label="기본 영업시간" value={schedule} />
             </View>}
             <View style={[s.row, { gap: 8 }]}>
               {action('능력치 초기화', art.setup_reset, () => setStats(defaultStats))}

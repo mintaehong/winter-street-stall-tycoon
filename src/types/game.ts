@@ -49,6 +49,7 @@ export type BundlePromotion = {
   creditedDiscount: number; referenceTotal: number; multiplierBonus: number;
 };
 export type Result = DayStats & {
+  shifts?: (Employee & { hours: number; made: number; failed: number; pay: number })[];
   staff?: { made: number; failed: number };
   baseRemark?: import('../engine/ownerRemark').RemarkId;
   closingRemark?: import('../engine/ownerRemark').RemarkId;
@@ -58,6 +59,7 @@ export type Result = DayStats & {
   wasteBreakdown?: WasteBreakdown;
   returnCandidates?: CustomerType[];
   mixedSales?: MixedSales;
+  energy?: ReturnType<typeof import('../engine/energy').energyRecord>;
   elapsedMs?: number;
   expiredIngredientCost?: number;
   soldIngredientCost?: number;
@@ -70,14 +72,15 @@ export type Result = DayStats & {
   production?: Partial<Record<Flavor, { made: number; failed: number; best: number; discarded: number }>>;
   bankrupt?: boolean;
 };
-export type Employee = { equipmentId: string; menu: Flavor };
-export type Worker = Employee & {
+export type Employee = { shiftOpen?: number; shiftClose?: number; off?: boolean; equipmentId: string; menu: Flavor };
+export type Worker = Employee & { startMs?: number; endMs?: number; pay?: number;
   collected?: { index: number; at: number };
   launch: number; made: number; failed: number;
   status: '제조 대기' | '제조 중' | '재료 부족' | '제조 완료' | '제조 실패' | '판매 제외';
   events: { index: number; at: number }[];
 };
 export type Save = {
+  energy?: { remaining: number; anchor: number };
   support?: import('../engine/items').Support;
   attendance?: import('../engine/items').Attendance;
   news?: import('../engine/news').News[];
@@ -104,6 +107,7 @@ export type Save = {
   ingredientLots?: IngredientLots;
   expiredIngredients?: ExpiredIngredients;
   recipes?: RecipeProgress;
+  hasRelocated?: boolean; // Sticky for the entire run, including a return to the first market.
   career?: Career;
   equippedTitle?: TitleId;
   finishedReserve?: FlavorMap<number[]>;
@@ -125,6 +129,7 @@ export type Customer = {
   bundleOrder?: boolean;
 };
 export type Shift = {
+  energy?: import('../engine/energy').Energy;
   influencerSatisfied?: boolean;
   workers?: Worker[]; openingWages?: number;
   runId?: string;

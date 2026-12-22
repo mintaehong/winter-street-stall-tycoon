@@ -1,9 +1,9 @@
+import { energyRules as rule } from '../config/balance';
 import { discounted } from '../config/items';
 import { fameEnabled } from '../config/fame';
 import { balance, ingredientKeys, type Flavor, type Ingredient } from '../config/balance';
 import { basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
 import type { Career, FlavorMap, RecipeMetrics, RecipeProgress, Save, Shift, TitleCollection } from '../types/game';
-import { hours } from './character';
 
 export const recipeState = (save: Save): RecipeProgress => save.recipes ?? {
   unlocked: basicRecipes(save.productId ?? 'fish'), active: basicRecipes(save.productId ?? 'fish'), metrics: {}, events: [],
@@ -111,20 +111,13 @@ export function titleEffect(save: Save, id: TitleId): number {
   return save.equippedTitle === id ? titles[id].effect : 0;
 }
 
-export function operatingHours(save: Save) {
-  const available = hours(save.currentStats.diligence);
-  const bonus = titleEffect(save, 'noSleep');
-  return { open: available.open - bonus, close: available.close + bonus };
+export function operatingHours(_save: Save) {
+  return { open: rule.earliest, close: rule.day };
 }
 
 export function equipTitle(save: Save, collection: TitleCollection, id?: TitleId): Save {
   if (save.phase !== 'prep' || (id && !collection[id]) || save.equippedTitle === id) return save;
-  const next = { ...save, equippedTitle: id };
-  const available = operatingHours(next);
-  if (id === 'noSleep') return next;
-  const open = Math.max(available.open, Math.ceil(save.schedule.open));
-  const close = Math.min(available.close, Math.floor(save.schedule.close));
-  return { ...next, schedule: { ...save.schedule, ...(open < close ? { open, close } : available) } };
+  return { ...save, equippedTitle: id };
 }
 
 export function netAssets(save: Save) {
@@ -135,19 +128,23 @@ export function netAssets(save: Save) {
   }, 0);
 }
 
+export function longDays(save: Save) {
+  return new Set(save.history.filter(day => day.energy?.status === '정상 마감' && day.energy.hours >= 14).map(day => day.day)).size;
+}
+
 export function earnedTitles(save: Save): TitleId[] {
   const career = careerState(save);
   const last = save.history.at(-1);
   const unlocked: TitleId[] = [];
   if (career.initialStats.looks === 10 && save.event?.kind === 'boom') unlocked.push('marketing');
   if ((save.positiveStreak ?? 0) >= titleTargets.positiveEvents) unlocked.push('goodLuck');
-  if (fameEnabled && career.initialStats.location === 1 && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
+  if (fameEnabled && !save.hasRelocated && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
   if (save.totalSold >= 1) unlocked.push('firstSale');
   if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');
   if (career.initialStats.capital === 1 && netAssets(save) >= titleTargets.assets) unlocked.push('comebackCapital');
   if (save.phase !== 'prep' && save.weather === 'blizzard' && last?.day === save.day &&
     last.revenue >= titleTargets.snowRevenue) unlocked.push('snowSeller');
-  if (career.maxDays >= titleTargets.longDays) unlocked.push('noSleep');
+  if (longDays(save) >= 30) unlocked.push('noSleep');
   if (career.failures >= titleTargets.failure) unlocked.push('failure');
   if (save.endReason !== 'bankrupt' && career.hadLowCash && save.cash >= titleTargets.recoveredCash) unlocked.push('recovery');
   return unlocked;

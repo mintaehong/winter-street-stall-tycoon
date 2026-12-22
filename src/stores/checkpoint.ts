@@ -1,3 +1,6 @@
+import { fitShift, validShiftHours } from '../engine/staff';
+import { beginEnergy, rates } from '../engine/energy';
+import { statKeys, type Stats } from '../config/balance';
 import { restoreNews } from '../engine/news';
 import { recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
@@ -13,6 +16,14 @@ import { legacyStalls, stallAt } from '../config/stalls';
 type StoredGame = { schema: 3; save: Save | null; titles: TitleCollection; shift?: Shift };
 type LegacyEnvelope = { schema: 2; save: Save | null; titles: TitleCollection };
 
+type StoredStats = Stats & { diligence?: number };
+
+function restoreStats(raw: StoredStats): Stats {
+  return Object.fromEntries(statKeys.map(key =>
+    [key, key === 'stamina' ? raw.stamina ?? raw.diligence : raw[key]]
+  )) as Stats;
+}
+
 export function decodeGame(raw: string | null): StoredGame {
   if (raw === null) return { schema: 3, save: null, titles: {} };
   const parsed = JSON.parse(raw) as StoredGame | LegacyEnvelope | Save;
@@ -24,6 +35,15 @@ export function decodeGame(raw: string | null): StoredGame {
   if (!save) return { schema: 3, save: null, titles: envelope.titles };
   if (save.version !== 1 || !Number.isSafeInteger(save.day) || save.day < 1 ||
       !['prep', 'settlement', 'yearComplete', 'runComplete'].includes(save.phase)) throw new Error('Invalid save');
+
+  // Previous builds had no market moves. Initial location never implies a move.
+  delete (save as Save & { legacyWordOfMouthEligible?: boolean }).legacyWordOfMouthEligible;
+  save.character.stats = restoreStats(save.character.stats);
+  save.currentStats = restoreStats(save.currentStats);
+  save.energy ??= { remaining: rates(save.currentStats.stamina).max, anchor: 0 };
+  if (!Number.isFinite(save.energy.remaining) || save.energy.remaining < 0 || !Number.isFinite(save.energy.anchor))
+    throw new Error('Invalid saved energy');
+  if (save.career) save.career.initialStats = restoreStats(save.career.initialStats);
 
   const day = Math.min(save.day, totalOperatingDays);
   const fame = save.fame ?? initialFame(day);
@@ -39,8 +59,9 @@ export function decodeGame(raw: string | null): StoredGame {
   const ended = bankrupt || save.endReason === 'survived' || save.day > day || save.phase === 'runComplete';
   const phase = ended ? 'runComplete' : save.phase === 'prep' && !settled ? 'prep' : settlementPhase(day);
   const shift = envelope.schema === 3 && phase === 'prep' ? envelope.shift : undefined;
+  if (!shift && save.schedule.close > 24) save.schedule = { ...save.schedule, close: 24 };
   if (shift && (!Number.isFinite(shift.elapsed) || !Number.isFinite(shift.duration) ||
-      shift.elapsed < 0 || shift.duration <= 0 || shift.elapsed > shift.duration ||
+      shift.elapsed < 0 || (shift.duration <= 0 && !(shift.duration === 0 && shift.energy?.remaining === 0)) || shift.elapsed > shift.duration ||
       !Number.isFinite(shift.cash) || !shift.stats || !shift.food || !shift.ingredients || !shift.ingredientLots ||
       !shift.orderOffersByType || !shift.returnVisits || !Array.isArray(shift.returnCandidates) ||
       !Array.isArray(shift.slots) || !Array.isArray(shift.customers) || !Array.isArray(shift.arrivals) ||
@@ -55,15 +76,21 @@ export function decodeGame(raw: string | null): StoredGame {
   if (!Array.isArray(team) || team.length >= equipment.length ||
       team.length > stallAt(save.stallLevel ?? 1).maxEmployees ||
       new Set(team.map(e => e.equipmentId)).size !== team.length ||
-      team.some(e => !equipment.some(item => item.id === e.equipmentId) || !recipeIds.includes(e.menu)))
+      team.some(e => !validShiftHours(e) || !equipment.some(item => item.id === e.equipmentId) || !recipeIds.includes(e.menu)))
     throw new Error('Invalid staff assignment');
   if (shift) {
+    shift.energy ??= beginEnergy(save);
+    const e = shift.energy;
+    if (![e.start, e.remaining, e.recovered].every(n => Number.isFinite(n) && n >= 0) ||
+        ![e.orders, e.madeActions].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        (e.rest && (shift.elapsed !== 0 || shift.openingWages !== 0))) throw new Error('Invalid shift energy');
     const workers = shift.workers ?? [];
     const scheduled = new Set<number>();
-    if (!Array.isArray(workers) || (staffEnabled && workers.length !== team.length) ||
+    if (!Array.isArray(workers) || (staffEnabled && workers.length !== (shift.energy.rest ? 0 : team.length)) ||
         (workers.length && (!Number.isSafeInteger(shift.openingWages) || shift.openingWages! < 0)) ||
         workers.some((w, i) => {
-          if (w.equipmentId !== team[i]?.equipmentId || w.menu !== team[i]?.menu ||
+          if (!validShiftHours(w) || [w.startMs, w.endMs, w.pay].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 0)) ||
+              w.equipmentId !== team[i]?.equipmentId || w.menu !== team[i]?.menu ||
               !Number.isSafeInteger(w.launch) || w.launch < shift.elapsed ||
               ![w.failed, w.made].every(n => Number.isSafeInteger(n) && n >= 0)) return true;
           return w.events.some(({ index, at }) => {
@@ -104,7 +131,7 @@ export function decodeGame(raw: string | null): StoredGame {
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: restoreNews({ ...save, employees: save.employees ?? [], fame, equipment, day, year: operatingYear(day), phase,
+    save: restoreNews({ ...save, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

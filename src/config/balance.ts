@@ -1,7 +1,7 @@
 import { stalls } from './stalls';
 export const statLabels = {
-  looks: '외모', capital: '자본', location: '위치', luck: '운',
-  personality: '성격', cooking: '제조 실력', diligence: '성실함',
+  looks: '외모', capital: '자본', luck: '운',
+  personality: '성격', cooking: '제조 실력', stamina: '체력',
 } as const;
 
 export type Stat = keyof typeof statLabels;
@@ -15,7 +15,7 @@ const recipeRecord = <T>(value: (id: RecipeId) => T) =>
 const batterCost = 100;
 
 export const balance = {
-  character: { points: 35, min: 1, max: 10, base: 5, nameLimit: 16 },
+  character: { points: 30, min: 1, initialMax: 10, effectMax: 20, base: 5, nameLimit: 16 },
   finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 5_000, laterLiving: [8_000, 12_000, 18_000, 25_000],
     upkeep: [stalls[0].upkeep, ...stalls.slice(1).map(s => s.upkeep)] },
   ingredientMarket: { daysPerWeek: 7, pricePercents: [80, 85, 90, 95, 100, 105, 110, 115, 120] },
@@ -25,7 +25,7 @@ export const balance = {
     blizzard: { label: '폭설', chance: 0.15, demand: 0.62 },
   },
   run: { years: 5, daysPerYear: 60, autosaveMs: 10_000 },
-  clock: { earliestBase: 12, latestBase: 19, diligenceStep: 2, gameMinutes: 660, realMs: 330_000 },
+  clock: { defaultOpen: 10, defaultClose: 21, gameMinutes: 660, realMs: 330_000 },
   fish: {
     ingredients: { batter: batterCost, ...recipeRecord(id => recipes[id].cost - batterCost) }, slotCount: 6, initialStock: 24, purchaseLot: 50,
     shelfLifeDays: { batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
@@ -47,13 +47,14 @@ export const balance = {
     orderUnit: 3, unitPrices: recipeRecord(id => recipes[id].price), minUnitPrice: 30, maxUnitPrice: 33_300, unitPriceStep: 100,
     sideMs: 3_600, minimumSideMs: 1_200, speedPerStat: 140,
     graceMs: 1_700, gracePerStat: 225, burnAfterGraceMs: 4_000,
-    initialQuality: 85, qualityPerStat: 1, delayPenaltyPerSecond: 12,
+    initialQuality: 85, qualityPerStat: 1, maximumQuality: 100, delayPenaltyPerSecond: 12,
     earlyTapQualityPenalty: 8, minimumSaleQuality: 80, feedbackMs: 900,
   },
   customer: {
     forecastPeakRatio: 1.5,
-    visitWindowMinutes: 12, luckDemand: 0.025,
-    arrivalBase: 0.25, looksChance: 0.036, locationChance: 0.04, maxChance: 0.96,
+    visitWindowMinutes: 12, luckDemand: 0.025, luckDemandAboveBase: 0.015,
+    arrivalBase: 0.25, looksTraffic: 0.036, looksAboveBase: 0.018,
+    location: { defaultLevel: 5, trafficPerLevel: 0.04 },
     timeBands: [
       { label: '오전', from: 8, to: 11, perHour: 0.85 },
       { label: '점심', from: 11, to: 14, perHour: 1.9 },
@@ -63,8 +64,8 @@ export const balance = {
     ],
     priceSensitivity: 1.25, forecastServiceShare: 0.55,
     patienceMs: 32_000, personalityPatienceMs: 1_100, orderUnits: [1, 1, 1, 2],
-    minimumSatisfaction: 0, maximumSatisfaction: 100, personalityBonus: 2, waitPenalty: 30,
-    returnVisit: { minimumSatisfaction: 80, chance: 0.55, dailyLimit: 2, fromProgress: 0.2, untilProgress: 0.8 },
+    minimumSatisfaction: 0, maximumSatisfaction: 100, personalityBonus: 2, bonusAboveBase: 1, waitPenalty: 30,
+    returnVisit: { minimumSatisfaction: 80, chance: 0.55, perPersonality: 0.01, dailyLimit: 2, fromProgress: 0.2, untilProgress: 0.8 },
     types: [
       { id: 'office', name: '퇴근길 손님', patience: 0 },
       { id: 'resident', name: '동네 주민', patience: 3_000 },
@@ -81,3 +82,11 @@ export const recipeCost = (flavor: Flavor) => balance.fish.ingredients.batter + 
 export const unitCost = recipeCost('beans');
 export type Weather = keyof typeof balance.weather;
 export const defaultStats = Object.fromEntries(statKeys.map(key => [key, balance.character.base])) as Stats;
+
+export const growthCaps = Object.fromEntries(statKeys.map(key => [key, balance.character.effectMax])) as Stats;
+
+export const energyRules = {
+  earliest: 8, latest: 23, day: 24, minimumHours: 1,
+  capacity: 100, capacityStep: 3, hourly: 4, hourlyStep: .05,
+  recovery: 5, recoveryStep: .1,
+};

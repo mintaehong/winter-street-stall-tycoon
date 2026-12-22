@@ -1,19 +1,70 @@
 import { balance, statKeys, type Stats } from '../config/balance';
 import type { Character } from '../types/game';
 
+const { character, customer, fish } = balance;
+
+export function startingCapital(capital: number) {
+  return balance.finance.baseCash + (capital - 1) * balance.finance.capitalStep;
+}
+
+// Location belongs to the market, independently of the character's six stats.
+export function locationTraffic(level: number = customer.location.defaultLevel) {
+  return level * customer.location.trafficPerLevel;
+}
+
+function fromBase(value: number, below: number, above: number) {
+  return (value - character.base) * (value <= character.base ? below : above);
+}
+
+export function newVisitorMultiplier(looks: number, luck: number, locationLevel?: number) {
+  const base = customer.arrivalBase + character.base * customer.looksTraffic;
+  const appearance = fromBase(looks, customer.looksTraffic, customer.looksAboveBase);
+  const frequency = 1 + fromBase(luck, customer.luckDemand, customer.luckDemandAboveBase);
+  return (base + locationTraffic(locationLevel) + appearance) / (base + locationTraffic()) * frequency;
+}
+
+export function satisfactionBonus(personality: number) {
+  return fromBase(personality, customer.personalityBonus, customer.bonusAboveBase);
+}
+
+export function returnChance(personality: number, titleBonus = 0) {
+  const { chance, perPersonality } = customer.returnVisit;
+  const rate = chance + (personality - character.base) * perPersonality;
+  return Math.max(0, Math.min(1, rate * (1 + titleBonus)));
+}
+
+// Preserve levels 1–5 and interpolate the rest to the baseline cap.
+function cookingProgress(skill: number) {
+  return Math.min(1, (skill - character.base) / (character.effectMax - character.base));
+}
+
+export function sideTime(skill: number) {
+  const base = fish.sideMs - (character.base - 1) * fish.speedPerStat;
+  const ms = skill <= character.base ? fish.sideMs - (skill - 1) * fish.speedPerStat
+    : base + (fish.minimumSideMs - base) * cookingProgress(skill);
+  return Math.max(fish.minimumSideMs, Math.round(ms));
+}
+
+export function initialQuality(skill: number) {
+  const base = fish.initialQuality + character.base * fish.qualityPerStat;
+  return skill <= character.base ? fish.initialQuality + skill * fish.qualityPerStat
+    : base + (fish.maximumQuality - base) * cookingProgress(skill);
+}
+
 export function remaining(stats: Stats) {
   return balance.character.points - statKeys.reduce((sum, key) => sum + stats[key], 0);
 }
 
 export function validCharacter({ owner, shop, stats }: Character) {
-  const { min, max, nameLimit } = balance.character;
+  const { min, initialMax: max, nameLimit } = balance.character;
   return [owner, shop].every(name => name.trim().length > 0 && name.length <= nameLimit)
+    && Object.keys(stats).length === statKeys.length
     && remaining(stats) === 0
     && statKeys.every(key => Number.isInteger(stats[key]) && stats[key] >= min && stats[key] <= max);
 }
 
 export function randomStats(random = Math.random): Stats {
-  const { min, max } = balance.character;
+  const { min, initialMax: max } = balance.character;
   const stats = Object.fromEntries(statKeys.map(key => [key, min])) as Stats;
   for (let points = remaining(stats); points > 0; points--) {
     const choices = statKeys.filter(key => stats[key] < max);
@@ -22,8 +73,6 @@ export function randomStats(random = Math.random): Stats {
   return stats;
 }
 
-export function hours(diligence: number) {
-  const { earliestBase, latestBase, diligenceStep } = balance.clock;
-  const offset = (diligence - 1) / diligenceStep;
-  return { open: earliestBase - Math.floor(offset), close: latestBase + Math.ceil(offset) };
+export function hours(_stamina: number) {
+  return { open: balance.clock.defaultOpen, close: balance.clock.defaultClose };
 }

@@ -1,3 +1,4 @@
+import { preview } from '../engine/energy';
 import { Asset } from 'expo-asset';
 import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -113,6 +114,7 @@ function heading(source: number, title: string, size: number) {
 }
 
 function Customers({ save, forecast: f, demand, size }: Pick<Props, 'save' | 'forecast' | 'demand'> & { size: number }) {
+  const power = preview(save);
   const bonus = todayPromotion(save)?.multiplierBonus ?? 0;
   function stat(source: number, name: string, value: string, divider = false, color = ink) {
     return <View style={{ ...center, flex: 1, gap: 3, borderLeftWidth: divider ? 1 : 0, borderColor: '#92491b44' }}>
@@ -125,6 +127,8 @@ function Customers({ save, forecast: f, demand, size }: Pick<Props, 'save' | 'fo
   return <View style={{ flex: 1, paddingVertical: 7, paddingHorizontal: size }}>
     {frame(art.customer_frame, 10, 9)}
     {heading(prep.prep_icon_visitors, '고객 방문 전망', size)}
+    {text('개점 ' + power.start.toFixed(2) + ' · 예정 필요 ' + power.cost.toFixed(2) + ' · 마감 ' + power.end.toFixed(2), size)}
+    {text((power.blocked ? '개점 불가' : power.end === 0 ? '체력 소진 마감 · 가능 ' + power.possibleHours.toFixed(2) + '시간' : '예정 시간 영업 가능') + ' · 내일 같은 시각 회복 +' + power.nextRecovery.toFixed(2), size - 1)}
     <View style={{ ...row, flex: 1 }}>
       {stat(prep.prep_icon_visitors, '예상 방문 고객', f.visitors + '명')}
       {stat(report.sales_icon, '예상 상품 수요', demand + '개', true)}

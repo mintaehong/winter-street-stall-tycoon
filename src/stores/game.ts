@@ -1,3 +1,4 @@
+import { preview } from '../engine/energy';
 import { buyItem, claimAttendance, crisisReward, finish, prepareSupport, purchase, useItem,
   type AdResult, type Crisis, type Purchase, type Rescue } from '../engine/items';
 import type { Item } from '../config/items';
@@ -14,7 +15,7 @@ import { stallAt, type StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
 import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, sell, setSchedule, startShift, tick } from '../engine/game';
+import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, restShift, sell, setSchedule, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, menuIssue, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
@@ -46,7 +47,7 @@ type State = {
   titles: TitleCollection; newTitles: TitleId[];
   load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
-  start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
+  rest(): void; start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
   completeRecipeEvent(event: RecipeEvent): Promise<boolean>;
@@ -111,10 +112,11 @@ export const useGame = create<State>((set, get) => {
 
   function play(operation: (save: Save, shift: Shift) => Shift) {
     const { save, shift, busy, paused } = get();
-    if (!save || !shift || busy || paused) return false;
+    if (!save || !shift || busy || paused || shift.energy?.rest) return false;
     const next = operation(save, shift);
     if (next === shift) return false;
     set({ shift: next });
+    if (next.energy?.remaining === 0) { checkpoint(); void get().close(); }
     return true;
   }
 
@@ -187,6 +189,8 @@ export const useGame = create<State>((set, get) => {
       } finally {
         set({ busy: false });
       }
+      const restored = get().shift;
+      if (restored?.energy?.rest || restored?.energy?.remaining === 0) await get().close();
     },
     create(character) {
       const save = newGame(character);
@@ -229,9 +233,17 @@ export const useGame = create<State>((set, get) => {
     schedule: value => update(save => setSchedule(save, value)),
     next: () => update(nextDay),
     nextSeason: () => update(nextYear),
+    rest() {
+      const { save, busy, shift } = get();
+      if (!save || save.phase !== 'prep' || busy || shift) return;
+      set({ shift: restShift(save), paused: true });
+      checkpoint();
+      void get().close();
+    },
     start() {
       const { save, busy, shift } = get();
       if (save?.phase !== 'prep' || busy || shift) return;
+      if (preview(save).blocked) { set({ error: '개점 시간을 늦추거나 휴무하세요.' }); return; }
       const issue = menuIssue(save);
       if (issue) { set({ error: issue }); return; }
       set({ shift: startShift(save), paused: false, error: null });
