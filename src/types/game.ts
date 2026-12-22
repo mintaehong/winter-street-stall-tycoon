@@ -20,6 +20,7 @@ export type Traffic = {
   peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
 };
 export type DayStats = {
+  ownerMade?: number; ownerFailed?: number;
   qualityCount?: number; qualitySum?: number;
   traffic?: Traffic;
   revenue: number; sold: number; ingredientCost: number; waste: number;
@@ -49,6 +50,9 @@ export type BundlePromotion = {
   creditedDiscount: number; referenceTotal: number; multiplierBonus: number;
 };
 export type Result = DayStats & {
+  naturalGrowth?: import('../engine/naturalGrowth').GrowthRoll[];
+  newRegulars?: number;
+  confirmedReturns?: CustomerType[];
   shifts?: (Employee & { hours: number; made: number; failed: number; pay: number })[];
   staff?: { made: number; failed: number };
   baseRemark?: import('../engine/ownerRemark').RemarkId;
@@ -90,6 +94,7 @@ export type Save = {
   employees?: Employee[];
   fame: import('../engine/fame').Fame;
   equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
+  growthLimits?: Stats; growthCounts?: Stats;
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
   productId?: string;
   day: number; year: number; cash: number; ingredients: Ingredients; schedule: Schedule;
@@ -121,7 +126,7 @@ export type Slot = (
   | { phase: 'empty' | 'batter' | 'burnt' }
   | { phase: 'filled'; flavor: Flavor }
   | { phase: 'cook' | 'flipped'; flavor: Flavor; since: number; quality: number }
-) & { equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
+) & { ownerOnly?: boolean; equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
 export type Customer = {
   influencer?: boolean;
   id: number; type: CustomerType; quantity: number; items: FlavorMap<number>;
@@ -143,6 +148,7 @@ export type Shift = {
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
   completed?: (Customer & { paid: number; referenceTotal?: number; bundleDiscount?: number; at: number; outcome: 'sold' | 'timeout' })[];
   customers: Customer[]; arrivals: number[]; nextArrivalIndex: number;
+  repeatCandidateIndices?: number[];
   returnVisits: Partial<Record<number, CustomerType>>; returnCandidates: CustomerType[];
   mixedSales?: MixedSales;
   recipeMetrics?: RecipeProgress['metrics'];

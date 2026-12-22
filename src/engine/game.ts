@@ -1,3 +1,4 @@
+import { growthFactors, rollGrowth } from './naturalGrowth';
 import { hourlyCost, beginEnergy, energyRecord, hourMs, preview, rates, spend } from './energy';
 import { energyRules as rule } from '../config/balance';
 import { items, discounted } from '../config/items';
@@ -12,7 +13,7 @@ import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromo
 import { initialFame, influx, scoreDay, qualityCredit } from './fame';
 import { fameEnabled } from '../config/fame';
 import { stallAt, baseStorageKg } from '../config/stalls';
-import { balance, ingredientKeys, unitCost, type Flavor, type Ingredient } from '../config/balance';
+import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, unitCost, type Flavor, type Ingredient } from '../config/balance';
 import { recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
 import { careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
   recipeState, recordRecipe, titleEffect } from './progression';
@@ -36,6 +37,7 @@ export function newGame(character: Character): Save | null {
     energy: { remaining: rates(stats.stamina).max, anchor: 0 },
     employees: [], runId: createRunId(), fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
+    growthLimits: { ...growthCaps }, growthCounts: { ...zeroGrowthCounts },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash: startingCapital(stats.capital) - finance.machine - initialStock * unitCost,
     ingredients: { batter: initialStock, beans: initialStock, cream: 0 },
@@ -513,7 +515,7 @@ function buildShift(save: Save, random: () => number, rest = false): Shift {
   if (!rest && previous?.day === save.day - 1) {
     const { dailyLimit, fromProgress, untilProgress } = customer.returnVisit;
     const chance = returnChance(save.currentStats.personality, titleEffect(save, 'angel'));
-    const candidates = (previous.returnCandidates ?? []).filter(() => random() < chance).slice(0, dailyLimit);
+    const candidates = previous.confirmedReturns ?? (previous.returnCandidates ?? []).filter(() => random() < chance).slice(0, dailyLimit);
     candidates.forEach((type, index) => {
       const spread = (untilProgress - fromProgress) / candidates.length;
       let arrival = (fromProgress + spread * (index + 0.25 + random() * 0.5)) * duration;
@@ -581,7 +583,7 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
   const status = slotStatus(slot, shift.elapsed, skill, grace);
   const replace = (next: Slot, change: Partial<Shift> = {}): Shift => ({
     ...shift, ...change, slots: shift.slots.map((value, i) => i === index
-      ? { ...next, slotId: slot.slotId, equipmentId: slot.equipmentId }
+      ? { ...next, ownerOnly: next.phase !== 'empty' && (slot.phase === 'empty' || slot.ownerOnly === true), slotId: slot.slotId, equipmentId: slot.equipmentId }
       : value),
   });
   const useIngredient = (ingredient: Ingredient, next: Slot): Shift => {
@@ -608,7 +610,7 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
   const fail = (kind: 'burnt' | 'poorQuality', next: Slot) => {
     const refund = Math.floor((slot.cost ?? 0) * titleEffect(save, 'failure'));
     return replace(next, { cash: shift.cash + refund, stats: { ...shift.stats,
-      [kind]: shift.stats[kind] + 1, ingredientCost: shift.stats.ingredientCost - refund },
+      ownerFailed: (shift.stats.ownerFailed ?? 0) + Number(!!slot.ownerOnly), [kind]: shift.stats[kind] + 1, ingredientCost: shift.stats.ingredientCost - refund },
       recipeMetrics: 'flavor' in slot ? recordRecipe(shift.recipeMetrics, slot.flavor,
         { failed: 1, ingredientCost: (slot.cost ?? 0) - refund }) : shift.recipeMetrics });
   };
@@ -623,6 +625,7 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
       return fail('poorQuality', { phase: 'empty', feedback: { kind: 'poorQuality', until } });
     }
     return replace({ phase: 'empty', feedback }, {
+      stats: { ...shift.stats, ownerMade: (shift.stats.ownerMade ?? 0) + Number(!!slot.ownerOnly) },
       recipeMetrics: recordRecipe(shift.recipeMetrics, slot.flavor, { made: 1, best: Number(quality >= progression.bestQuality), ingredientCost: slot.cost ?? 0 }),
       food: { ...shift.food, [slot.flavor]: [...(shift.food[slot.flavor] ?? []), quality] },
       foodCosts: { ...(shift.foodCosts ?? recipeCounts([], () => [], [])),
@@ -738,6 +741,7 @@ function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => n
       const filled = operate(save, operate(save, current, index), index, f);
       if (filled.slots[index]?.phase !== 'filled') { w.status = '재료 부족'; continue; }
       current = operate(save, filled, index);
+      current.slots[index] = { ...current.slots[index]!, ownerOnly: false };
       w.events.push({ index, at: at + (random() < h1.failure ? burn : ready) });
       w.status = '제조 중';
     }
@@ -855,6 +859,8 @@ function processSale(save: Save, shift: Shift, id: number): Shift {
       sum + (shift.foodCosts?.[id] ?? []).slice(0, entry.items[id] ?? 0).reduce((total, cost) => total + cost, 0), 0),
     foodCosts: recipeCounts(recipeState(save).active, id => (shift.foodCosts?.[id] ?? []).slice(entry.items[id] ?? 0), []),
     food: recipeCounts(recipeState(save).active, id => (shift.food[id] ?? []).slice(entry.items[id] ?? 0), []),
+    repeatCandidateIndices: entry.returning && satisfaction >= customer.returnVisit.minimumSatisfaction
+      ? [...(shift.repeatCandidateIndices ?? []), shift.returnCandidates.length] : shift.repeatCandidateIndices,
     returnCandidates: satisfaction >= customer.returnVisit.minimumSatisfaction
       ? [...shift.returnCandidates, entry.type] : shift.returnCandidates,
     completed: [...(shift.completed ?? []), { ...entry, paid: payment, referenceTotal: referenceSubtotal(entry.items),
@@ -874,7 +880,7 @@ function processSale(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
-export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages), grant = 0): Save {
+export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages), grant = 0, random = Math.random): Save {
   if ((shift.runId && save.runId && shift.runId !== save.runId) || shift.influx.day !== save.day || save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.history.some(r => r.day === save.day)) return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
   const active = recipeState(save).active;
@@ -889,16 +895,19 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
       productQuality(slot, shift.elapsed, save.currentStats.cooking, false, grace) < fish.minimumSaleQuality);
     if (!failed && 'flavor' in slot) discarded.set(slot.flavor, (discarded.get(slot.flavor) ?? 0) + 1);
     if (failed) {
+      if (slot.ownerOnly) shiftStats.ownerFailed = (shiftStats.ownerFailed ?? 0) + 1;
       if (status === 'burnt') wasteBreakdown.burnt++;
       else wasteBreakdown.poorQuality++;
       const recovered = Math.floor((slot.cost ?? 0) * titleEffect(save, 'failure'));
       refund += recovered;
       if ('flavor' in slot) shiftMetrics = recordRecipe(shiftMetrics, slot.flavor, { failed: 1, ingredientCost: (slot.cost ?? 0) - recovered });
     } else if (status === 'ready' && 'flavor' in slot && 'quality' in slot) {
+      if (slot.ownerOnly) shiftStats.ownerMade = (shiftStats.ownerMade ?? 0) + 1;
       wasteBreakdown.unsold++;
       shiftMetrics = recordRecipe(shiftMetrics, slot.flavor, { made: 1, ingredientCost: slot.cost ?? 0,
         best: Number(productQuality(slot, shift.elapsed, save.currentStats.cooking, false, grace) >= progression.bestQuality) });
     } else if (status !== 'empty') {
+      if (slot.ownerOnly) shiftStats.ownerFailed = (shiftStats.ownerFailed ?? 0) + 1;
       wasteBreakdown.unfinished++;
       if ('flavor' in slot) shiftMetrics = recordRecipe(shiftMetrics, slot.flavor, { ingredientCost: slot.cost ?? 0 });
     }
@@ -971,6 +980,22 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   }, shift.influencerSatisfied);
   result.baseRemark = baseRemark(result, save.history);
   result.closingRemark = currentRemark(next, result);
+  next.growthLimits = save.growthLimits ?? { ...growthCaps };
+  next.growthCounts = { ...zeroGrowthCounts, ...save.growthCounts };
+  if (!result.bankrupt && !energy.rest) {
+    const chance = returnChance(save.currentStats.personality, titleEffect(save, 'angel'));
+    const confirmed = shift.returnCandidates.map((type, index) => ({ type, index }))
+      .filter(() => random() < chance).slice(0, customer.returnVisit.dailyLimit);
+    result.confirmedReturns = confirmed.map(candidate => candidate.type);
+    result.newRegulars = confirmed.filter(candidate => !shift.repeatCandidateIndices?.includes(candidate.index)).length;
+    const factors = growthFactors(result, !!save.news?.some(item => item.start === save.day));
+    result.naturalGrowth = rollGrowth(save.currentStats, factors, next.growthLimits, random);
+    next.currentStats = { ...save.currentStats };
+    for (const roll of result.naturalGrowth) {
+      next.currentStats[roll.stat] = roll.after;
+      next.growthCounts[roll.stat] += Number(roll.success);
+    }
+  }
   const unlocks = pendingMastery(next);
   return unlocks.length ? { ...next, history: [...save.history, { ...result, unlockedRecipes: unlocks }],
     recipes: { ...recipeProgress, metrics, unlocked: [...recipeProgress.unlocked, ...unlocks] } } : next;

@@ -1,6 +1,6 @@
 import { fitShift, validShiftHours } from '../engine/staff';
 import { beginEnergy, rates } from '../engine/energy';
-import { statKeys, type Stats } from '../config/balance';
+import { growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
 import { restoreNews } from '../engine/news';
 import { recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
@@ -39,6 +39,8 @@ export function decodeGame(raw: string | null): StoredGame {
   // Previous builds had no market moves. Initial location never implies a move.
   delete (save as Save & { legacyWordOfMouthEligible?: boolean }).legacyWordOfMouthEligible;
   save.character.stats = restoreStats(save.character.stats);
+  save.growthLimits ??= { ...growthCaps };
+  save.growthCounts ??= { ...zeroGrowthCounts };
   save.currentStats = restoreStats(save.currentStats);
   save.energy ??= { remaining: rates(save.currentStats.stamina).max, anchor: 0 };
   if (!Number.isFinite(save.energy.remaining) || save.energy.remaining < 0 || !Number.isFinite(save.energy.anchor))

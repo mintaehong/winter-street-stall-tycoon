@@ -1,10 +1,12 @@
 import { MenuRibbon } from '../components/MenuRibbon';
 import Constants from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
-import { Image, ImageBackground, Modal, Pressable, StyleSheet, Text, Vibration, View, useWindowDimensions } from 'react-native';
+import { Image, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, Vibration, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings, volume } from '../stores/settings';
 import type { Save } from '../types/game';
+import { growthHints } from '../config/naturalGrowth';
+import { growthCaps, statKeys, statLabels } from '../config/balance';
 import { Book } from './Report';
 import { art } from './settingsArt';
 
@@ -78,6 +80,7 @@ export function Settings({ save, close, onTitle, manage, review }: Props) {
   const { values, load, ready, update, error } = useSettings();
   useEffect(() => { void load(); }, [load]);
   const [records, showRecords] = useState(false);
+  const [attributes, showAttributes] = useState(false);
   const screen = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const width = Math.min(840, screen.width - Math.max(screen.width < 640 ? 36 : 104, inset.left + inset.right + 38));
@@ -100,9 +103,21 @@ export function Settings({ save, close, onTitle, manage, review }: Props) {
         <View style={{ flex: 1 }}>{label(text, font)}</View>{icon(art.chevron, 14)}
       </View>
     </Pressable>;
-  const back = records ? () => showRecords(false) : close;
+  const back = attributes ? () => showAttributes(false) : records ? () => showRecords(false) : close;
   return <Modal supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={back} animationType="fade">
-    {records && save ? <Book save={save} mode="records" back={back} /> :
+    {attributes && save ? <ImageBackground source={art.alley} style={{ flex: 1, ...center }}>
+      <View style={{ width, height, padding: 18 }}>
+        <Frame source={art.section_frame} />
+        {heading('능력치 상세')}
+        <ScrollView>{statKeys.map(key => <View key={key} style={{ paddingVertical: 5 }}>
+          {label(statLabels[key] + '　초기 ' + (save.career?.initialStats ?? save.character.stats)[key] +
+            '　현재 ' + save.currentStats[key] + '　성장 +' + (save.growthCounts?.[key] ?? 0) +
+            '　상한 ' + (save.growthLimits ?? growthCaps)[key], font)}
+          {label(growthHints[key], font)}
+        </View>)}</ScrollView>
+        <Pressable accessibilityRole="button" onPress={back} style={{ ...center, minHeight: 44 }}>{label('닫기', font)}</Pressable>
+      </View>
+    </ImageBackground> : records && save ? <Book save={save} mode="records" back={back} /> :
     <ImageBackground source={art.alley} style={{ ...center, flex: 1, paddingLeft: inset.left, paddingRight: inset.right,
       paddingTop: inset.top + 4, paddingBottom: inset.bottom }}>
       <View style={{ width, height, alignItems: 'center', paddingHorizontal: small ? 12 : 17,
@@ -143,6 +158,7 @@ export function Settings({ save, close, onTitle, manage, review }: Props) {
           <View style={{ flex: 44, ...panel }}>
             <Frame source={art.section_frame} />
             {heading('게임 관리')}
+            {action('능력치 상세', art.annual_records, save ? () => showAttributes(true) : undefined)}
             {action('연차별 경영 기록', art.annual_records, save ? () => showRecords(true) : undefined)}
             {action('타이틀로 돌아가기', art.return_title, onTitle ?? close)}
             <View style={{ ...lastRow, ...line, justifyContent: 'center' }}>

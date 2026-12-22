@@ -90,3 +90,5 @@ export const energyRules = {
   capacity: 100, capacityStep: 3, hourly: 4, hourlyStep: .05,
   recovery: 5, recoveryStep: .1,
 };
+
+export const zeroGrowthCounts = Object.fromEntries(statKeys.map(key => [key, 0])) as Stats;

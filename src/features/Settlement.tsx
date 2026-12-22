@@ -1,3 +1,4 @@
+import { statLabels } from '../config/balance';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
@@ -20,6 +21,8 @@ const tone = (n: number) => n > 0 ? green : n < 0 ? red : brown;
 
 function eventsFor(save: Save, r: Result) {
   const events: [number, string, string][] = [];
+  for (const roll of r.naturalGrowth ?? []) if (roll.success)
+    events.push([medal, statLabels[roll.stat] + ' ' + roll.before + ' → ' + roll.after, green]);
   const promo = r.bundlePromotion;
   const fame = fameEnabled && r.fame;
   if (r.bankrupt || (r.closingRemark ?? currentRemark(save, r)) === 'ADV-001')

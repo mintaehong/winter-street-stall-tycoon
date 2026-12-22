@@ -1,3 +1,4 @@
+import { growthFactors, growthProbability, rollGrowth } from '../src/engine/naturalGrowth';
 import { itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
 import { readNews } from '../src/engine/news';
 import { newsText } from '../src/features/newsText';
@@ -22,7 +23,7 @@ import assert from 'node:assert/strict';
 import { balance, defaultStats, growthCaps, statKeys, unitCost, type Flavor } from '../src/config/balance';
 import { hours, initialQuality, locationTraffic, newVisitorMultiplier, returnChance, satisfactionBonus, startingCapital, randomStats, remaining } from '../src/engine/character';
 import { recipeIds, titleTargets } from '../src/config/progression';
-import { careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
+import { recordRecipe, careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
 import { closePromotion, canPromoteBundle, todayPromotion } from '../src/engine/bundlePromotion';
 import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleCapacity, storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
@@ -446,16 +447,16 @@ test('satisfied buyers can return the next day without changing the public forec
   assert.deepEqual(unhappy.returnCandidates, []);
 
   const withVisitors = { ...happy, returnCandidates: ['office', 'resident', 'student'] as const };
-  const tomorrow = nextDay(JSON.parse(JSON.stringify(settle(save, { ...withVisitors, returnCandidates: [...withVisitors.returnCandidates] }))));
+  const tomorrow = nextDay(JSON.parse(JSON.stringify(settle(save, { ...withVisitors, returnCandidates: [...withVisitors.returnCandidates] }, undefined, 0, () => 0.5))));
   const missed = startShift(tomorrow, () => 0.99);
-  assert.deepEqual(missed.returnVisits, {});
+  assert.equal(Object.keys(missed.returnVisits).length, 2);
   const returns = startShift(tomorrow, () => 0.5);
   const booked = Object.keys(returns.returnVisits).map(Number);
   assert.equal(booked.length, 2);
   const service = tick(tomorrow, returns, booked[0]!, random);
   assert.equal(service.customers.find(customer => customer.returning)?.type, 'office');
   const previous = tomorrow.history.at(-1)!;
-  const legacy = { ...tomorrow, history: [{ ...previous, returnCandidates: undefined }] };
+  const legacy = { ...tomorrow, history: [{ ...previous, confirmedReturns: undefined, returnCandidates: undefined }] };
   assert.deepEqual(startShift(legacy, random).returnVisits, {});
   assert.deepEqual(forecastShift(tomorrow), forecastShift(legacy));
 });
@@ -2843,16 +2844,18 @@ test('DEV-015.1: each step improves independent effects through 20', () => {
 
 test('DEV-015.1: return roll is independent of new traffic and uses one personality and angel bonus', () => {
   const save = makeSave();
-  const next = nextDay(settle(save, { ...startShift(save), returnCandidates: ['office'] }));
   for (const looks of [1,20]) {
-    next.currentStats.looks = looks;
-    assert.deepEqual(startShift(next, () => .6).returnVisits, {});
-    const friendly = { ...next, currentStats: { ...next.currentStats, personality: 20 } };
-    assert.equal(Object.keys(startShift(friendly, () => .6).returnVisits).length, 1);
-    assert.deepEqual(startShift(friendly, () => .72).returnVisits, {});
-    const angel = { ...friendly, equippedTitle: 'angel' as const };
-    assert.equal(Object.keys(startShift(angel, () => .72).returnVisits).length, 1);
-    assert.deepEqual(startShift(angel, () => .78).returnVisits, {});
+    const count = (personality: number, draw: number, angel = false) => {
+      const today: Save = { ...save, equippedTitle: angel ? 'angel' : undefined,
+        currentStats: { ...save.currentStats, looks, personality } };
+      const closed = settle(today, { ...startShift(today), returnCandidates: ['office'] }, undefined, 0, () => draw);
+      return Object.keys(startShift(nextDay(closed), () => .99).returnVisits).length;
+    };
+    assert.equal(count(5, .6), 0);
+    assert.equal(count(20, .6), 1);
+    assert.equal(count(20, .72), 0);
+    assert.equal(count(20, .72, true), 1);
+    assert.equal(count(20, .78, true), 0);
   }
 });
 
@@ -3065,4 +3068,73 @@ test('forecast matches the clock for every legal duration, including title-assis
     assert.equal(preview(equipped).possibleHours, 1);
     assert.equal(preview(equipped).max, stat.max);
   }
+});
+
+test('DEV-016 uses exact condition and probability boundaries', () => {
+  const save = makeSave();
+  const day = settle(save, startShift(save)).history[0]!;
+  const factors = (hours: number, patch: Partial<Result> = {}) => growthFactors({
+    ...day, buyers: 10, satisfactionTotal: 800, energy: { ...day.energy!, status: '정상 마감', hours }, ...patch,
+  }, true);
+  for (const [hours, looks, stamina] of [[0.99,0,0],[1,1.5,0],[6,1.5,0],[6.01,1,0],[9,1,0],[9.01,.5,0],
+    [10,.5,.5],[12,.5,1],[12.01,0,1],[14,0,1.5]] as const) {
+    assert.equal(factors(hours).looks, looks);
+    assert.equal(factors(hours).stamina, stamina);
+  }
+  for (const [profit, capital] of [[4999,0],[5000,.5],[14999,.5],[15000,1],[29999,1],[30000,1.5]] as const)
+    assert.equal(factors(6, { profit }).capital, capital);
+  for (const [ownerMade, cooking] of [[9,0],[10,.5],[24,.5],[25,1],[49,1],[50,1.5]] as const)
+    assert.equal(factors(6, { ownerMade, ownerFailed: 0 }).cooking, cooking);
+  assert.equal(factors(6, { ownerMade: 14, ownerFailed: 6 }).cooking, .5);
+  assert.equal(factors(6, { ownerMade: 14, ownerFailed: 7 }).cooking, 0);
+  for (const [buyers, avg, newRegulars, expected] of [[4,100,1,0],[5,69.9,1,0],[5,70,0,.5],[9,90,1,.5],[10,79.9,1,.5],[10,80,0,1],[10,80,1,1.5]] as const)
+    assert.equal(factors(6, { buyers, satisfactionTotal: buyers * avg, newRegulars }).personality, expected);
+  const all = Object.fromEntries(statKeys.map(k => [k, 1])) as typeof defaultStats;
+  assert.ok(rollGrowth(defaultStats, all, growthCaps, () => .119999).every(r => r.after === 6));
+  assert.ok(rollGrowth(defaultStats, all, growthCaps, () => .12).every(r => !r.success));
+  for (const [level, probability] of [[1, .15], [5, .12], [10, .0825], [15, .045], [19, .015], [20, 0]] as const)
+    assert.equal(growthProbability(level, 1, 20), probability);
+  rollGrowth(growthCaps, all, growthCaps, () => assert.fail('cap consumed RNG'));
+});
+
+test('DEV-016 commits growth once with settlement, including final survival day', () => {
+  for (const day of [1, 300]) {
+    const save = { ...makeSave(), day, cash: 1000000 };
+    const shift = startShift(save);
+    shift.elapsed = shift.duration;
+    Object.assign(shift.stats, { revenue: 60000, buyers: 10, satisfactionTotal: 850, ownerMade: 25 });
+    const closed = settle(save, shift, undefined, 0, () => 0);
+    const failed = settle(save, shift, undefined, 0, () => .999);
+    assert.equal(closed.currentStats.capital, 6);
+    assert.equal(closed.currentStats.stamina, 6);
+    assert.equal(closed.cash, failed.cash);
+    assert.deepEqual(closed.energy, failed.energy);
+    assert.deepEqual(closed.career!.initialStats, defaultStats);
+    const restored = decodeGame(encodeGame(closed, {})).save!;
+    assert.equal(settle(restored, shift), restored);
+    assert.equal(restored.growthCounts!.capital, 1);
+    for (const rest of ['voluntary','forced'] as const)
+      assert.deepEqual(settle(save, { ...shift, energy: { ...shift.energy!, rest } }).currentStats, defaultStats);
+    const forced = settle(save, { ...shift, energy: { ...shift.energy!, remaining: 0 } }, undefined, 0, () => 0);
+    assert.equal(forced.currentStats.stamina, 5);
+    assert.equal(forced.currentStats.looks, 5);
+    assert.equal(forced.currentStats.capital, 6);
+    assert.equal(settle(save, { ...shift, cash: 0 }).history.at(-1)!.naturalGrowth, undefined);
+  }
+});
+
+test('DEV-016 reads event occurrence, customers, and owner production independently of rewards', () => {
+  const save = prepareEvents(makeSave(), () => 0);
+  const shift = startShift(save);
+  shift.stats.sold = 100;
+  shift.stats.buyers = 1;
+  shift.stats.satisfactionTotal = 100;
+  shift.recipeMetrics = recordRecipe(undefined, 'beans', { made: 100 });
+  const today = settle(readNews(save, save.news![0]!.id), shift, undefined, 50000, () => 0);
+  assert.equal(today.currentStats.luck, 6);
+  assert.equal(today.currentStats.personality, 5);
+  assert.equal(today.currentStats.capital, 5);
+  assert.equal(today.currentStats.cooking, 5);
+  const tomorrow = nextDay(today);
+  assert.equal(settle(tomorrow, startShift(tomorrow), undefined, 0, () => 0).currentStats.luck, 6);
 });

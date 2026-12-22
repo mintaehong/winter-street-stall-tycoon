@@ -140,7 +140,9 @@ export function earnedTitles(save: Save): TitleId[] {
   if ((save.positiveStreak ?? 0) >= titleTargets.positiveEvents) unlocked.push('goodLuck');
   if (fameEnabled && !save.hasRelocated && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
   if (save.totalSold >= 1) unlocked.push('firstSale');
-  if (career.initialStats.cooking === 1 && save.currentStats.cooking >= 10) unlocked.push('goldenHands');
+  const closingCooking = save.phase !== 'prep' && last?.day === save.day
+    ? last.naturalGrowth?.find(roll => roll.stat === 'cooking')?.before : undefined;
+  if (career.initialStats.cooking === 1 && (closingCooking ?? save.currentStats.cooking) >= 10) unlocked.push('goldenHands');
   if (career.initialStats.capital === 1 && netAssets(save) >= titleTargets.assets) unlocked.push('comebackCapital');
   if (save.phase !== 'prep' && save.weather === 'blizzard' && last?.day === save.day &&
     last.revenue >= titleTargets.snowRevenue) unlocked.push('snowSeller');
