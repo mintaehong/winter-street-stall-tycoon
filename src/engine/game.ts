@@ -1,3 +1,4 @@
+import { syncDevelopment } from './selfDevelopment';
 import { growthFactors, rollGrowth } from './naturalGrowth';
 import { hourlyCost, beginEnergy, energyRecord, hourMs, preview, rates, spend } from './energy';
 import { energyRules as rule } from '../config/balance';
@@ -13,11 +14,12 @@ import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromo
 import { initialFame, influx, scoreDay, qualityCredit } from './fame';
 import { fameEnabled } from '../config/fame';
 import { stallAt, baseStorageKg } from '../config/stalls';
-import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, unitCost, type Flavor, type Ingredient } from '../config/balance';
+import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, unitCost, type Flavor, type Ingredient, type Stats } from '../config/balance';
 import { recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
 import { careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
   recipeState, recordRecipe, titleEffect } from './progression';
-import { hours, initialQuality, newVisitorMultiplier, returnChance, satisfactionBonus, sideTime, startingCapital, validCharacter } from './character';
+import { awardInitialLimits, hours, initialQuality, newVisitorMultiplier, normalizeInitialLimits, returnChance,
+  satisfactionBonus, sideTime, startingCapital, validCharacter } from './character';
 import { operatingYear, settlementPhase, totalOperatingDays } from './calendar';
 import type { Bundle, Character, CustomerType, FlavorMap, IngredientLots, IngredientOrder, Save, Schedule, Shift, Slot } from '../types/game';
 import { dailyExpenses, payExpenses, profitAndLoss } from './economy';
@@ -29,14 +31,17 @@ import { starter, slotLayout } from '../config/equipment';
 const { fish, finance, clock, customer, weather } = balance;
 const createRunId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 const empty = (): Slot => ({ phase: 'empty' });
-export function newGame(character: Character): Save | null {
-  if (!validCharacter(character)) return null;
+export function newGame(character: Character, storedLimits?: Stats): Save | null {
+  const initialLimits = normalizeInitialLimits(storedLimits);
+  if (!validCharacter(character, initialLimits)) return null;
   const { initialStock } = fish;
   const { owner, shop, stats } = character;
   return {
     energy: { remaining: rates(stats.stamina).max, anchor: 0 },
     employees: [], runId: createRunId(), fame: initialFame(1), equipment: [starter()], stallLevel: 1, expansions: [],
     version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
+    development: { granted: 0, available: 0, used: 0, lastDay: 0, records: [] },
+    initialLimits, initialLimitAwards: {},
     growthLimits: { ...growthCaps }, growthCounts: { ...zeroGrowthCounts },
     currentStats: { ...stats }, product: '붕어빵', productId: 'fish', day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash: startingCapital(stats.capital) - finance.machine - initialStock * unitCost,
@@ -159,7 +164,9 @@ export function setSchedule(save: Save, schedule: Schedule): Save {
   if (!bundles.every(bundle => (validBundle(bundle) &&
     recipeIds.every(id => !(bundle[id] ?? 0) || ingredientAllowed(save, id))) || previousBundles.some(previous =>
     bundleKey(previous) === bundleKey(bundle) && previous.pricePercent === bundle.pricePercent)) || new Set(bundles.map(bundleKey)).size !== bundles.length) return save;
-  return { ...save, schedule: { ...schedule }, employees: save.employees?.map(e => fitShift(schedule, fitShift(save.schedule, e))) };
+  const nextSchedule = { ...schedule };
+  if (!nextSchedule.restToday) delete nextSchedule.restToday;
+  return { ...save, schedule: nextSchedule, employees: save.employees?.map(e => fitShift(schedule, fitShift(save.schedule, e))) };
 }
 
 export function validBundle(bundle: Bundle) {
@@ -373,13 +380,13 @@ export function estimateBundleCost(save: Save, items: FlavorMap<number>) {
 }
 
 export function forecastShift(save: Save, compareBundles = false) {
-  const expenses = dailyExpenses(save);
+  const expenses = dailyExpenses(save, save.day, undefined, save.schedule.restToday ? 0 : undefined);
   function finances(revenue: number, ingredientCost: number) {
     const { operatingProfit, profit } = profitAndLoss(revenue, ingredientCost, save.expiredIngredients?.cost ?? 0, expenses);
     const payment = payExpenses(save.cash + revenue, expenses);
     return { operatingProfit, profit, expenses, closingCash: payment.cashAfter, expectedUnpaid: payment.unpaid };
   }
-  const plan = planVisits(save);
+  const plan = save.schedule.restToday ? [] : planVisits(save);
   if (visiting(save.event) && plan[0]) plan[0].expected++;
   const periods = plan.map(({ label, from, to, expected }) => ({ label, from, to, expected, count: Math.round(expected) }));
   const visitors = plan.reduce((total, period) => total + period.expected, 0);
@@ -980,7 +987,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   }, shift.influencerSatisfied);
   result.baseRemark = baseRemark(result, save.history);
   result.closingRemark = currentRemark(next, result);
-  next.growthLimits = save.growthLimits ?? { ...growthCaps };
+  next.growthLimits = { ...growthCaps };
   next.growthCounts = { ...zeroGrowthCounts, ...save.growthCounts };
   if (!result.bankrupt && !energy.rest) {
     const chance = returnChance(save.currentStats.personality, titleEffect(save, 'angel'));
@@ -996,6 +1003,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
       next.growthCounts[roll.stat] += Number(roll.success);
     }
   }
+  Object.assign(next, syncDevelopment(awardInitialLimits(next, save.currentStats)));
   const unlocks = pendingMastery(next);
   return unlocks.length ? { ...next, history: [...save.history, { ...result, unlockedRecipes: unlocks }],
     recipes: { ...recipeProgress, metrics, unlocked: [...recipeProgress.unlocked, ...unlocks] } } : next;
@@ -1031,8 +1039,10 @@ function advanceDay(save: Save, random: () => number): Save {
       }
     }
   }
+  const schedule = { ...save.schedule, close: Math.min(rule.day, save.schedule.close) };
+  delete schedule.restToday;
   const next: Save = {
-    ...save, employees: save.employees?.map(e => ({ ...e, off: false })), schedule: { ...save.schedule, close: Math.min(rule.day, save.schedule.close) }, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
+    ...save, employees: save.employees?.map(e => ({ ...e, off: false })), schedule, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
     expiredIngredients: expiredIngredients.cost > 0 ? expiredIngredients : undefined,
   };
   if (ingredientWeek(day) === ingredientWeek(save.day)) return next;

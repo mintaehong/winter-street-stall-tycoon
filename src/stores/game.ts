@@ -1,3 +1,5 @@
+import { develop, syncDevelopment } from '../engine/selfDevelopment';
+import type { Stat } from '../config/balance';
 import { preview } from '../engine/energy';
 import { buyItem, claimAttendance, crisisReward, finish, prepareSupport, purchase, useItem,
   type AdResult, type Crisis, type Purchase, type Rescue } from '../engine/items';
@@ -31,6 +33,7 @@ const sandbox = primary + '.qa002';
 type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  develop(expected: Save, stat: Stat): Promise<boolean>;
   rescue?: Rescue;
   buyItem(id: Item): Promise<boolean>;
   useItem(id: Item): Promise<boolean>;
@@ -88,7 +91,7 @@ export const useGame = create<State>((set, get) => {
     if (get().busy || save === get().save) return false;
     set({ busy: true, error: null });
     try {
-      save = prepareSupport(prepareEvents(save));
+      save = syncDevelopment(prepareSupport(prepareEvents(save)));
       const career = careerState(save);
       if (save.cash < titleTargets.lowCash && !career.hadLowCash) save = { ...save, career: { ...career, hadLowCash: true } };
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
@@ -170,7 +173,7 @@ export const useGame = create<State>((set, get) => {
         const decoded = decodeGame(raw);
         let { save } = decoded;
         const { shift, titles } = decoded;
-        if (save && !shift) save = prepareSupport(prepareEvents(save));
+        if (save && !shift) save = syncDevelopment(prepareSupport(prepareEvents(save)));
         // Preserve the previous payload before any migration writes the new envelope.
         if (raw && JSON.parse(raw).schema !== 3 && await AsyncStorage.getItem(key + '.legacy') === null) {
           await AsyncStorage.setItem(key + '.legacy', raw);
@@ -193,11 +196,12 @@ export const useGame = create<State>((set, get) => {
       if (restored?.energy?.rest || restored?.energy?.remaining === 0) await get().close();
     },
     create(character) {
-      const save = newGame(character);
+      const save = newGame(character, get().save?.initialLimits);
       const attendance = get().save?.attendance;
       if (save && attendance) save.attendance = attendance;
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
     },
+    develop: (expected, stat) => update(save => save === expected ? develop(save, stat) : save),
     buyItem: id => update(save => buyItem(save, id)),
     useItem: id => update(save => useItem(save, id)),
     claim: () => update(save => claimAttendance(save)),
@@ -243,6 +247,7 @@ export const useGame = create<State>((set, get) => {
     start() {
       const { save, busy, shift } = get();
       if (save?.phase !== 'prep' || busy || shift) return;
+      if (save.schedule.restToday) { get().rest(); return; }
       if (preview(save).blocked) { set({ error: '개점 시간을 늦추거나 휴무하세요.' }); return; }
       const issue = menuIssue(save);
       if (issue) { set({ error: issue }); return; }

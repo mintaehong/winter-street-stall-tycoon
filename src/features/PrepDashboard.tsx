@@ -1,3 +1,5 @@
+import { PrepHeaderButton } from '../components/PrepHeaderButton';
+import { SelfDevelopment } from './SelfDevelopment';
 import { preview } from '../engine/energy';
 import { Items } from './Items';
 import { PhoneButton } from './Phone';
@@ -11,6 +13,7 @@ import { stages, fameEnabled } from '../config/fame';
 import { influx, stageAt } from '../engine/fame';
 import { StallManager } from './StallManager';
 import { Settings } from './Settings';
+import { StatDetails } from './StatDetails';
 import { completedDays, totalOperatingDays, operatingYear, winterDate } from '../engine/calendar';
 import { useState, type ReactNode } from 'react';
 import { landscapeArt as art } from '../components/landscapeArt';
@@ -29,7 +32,7 @@ const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
   selling: '판매 메뉴', hours: '영업시간', forecast: '오늘의 예상 영업', menu: '설정', staff: '직원 관리', manager: '가게 관리', review: '개발 검수',
 };
-export type PrepPanel = keyof typeof titles | 'items' | 'phone' | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
+export type PrepPanel = keyof typeof titles | 'attributes' | 'items' | 'phone' | 'forecastOrder' | 'ingredients' | 'recipes' | 'collection';
 
 const fonts = { PrepBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf') };
 const menuTabs = [
@@ -76,6 +79,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const compact = width < 680 || height < 350 || screen.fontScale > 1.15;
   const menuWidth = Math.min(182, Math.round(161 + (width - 548) * 0.08));
   const centerWidth = Math.round((width - menuWidth - 12) * (width < 680 ? 0.535 : 0.475));
+  const narrowHeader = width - menuWidth - centerWidth - 12 < 225;
   const score = growth.score;
   const stage = stageAt(score);
   const weather = { clear: art.prep_icon_weather_clear, lightSnow: art.prep_icon_weather_snow,
@@ -101,17 +105,12 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
           <View style={{ flex: 1, gap: 4 }}>
             <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
               <View style={{ flex: 1 }}>
-                <View style={[ui.row, { height: compact ? 48 : 52, gap: 4 }]}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="타이틀로 돌아가기" onPress={onTitle}
-                    style={[ui.center, { width: compact ? 44 : 72, height: 44 }]}>
-                    <Frame source={art.prep_back_button} />
-                    <Text style={[ui.light, { fontSize }]}>뒤로</Text>
-                  </Pressable>
-                  <View style={[ui.center, { flex: 1, height: 44 }]}>
-                    <Frame source={art.prep_header} />
-                    <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[ui.light, { fontSize: compact ? 14 : 23 }]}>영업 준비</Text>
-                  </View>
-                  <PhoneButton compact={compact} unread={!!save.news?.some(n => !n.read)} open={() => select('phone')} />
+                <View style={[ui.row, { height: compact ? 48 : 52, gap: 3, paddingHorizontal: 5 }]}>
+                  <Frame source={art.prep_header} />
+                  <PrepHeaderButton label="뒤로" accessibilityLabel="타이틀로 돌아가기" compact={narrowHeader}
+                    weight={1} onPress={onTitle} icon={<Text style={[ui.text, { fontSize: narrowHeader ? 13 : 19 }]}>←</Text>} />
+                  <SelfDevelopment save={save} compact={narrowHeader} />
+                  <PhoneButton compact={narrowHeader} unread={!!save.news?.some(n => !n.read)} open={() => select('phone')} />
                 </View>
                 <View style={[ui.row, { height: compact ? 42 : 49, paddingHorizontal: compact ? 7 : 14,
                   paddingTop: 8, gap: compact ? 2 : 6 }]}>
@@ -126,7 +125,8 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                       style={[ui.text, { fontSize }]}>{currentWeather(save).label}</Text>
                   </View>
                 </View>
-                <View style={{ flex: 1 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="능력치 상세"
+                  onPress={() => select('attributes')} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.8 : 1 })}>
                   <Image source={art.prep_stall_lv1} resizeMode="stretch" style={ui.stall} />
                   <Image source={art.prep_owner_default} resizeMode="contain" style={[ui.owner, compact && { height: undefined, aspectRatio: 0.82 }]} />
                   <View style={[ui.row, ui.sign, { height: compact ? 27 : 35, paddingHorizontal: compact ? 6 : 10 }]}>
@@ -137,8 +137,9 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                     </View>
                     <Text numberOfLines={1} accessibilityLabel={save.character.shop}
                       style={[ui.text, { fontSize, flex: 1, textAlign: 'center' }]}>{save.character.shop}</Text>
+                    <Icon source={art.prep_icon_chevron} size={12} />
                   </View>
-                </View>
+                </Pressable>
               </View>
               <View style={{ width: centerWidth, gap: compact ? 3 : 5 }}>
                 <View style={[ui.row, { height: compact ? 36 : 46, paddingHorizontal: 14 }]}>
@@ -197,17 +198,18 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: 11 }]}>체력 {Math.floor(power.current)}/{power.max}</Text>
                   <Gauge ratio={power.current / power.max} />
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: fontSize + 1 }]}>{opening} ~ {closing}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: fontSize + 1 }]}>{save.schedule.restToday ? '휴무 · 0시간' : opening + ' ~ ' + closing}</Text>
                 </View>
               </Pressable>
             </View>
           </View>
-          <ManagementMenu width={menuWidth} height={height} busy={busy} start={power.blocked ? () => select('hours') : menuIssue(save) ? () => select('selling') : start}
+          <ManagementMenu width={menuWidth} height={height} busy={busy} timeAdjustment={!save.schedule.restToday && power.blocked} start={save.schedule.restToday ? start : power.blocked ? () => select('hours') : menuIssue(save) ? () => select('selling') : start}
             select={select} compact={compact} />
         </View>
       </View>
     </SafeAreaView>
-    {panel === 'items' ? <Items save={save} close={close} /> : panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
+    {panel === 'attributes' ? <StatDetails save={save} close={close} />
+      : panel === 'items' ? <Items save={save} close={close} /> : panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
       missing={missing} close={close} order={() => select('forecastOrder')} />
       : panel === 'forecastOrder' || panel === 'phone' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
       manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
@@ -306,17 +308,14 @@ function PrepNotification({ width, status, missing, error, select }: {
   </View>;
 }
 
-function ManagementMenu({ width, height, compact, busy, start, select }: {
-  width: number; height: number; compact: boolean; busy: boolean;
+function ManagementMenu({ width, height, compact, busy, timeAdjustment, start, select }: {
+  width: number; height: number; compact: boolean; busy: boolean; timeAdjustment: boolean;
   start: () => void; select: (key: PrepPanel) => void;
 }) {
   const [tab, setTab] = useState(0);
   const visibleMenu = menuTabs[tab]!.items;
   const paddingTop = compact ? 9 : 14;
   const paddingBottom = compact ? 21 : 24;
-  const { save, rest } = useGame();
-  const power = preview(save!);
-  const [confirm, setConfirm] = useState(false);
   const startHeight = compact ? 44 : 52;
   const tabHeight = compact ? 32 : 38;
   const listHeight = height - paddingTop - paddingBottom - startHeight - tabHeight - 6;
@@ -349,18 +348,12 @@ function ManagementMenu({ width, height, compact, busy, start, select }: {
         </Pressable>;
       })}
     </ScrollView>
-    <View style={{ flexDirection: 'row', height: startHeight, marginTop: 3 }}>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirm ? setConfirm(false) : start()} style={[ui.center, { flex: 1 }]}>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={start} style={[ui.center, { height: startHeight, marginTop: 3 }]}>
       {({ pressed }) => <>
         <Frame source={busy ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button} />
-        <Text style={[ui.light, { fontSize: compact ? 14 : 18 }]}>{confirm ? '취소' : power.blocked ? '시간 조정' : '영업 시작'}</Text>
+        <Text style={[ui.light, { fontSize: compact ? 14 : 18 }]}>{timeAdjustment ? '시간 조정' : '영업 시작'}</Text>
       </>}
     </Pressable>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirm ? rest() : setConfirm(true)}
-      style={[ui.center, { flex: confirm ? 2 : .65, backgroundColor: '#65382b', borderRadius: 9 }]}>
-      <Text style={[ui.light, { fontSize: 12, textAlign: 'center' }]}>{confirm ? '휴무 확정\n생활비·유지비 지출' : power.forced ? '체력 부족\n강제 휴무' : '휴무'}</Text>
-    </Pressable>
-    </View>
   </View>;
 }
 

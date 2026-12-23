@@ -4,7 +4,7 @@ import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../src/components/landscapeArt';
 import { time, won } from '../src/components/ui';
-import { balance, defaultStats, statKeys, statLabels, type Stat } from '../src/config/balance';
+import { balance, defaultInitialLimits, defaultStats, statKeys, statLabels, type Stat } from '../src/config/balance';
 import { hours, startingCapital, randomStats, remaining, validCharacter } from '../src/engine/character';
 import { ProductSelection } from '../src/features/ProductSelection';
 import { useGame } from '../src/stores/game';
@@ -21,15 +21,16 @@ export default function Create() {
   const [stats, setStats] = useState(defaultStats);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(false);
-  const { create, busy, error } = useGame();
+  const { create, busy, error, save } = useGame();
+  const limits = save?.initialLimits ?? defaultInitialLimits;
   const left = remaining(stats);
-  const { min, initialMax: max, nameLimit } = balance.character;
+  const { min, nameLimit } = balance.character;
   const available = hours(stats.stamina);
   const character = { owner, shop, stats };
   function adjust(key: Stat, direction: number) {
     setStats(current => {
       const next = current[key] + direction;
-      return next < min || next > max || (direction > 0 && remaining(current) < direction)
+      return next < min || next > limits[key] || (direction > 0 && remaining(current) < direction)
         ? current : { ...current, [key]: next };
     });
   }
@@ -50,7 +51,7 @@ export default function Create() {
   const [editing, setEditing] = useState('');
   const cash = won(startingCapital(stats.capital));
   const schedule = time(available.open * 60) + '~' + time(available.close * 60);
-  const valid = validCharacter(character);
+  const valid = validCharacter(character, limits);
 
   if (selecting) return <ProductSelection selected={selected} busy={busy} error={error}
     onBack={() => setSelecting(false)} onSelect={() => setSelected(true)} onStart={finish} />;
@@ -72,7 +73,7 @@ export default function Create() {
 
   function step(key: Stat, direction: 1 | -1) {
     const plus = direction === 1;
-    const disabled = plus ? stats[key] >= max || left <= 0 : stats[key] <= min;
+    const disabled = plus ? stats[key] >= limits[key] || left <= 0 : stats[key] <= min;
     const button = plus ? 'setup_button_plus' : 'setup_button_minus';
     return <Pressable accessibilityRole="button" accessibilityLabel={statLabels[key] + (plus ? ' 증가' : ' 감소')}
       disabled={disabled} onPress={() => adjust(key, direction)} style={s.touch}>
@@ -123,7 +124,7 @@ export default function Create() {
             </View>}
             <View style={[s.row, { gap: 8 }]}>
               {action('능력치 초기화', art.setup_reset, () => setStats(defaultStats))}
-              {action('랜덤 배분', art.setup_randomize, () => setStats(randomStats()))}
+              {action('랜덤 배분', art.setup_randomize, () => setStats(randomStats(Math.random, limits)))}
             </View>
             <Pressable accessibilityRole="button" disabled={!valid} onPress={() => setSelecting(true)}
               style={[s.row, { height: 44, justifyContent: 'center' }]}>
@@ -157,9 +158,11 @@ export default function Create() {
               {step(key, -1)}
               <View style={[s.row, { width: small ? '32%' : '34%' }]}>
                 {Array.from({ length: 10 }, (_, i) => <Image key={i} style={{ flex: 1, width: 0, height: 18 }}
-                  resizeMode="stretch" source={i < Math.round(stats[key] * 10 / max) ? art.setup_gauge_filled : art.setup_gauge_empty} />)}
+                  resizeMode="stretch" source={i < Math.round(stats[key] * 10 / limits[key]) ? art.setup_gauge_filled : art.setup_gauge_empty} />)}
               </View>
-              <Text style={[s.text, { width: 30, textAlign: 'center', fontSize: 16 }]}>{stats[key]}</Text>
+              <Text accessibilityLabel={stats[key] + '점 · 초기 배분 상한 ' + limits[key]}
+                style={[s.text, { width: 40, textAlign: 'center', fontSize: 12,
+                  color: limits[key] > balance.character.initialMax ? '#a2361d' : '#502c1e' }]}>{stats[key]}/{limits[key]}</Text>
               {step(key, 1)}
             </View>)}
           </ScrollView>

@@ -147,12 +147,13 @@ function Card({ children, style }: { children: ReactNode; style?: StyleProp<View
 }
 
 function HoursEditor({ save, close }: { save: Save; close: () => void }) {
-  const { schedule, error } = useGame();
+  const { schedule, error, busy } = useGame();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = width - insets.left - insets.right < 730;
   const allowed = operatingHours(save);
   const step = 1;
+  const [restToday, setRestToday] = useState(!!save.schedule.restToday);
   const [open, setOpen] = useState(Math.max(rule.earliest, Math.ceil(save.schedule.open)));
   const [end, setEnd] = useState(Math.max(open + step, Math.floor(save.schedule.close)));
   const p = preview(save, open, end);
@@ -165,7 +166,7 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
   const cyclePosition = (at: number) => (at - dayStart) / cycleHours * 100;
   const clockLabel = (at: number) => at > 24 ? '익일 ' + hour(at - 24) : hour(at);
   const periods = useMemo(() => {
-    const day = forecastShift({ ...save, schedule: { ...save.schedule, open: dayStart, close: dayEnd } });
+    const day = forecastShift({ ...save, schedule: { ...save.schedule, restToday: false, open: dayStart, close: dayEnd } });
     return day.periods.map(p => ({ ...p, perHour: p.count / (p.to - p.from) }));
   }, [save, dayStart, dayEnd]);
   const peak = Math.max(0, ...periods.map(p => p.perHour));
@@ -179,6 +180,7 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     const { start, origin } = drag.current;
     const offset = (nativeEvent.pageX - origin) / trackWidth.current * span;
     const value = allowed.open + Math.round(offset / step) * step;
+    setRestToday(false);
     if (start) setOpen(Math.max(earliest, Math.min(value, latest)));
     else setEnd(Math.min(last, Math.max(value, open + step)));
   }
@@ -204,29 +206,30 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     </Card>
   );
   return <HoursWindow close={close}
-    disabled={open === save.schedule.open && end === save.schedule.close}
-    action={() => void schedule({ ...save.schedule, open, close: end }).then(saved => { if (saved) close(); })}>
+    disabled={restToday === !!save.schedule.restToday && (restToday || (open === save.schedule.open && end === save.schedule.close))}
+    action={() => void schedule({ ...save.schedule, restToday, open: restToday ? save.schedule.open : open,
+      close: restToday ? save.schedule.close : end }).then(saved => { if (saved) close(); })}>
     <>
     <View style={compact ? styles.stacked : styles.timeCards}>
       {timeCard('개점', <Stepper label="개점" value={hour(open)} down={open > earliest} up={open < latest}
-        less={() => setOpen(open - step)} more={() => setOpen(open + step)} />)}
+        less={() => { setRestToday(false); setOpen(open - step); }} more={() => { setRestToday(false); setOpen(open + step); }} />)}
       {timeCard('마감', <Stepper label="마감" value={clockLabel(end)} down={end - step > open} up={end < last}
-        less={() => setEnd(end - step)} more={() => setEnd(end + step)} />)}
+        less={() => { setRestToday(false); setEnd(end - step); }} more={() => { setRestToday(false); setEnd(end + step); }} />)}
     </View>
     <Card style={styles.rangeCard}>
       <View style={styles.row}>
         <Icon source={art.icon_stamina} size={22} />
         <Text adjustsFontSizeToFit numberOfLines={3} style={[styles.ink, { flex: 1, fontSize: 12, color: p.blocked || !p.end ? '#ad3124' : '#503323' }]}>
-          {p.forced ? '체력 부족 · 강제 휴무' : p.blocked ? '개점을 늦추세요' : !p.end ? '체력 소진 마감 예상' : '예상 체력'} · 개점 {p.start.toFixed(1)} → 마감 {p.end.toFixed(1)}{'\n'}예정 필요 {p.cost.toFixed(2)} · 가능 {p.possibleHours.toFixed(2)}시간{'\n'}내일 같은 시각 개점 시 회복 +{p.nextRecovery.toFixed(2)}
+          {restToday ? '휴무 · 생활비와 가게 유지비는 지출됩니다.' : <>{p.forced ? '체력 부족 · 강제 휴무' : p.blocked ? '개점을 늦추세요' : !p.end ? '체력 소진 마감 예상' : '예상 체력'} · 개점 {p.start.toFixed(1)} → 마감 {p.end.toFixed(1)}{'\n'}예정 필요 {p.cost.toFixed(2)} · 가능 {p.possibleHours.toFixed(2)}시간{'\n'}내일 같은 시각 개점 시 회복 +{p.nextRecovery.toFixed(2)}</>}
         </Text>
       </View>
       <View style={styles.range} hitSlop={{ top: 6, bottom: 6, left: 12, right: 12 }}
         onLayout={event => { trackWidth.current = event.nativeEvent.layout.width; }}
         onStartShouldSetResponder={() => true} onResponderGrant={grabHandle} onResponderMove={moveHandle}
         onResponderRelease={() => { drag.current = null; }} onResponderTerminate={() => { drag.current = null; }}
-        accessibilityLabel={'선택 시간 ' + hour(open) + ' ~ ' + hour(end)}>
+        accessibilityLabel={restToday ? '선택 시간 0시간' : '선택 시간 ' + hour(open) + ' ~ ' + hour(end)}>
         <Frame source={art.popup_range_track} style={styles.track} />
-        <Frame source={art.popup_range_selected} style={[styles.selectedTrack, { left: startPercent + '%', width: (endPercent - startPercent) + '%' }]} />
+        {!restToday && <Frame source={art.popup_range_selected} style={[styles.selectedTrack, { left: startPercent + '%', width: (endPercent - startPercent) + '%' }]} />}
         {([{ at: open, position: startPercent }, { at: end, position: endPercent }]).map(({ at, position }) =>
           <Frame key={at} source={art.popup_range_handle} style={[styles.marker, { left: position + '%' }]} />)}
       </View>
@@ -240,12 +243,19 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
       <View style={styles.row}>
         {!compact && <Icon source={art.customer_trio} size={46} />}
         <View style={styles.grow}>
-          <View style={styles.between}><Text style={styles.ink}>영업시간</Text><Text style={styles.highlight}>{end - open}시간 / {cycleHours}시간</Text></View>
+          <View style={styles.between}><Text style={styles.ink}>영업시간</Text><Text style={styles.highlight}>{restToday ? '휴무 · 0시간' : end - open + '시간 / ' + cycleHours + '시간'}</Text></View>
           <View style={styles.between}>
             <Text style={styles.ink}>손님이 많은 시간</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.highlight, styles.peakTime]}>{peakPeriod ? hour(Math.max(open, peakPeriod.from)) + ' ~ ' + hour(Math.min(end, peakPeriod.to)) : '방문 예측 없음'}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.highlight, styles.peakTime]}>{!restToday && peakPeriod ? hour(Math.max(open, peakPeriod.from)) + ' ~ ' + hour(Math.min(end, peakPeriod.to)) : '방문 예측 없음'}</Text>
           </View>
         </View>
+        <Pressable accessibilityRole="button" disabled={busy}
+          onPress={() => setRestToday(value => !value)}
+          style={({ pressed }) => [styles.restToggle, (busy || pressed) && styles.faded]}>
+          <Skin source={art.popup_cancel} style={styles.fill}>
+            <Text style={styles.buttonText}>{restToday ? '휴무 취소' : '휴무'}</Text>
+          </Skin>
+        </Pressable>
       </View>
       <View style={styles.chart} accessibilityLabel="최대 영업 범위의 시간별 예상 손님">
         {Array.from({ length: Math.ceil(dayEnd) - Math.floor(dayStart) }, (_, index) => {
@@ -256,9 +266,9 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
           const to = Math.min(end, until);
           const duration = until - at;
           return <View key={at} style={[styles.barColumn, { flex: duration }]}
-            accessible accessibilityLabel={clockLabel(at) + ' 영업 중 예상 ' + (Math.max(0, to - from) * demand).toFixed(1) + '명'}>
+            accessible accessibilityLabel={clockLabel(at) + ' 영업 중 예상 ' + (restToday ? 0 : Math.max(0, to - from) * demand).toFixed(1) + '명'}>
             <View style={[styles.bar, { height: peak ? `${demand / peak * 95}%` : 0 }]}>
-              {to > from && <View style={[styles.activeBar, demand === peakPeriod?.perHour && styles.peak,
+              {!restToday && to > from && <View style={[styles.activeBar, demand === peakPeriod?.perHour && styles.peak,
                 { left: `${(from - at) / duration * 100}%`, width: `${(to - from) / duration * 100}%` }]} />}
             </View>
           </View>;
@@ -743,6 +753,7 @@ const styles = StyleSheet.create({
   warningRow: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7 },
   footer: { flexDirection: 'row', gap: 8, height: 48, paddingTop: 4 },
   action: { flex: 1, height: 44, paddingVertical: 3 },
+  restToggle: { width: 70, height: 34 },
   square: { flexGrow: 0, flexShrink: 0, flexBasis: 40, paddingHorizontal: 4, paddingVertical: 6 },
   image: { width: '100%', height: '100%' },
   fill: { flex: 1, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },

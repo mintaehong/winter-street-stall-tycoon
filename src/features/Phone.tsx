@@ -1,3 +1,4 @@
+import { PrepHeaderButton } from '../components/PrepHeaderButton';
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,11 +34,11 @@ const dot = { ...square(9), borderRadius: 5, backgroundColor: red };
 const font = (fontSize: number, color = ink) => ({ fontSize, color, fontFamily: 'MarketBold', includeFontPadding: false });
 
 export function PhoneButton({ compact, unread, open }: { compact: boolean; unread: boolean; open(): void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={unread ? '휴대폰 · 새 소식' : '휴대폰'}
-    onPress={open} style={[center, { width: compact ? 48 : 60, height: compact ? 48 : 52 }]}>
-    <Image source={images.menu} style={square(compact ? 48 : 52)} />
-    {unread && <View style={[dot, { position: 'absolute', top: 2, right: compact ? 2 : 6, ...square(12), borderRadius: 6, borderWidth: 1, borderColor: '#fff1d6' }]} />}
-  </Pressable>;
+  return <PrepHeaderButton label="휴대전화" accessibilityLabel={unread ? '휴대전화 · 새 소식' : '휴대전화'}
+    compact={compact} weight={1.4} onPress={open}
+    icon={<Image source={images.menu} resizeMode="contain" style={square(compact ? 14 : 23)} />}
+    accessory={unread && <View style={[dot, { position: 'absolute', top: 3, right: 4, borderWidth: 1, borderColor: '#fff1d6' }]} />} />;
+
 }
 
 function Graphic({ e, size }: { e: DailyEvent; size: number }) {

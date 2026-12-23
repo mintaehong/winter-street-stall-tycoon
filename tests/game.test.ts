@@ -20,8 +20,8 @@ import { decodeGame, encodeGame } from '../src/stores/checkpoint';
 import { expansionPreview, dailyExpenses, equipmentQuote, installGrill, expandStall } from '../src/engine/economy';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { balance, defaultStats, growthCaps, statKeys, unitCost, type Flavor } from '../src/config/balance';
-import { hours, initialQuality, locationTraffic, newVisitorMultiplier, returnChance, satisfactionBonus, startingCapital, randomStats, remaining } from '../src/engine/character';
+import { balance, defaultInitialLimits, defaultStats, growthCaps, statKeys, unitCost, type Flavor } from '../src/config/balance';
+import { awardInitialLimits, hours, initialQuality, locationTraffic, newVisitorMultiplier, returnChance, satisfactionBonus, startingCapital, randomStats, remaining } from '../src/engine/character';
 import { recipeIds, titleTargets } from '../src/config/progression';
 import { recordRecipe, careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
@@ -1020,7 +1020,7 @@ test('QA-001: 300 trading days reconcile all five ledgers and preserve read-only
   assert.equal(encodeGame(save, {}), raw);
 });
 
-test('QA-001: queued checkpoints, write failure, double taps and fresh runs use the real Zustand actions', async t => {
+test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs use the real Zustand actions', async t => {
   let seed = 0;
   t.mock.method(Math, 'random', () => 0.5 + (++seed % 10000) / 20000);
   const path = require.resolve('@react-native-async-storage/async-storage');
@@ -1041,6 +1041,22 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
     const { useGame } = require('../src/stores/game') as typeof import('../src/stores/game');
     const state = useGame.getState;
     await state().load();
+    assert.ok(await state().create(character));
+    const freshDevelopment = state().save!;
+    const { syncDevelopment } = require('../src/engine/selfDevelopment') as typeof import('../src/engine/selfDevelopment');
+    useGame.setState({ save: syncDevelopment({ ...freshDevelopment, day: 29, survivedDays: 28 }) });
+    const expectedDevelopment = state().save!;
+    const results = await Promise.all([state().develop(expectedDevelopment, 'capital'), state().develop(expectedDevelopment, 'capital')]);
+    assert.deepEqual(results, [true, false]);
+    assert.equal(state().save!.development!.used, 1);
+    assert.equal(await state().develop(expectedDevelopment, 'capital'), false);
+    const beforeFailure = state().save!;
+    fail = true;
+    assert.equal(await state().develop(beforeFailure, 'looks'), false);
+    assert.equal(state().save, beforeFailure);
+    fail = false;
+    assert.ok(await state().develop(beforeFailure, 'looks'));
+    assert.equal(decodeGame(disk).save!.development!.used, 2);
     assert.ok(await state().create(character));
     const opening = state().save!;
     const sale = cook(opening, startShift(opening, random), 3);
@@ -1250,6 +1266,30 @@ test('QA-001: queued checkpoints, write failure, double taps and fresh runs use 
     state().rest();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(decodeGame(disk).save?.history.length, 2);
+
+    const legacy = syncDevelopment({ ...makeSave(), day: 29, survivedDays: 28, cash: 100000,
+      initialLimits: undefined, initialLimitAwards: undefined, currentStats: { ...defaultStats, cooking: 20, looks: 19 } });
+    disk = encodeGame(legacy, {});
+    useGame.setState({ loaded: false, save: null, shift: null });
+    await state().load();
+    const restored = state().save!;
+    assert.deepEqual(JSON.parse(disk!).save.initialLimitAwards, { cooking: 29 });
+    fail = true;
+    assert.equal(await state().develop(restored, 'looks'), false);
+    assert.equal(state().save, restored);
+    assert.equal(decodeGame(disk).save!.initialLimits!.looks, 10);
+    fail = false;
+    assert.ok(await state().develop(restored, 'looks'));
+    assert.equal(decodeGame(disk).save!.initialLimits!.looks, 11);
+    useGame.setState({ shift: startShift({ ...state().save!, cash: 0 }) });
+    assert.ok(await state().close());
+    assert.equal(state().save!.endReason, 'bankrupt');
+    const expanded = { ...character, stats: { ...defaultStats, looks: 11, capital: 1, luck: 3 } };
+    assert.ok(await state().create(expanded));
+    const fresh = decodeGame(disk).save!;
+    assert.deepEqual(fresh.initialLimits, { ...defaultInitialLimits, cooking: 11, looks: 11 });
+    assert.deepEqual(fresh.initialLimitAwards, {});
+    assert.deepEqual(fresh.currentStats, expanded.stats);
   } finally {
     if (original) require.cache[path] = original;
     else delete require.cache[path];
@@ -3137,4 +3177,110 @@ test('DEV-016 reads event occurrence, customers, and owner production independen
   assert.equal(today.currentStats.cooking, 5);
   const tomorrow = nextDay(today);
   assert.equal(settle(tomorrow, startShift(tomorrow), undefined, 0, () => 0).currentStats.luck, 6);
+});
+
+test('DEV-017 grants once, preserves atomic activity records and excludes operating metrics', () => {
+  const { syncDevelopment, develop } = require('../src/engine/selfDevelopment') as typeof import('../src/engine/selfDevelopment');
+  const { activities } = require('../src/config/selfDevelopment') as typeof import('../src/config/selfDevelopment');
+  const base = newGame({ owner: '검수', shop: '검수', stats: defaultStats })!;
+  for (const day of [13, 14, 28, 60, 70, 294, 300]) {
+    const save = syncDevelopment({ ...base, day, survivedDays: day, phase: 'settlement' });
+    assert.equal(save.development!.granted, Math.min(21, Math.floor(day / 14)));
+    assert.deepEqual(syncDevelopment(save), save);
+  }
+  const ready = syncDevelopment({ ...base, day: 29, survivedDays: 28, cash: 100000 });
+  for (const stat of statKeys) {
+    const after = develop(ready, stat);
+    assert.equal(after.currentStats[stat], 6);
+    assert.equal(after.cash, ready.cash + activities[stat].cash);
+    assert.deepEqual(after.energy, ready.energy);
+    assert.deepEqual(after.growthCounts, ready.growthCounts);
+    assert.deepEqual(after.history, ready.history);
+    assert.equal(after.development!.available, 1);
+    assert.deepEqual(decodeGame(encodeGame(after, {})).save?.development, after.development);
+    const capped = { ...ready, currentStats: { ...ready.currentStats, [stat]: 20 } };
+    assert.equal(develop(capped, stat), capped);
+  }
+  assert.equal(develop(base, 'capital'), base);
+  const poor = { ...ready, cash: 0 };
+  assert.equal(develop(poor, 'looks'), poor);
+  assert.equal(syncDevelopment({ ...ready, phase: 'runComplete' }).development!.available, 0);
+  const legacy = { ...ready, development: undefined };
+  const restored = decodeGame(encodeGame(legacy, {})).save!;
+  assert.equal(restored.development!.available, 2);
+  assert.deepEqual(decodeGame(encodeGame(restored, {})).save, restored);
+});
+
+test('DEV-017.1 ledger separates rewards, sequential use and year boundaries', () => {
+  const { syncDevelopment, develop } = require('../src/engine/selfDevelopment') as typeof import('../src/engine/selfDevelopment');
+  let save = syncDevelopment({ ...newGame({ owner: '검수', shop: '검수', stats: defaultStats })!, day: 61, survivedDays: 60 });
+  const initial = save.cash;
+  save = develop(develop(save, 'capital'), 'stamina');
+  assert.equal(save.development!.available, 2);
+  assert.equal(save.cash, initial + 5000);
+  assert.equal(report(save).developmentRewards, 10000);
+  assert.equal(report(save).developmentCosts, 5000);
+  assert.equal(report(save, 1).developmentRewards, 0);
+  assert.equal(save.totalRevenue, 0);
+  assert.equal(save.history.length, 0);
+  assert.equal(save.growthCounts!.capital, 0);
+  assert.equal(save.energy!.remaining, 100);
+  const capped = { ...save, currentStats: { ...save.currentStats, cooking: 19 } };
+  const grown = develop(capped, 'cooking');
+  assert.equal(grown.currentStats.cooking, 20);
+  assert.equal(develop(grown, 'cooking'), grown);
+  const end = syncDevelopment({ ...save, day: 300, phase: 'runComplete', endReason: 'survived' });
+  assert.equal(end.development!.available, 0);
+});
+
+test('DEV-018 awards independent cap hits on the final settlement once', () => {
+  const save = { ...makeSave(), day: 300, cash: 1000000,
+    currentStats: { ...defaultStats, capital: 19, cooking: 19, stamina: 19 },
+    initialLimits: { ...defaultInitialLimits, capital: 19, stamina: 20, cooking: 12 },
+    initialLimitAwards: { cooking: 120 } };
+  const shift = startShift(save);
+  shift.elapsed = shift.duration;
+  Object.assign(shift.stats, { revenue: 60000, buyers: 10, satisfactionTotal: 850, ownerMade: 25 });
+  const closed = settle(save, shift, undefined, 0, () => 0);
+  assert.equal(closed.endReason, 'survived');
+  for (const key of ['capital', 'stamina', 'cooking'] as const) assert.equal(closed.currentStats[key], 20);
+  assert.deepEqual(closed.initialLimits, { ...save.initialLimits, capital: 20 });
+  assert.deepEqual(closed.initialLimitAwards, { capital: 300, cooking: 120 });
+  assert.equal(awardInitialLimits(closed, save.currentStats), closed);
+
+  const ordinary = settle({ ...save, initialLimitAwards: {} }, shift, undefined, 0, () => 0);
+  assert.deepEqual(ordinary.initialLimitAwards, { capital: 300, cooking: 300 });
+  const restored = decodeGame(encodeGame(ordinary, {})).save!;
+  assert.deepEqual(restored.initialLimits, { ...save.initialLimits, capital: 20, cooking: 13 });
+  assert.equal(settle(restored, shift), restored);
+});
+
+test('DEV-018 keeps allocation at 30 and excludes stats initially allocated to 20', () => {
+  const at20 = { ...character, stats: { looks: 20, capital: 2, luck: 2, personality: 2, cooking: 2, stamina: 2 } };
+  const limits = { ...defaultInitialLimits, looks: 20 };
+  const save = newGame(at20, limits)!;
+  assert.deepEqual(save.initialLimitAwards, {});
+  assert.equal(newGame(at20), null);
+  assert.equal(newGame({ ...at20, stats: { ...at20.stats, stamina: 3 } }, limits), null);
+  assert.equal(newGame({ ...at20, stats: { ...at20.stats, looks: 21, stamina: 1 } }, { ...limits, looks: 21 }), null);
+  const randomized = randomStats(() => 0, limits);
+  assert.equal(randomized.looks, 20);
+  assert.equal(remaining(randomized), 0);
+  assert.ok(newGame({ ...character, stats: randomized }, limits));
+  assert.deepEqual(decodeGame(encodeGame(save, {})).save!.growthLimits, growthCaps);
+});
+
+test('DEV-018 migrates only active legacy runs and stores the result once', () => {
+  const legacy = { ...makeSave(), day: 29, initialLimits: undefined, initialLimitAwards: undefined,
+    career: undefined, character: { ...character, stats: { ...defaultStats, looks: 20 } },
+    currentStats: { ...defaultStats, looks: 20, cooking: 20, luck: 19 } };
+  const migrated = decodeGame(JSON.stringify(legacy)).save!;
+  assert.deepEqual(migrated.initialLimits, { ...defaultInitialLimits, cooking: 11 });
+  assert.deepEqual(migrated.initialLimitAwards, { cooking: 29 });
+  assert.deepEqual(decodeGame(encodeGame(migrated, {})).save!.initialLimits, migrated.initialLimits);
+  for (const endReason of ['bankrupt', 'survived'] as const) {
+    const ended = decodeGame(encodeGame({ ...legacy, endReason }, {})).save!;
+    assert.deepEqual(ended.initialLimits, defaultInitialLimits);
+    assert.deepEqual(ended.initialLimitAwards, {});
+  }
 });

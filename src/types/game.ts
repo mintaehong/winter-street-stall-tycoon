@@ -1,4 +1,4 @@
-import type { balance, Flavor, Ingredient, Stats, Weather } from '../config/balance';
+import type { balance, Flavor, Ingredient, Stat, Stats, Weather } from '../config/balance';
 import type { TitleId, Unlock } from '../config/progression';
 
 export type Character = { owner: string; shop: string; stats: Stats };
@@ -10,7 +10,7 @@ export type IngredientLots = { batter: IngredientLot[] } & FlavorMap<IngredientL
 export type ExpiredIngredients = { quantities: Ingredients; cost: number };
 export type Bundle = FlavorMap<number> & { pricePercent: number };
 export type Schedule = {
-  open: number; close: number; price?: number; unitPrices?: FlavorMap<number>;
+  open: number; close: number; restToday?: boolean; price?: number; unitPrices?: FlavorMap<number>;
   mixedDiscount?: number; bundle?: Bundle; bundles?: Bundle[];
 };
 export type Traffic = {
@@ -94,6 +94,9 @@ export type Save = {
   employees?: Employee[];
   fame: import('../engine/fame').Fame;
   equipment: import('../config/equipment').Equipment[]; stallLevel: StallLevel; runId?: string; expansions: Expansion[];
+  development?: import('../engine/selfDevelopment').Development;
+  initialLimits?: Stats;
+  initialLimitAwards?: Partial<Record<Stat, number>>;
   growthLimits?: Stats; growthCounts?: Stats;
   version: 1; character: Character; currentStats: Stats; product: '붕어빵';
   productId?: string;

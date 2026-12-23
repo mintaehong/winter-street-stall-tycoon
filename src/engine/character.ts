@@ -1,5 +1,5 @@
-import { balance, statKeys, type Stats } from '../config/balance';
-import type { Character } from '../types/game';
+import { balance, defaultInitialLimits, growthCaps, statKeys, type Stats } from '../config/balance';
+import type { Character, Save } from '../types/game';
 
 const { character, customer, fish } = balance;
 
@@ -55,22 +55,48 @@ export function remaining(stats: Stats) {
   return balance.character.points - statKeys.reduce((sum, key) => sum + stats[key], 0);
 }
 
-export function validCharacter({ owner, shop, stats }: Character) {
-  const { min, initialMax: max, nameLimit } = balance.character;
+export function normalizeInitialLimits(stored?: Stats): Stats {
+  const limits = { ...defaultInitialLimits };
+  for (const key of statKeys) {
+    const limit = stored?.[key];
+    if (limit !== undefined && Number.isInteger(limit)) {
+      limits[key] = Math.max(character.initialMax, Math.min(limit, character.initialLimitMax));
+    }
+  }
+  return limits;
+}
+
+export function validCharacter({ owner, shop, stats }: Character, limits = defaultInitialLimits) {
+  const { min, nameLimit } = balance.character;
   return [owner, shop].every(name => name.trim().length > 0 && name.length <= nameLimit)
     && Object.keys(stats).length === statKeys.length
     && remaining(stats) === 0
-    && statKeys.every(key => Number.isInteger(stats[key]) && stats[key] >= min && stats[key] <= max);
+    && statKeys.every(key => Number.isInteger(stats[key]) && stats[key] >= min && stats[key] <= limits[key]);
 }
 
-export function randomStats(random = Math.random): Stats {
-  const { min, initialMax: max } = balance.character;
+export function randomStats(random = Math.random, limits = defaultInitialLimits): Stats {
+  const { min } = balance.character;
   const stats = Object.fromEntries(statKeys.map(key => [key, min])) as Stats;
   for (let points = remaining(stats); points > 0; points--) {
-    const choices = statKeys.filter(key => stats[key] < max);
+    const choices = statKeys.filter(key => stats[key] < limits[key]);
     stats[choices[Math.floor(random() * choices.length)]!]++;
   }
   return stats;
+}
+
+export function awardInitialLimits(save: Save, before: Stats): Save {
+  const limits = save.initialLimits ?? defaultInitialLimits;
+  const earned = statKeys.filter(key => before[key] < growthCaps[key] && save.currentStats[key] === growthCaps[key]
+    && limits[key] < character.initialLimitMax && save.initialLimitAwards?.[key] === undefined);
+  if (!earned.length) return save;
+
+  const initialLimits = { ...limits };
+  const initialLimitAwards = { ...save.initialLimitAwards };
+  for (const key of earned) {
+    initialLimits[key]++;
+    initialLimitAwards[key] = save.day;
+  }
+  return { ...save, initialLimits, initialLimitAwards };
 }
 
 export function hours(_stamina: number) {

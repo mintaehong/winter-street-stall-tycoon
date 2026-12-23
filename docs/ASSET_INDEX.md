@@ -312,6 +312,9 @@
 | `preparation/popups/popup_wood_back.png` | UI-004A | `ui004a/popup_wood_back.png` |
 | `preparation/price_board.png` | UI-004 | `ui004/prep_price_board.png` |
 | `preparation/settings.png` | UI-004 | `ui004/prep_settings.png` |
+| `preparation/self_development/icon_self_development_exercise.png` | ui_self_development_handoff | `ui_self_development_handoff/assets/new/icon_self_development_exercise.png` |
+| `preparation/self_development/icon_self_development_haircut.png` | ui_self_development_handoff | `ui_self_development_handoff/assets/new/icon_self_development_haircut.png` |
+| `preparation/self_development/icon_self_development_luck.png` | ui_self_development_handoff | `ui_self_development_handoff/assets/new/icon_self_development_luck.png` |
 | `preparation/shelf_back.png` | UI-004 | `ui004/prep_shelf_back.png` |
 | `preparation/shelf_bottom.png` | UI-004 | `ui004/prep_shelf_bottom.png` |
 | `preparation/shelf_rail.png` | UI-004 | `ui004/prep_shelf_rail.png` |
@@ -567,3 +570,23 @@
 ## 공용 체력 아이콘
 
 사용자 첨부 팔 근육 PNG 원본(1254×1254)을 `assets/pocha/common/icon_stamina.png`에 저장했다. 새 게임 능력치 배분과 영업시간 설정의 체력 표시에 공용으로 사용한다.
+
+## 능력치 상세 및 자연 성장 조건
+
+원본은 `ui_ability_growth_handoff`의 `layout_spec.json`과 승인 시안 2종이다. 승인 시안 원본은 로컬 `docs/development/ui_ability_growth_handoff/reference/`에 검수용으로 보관한다. `src/features/StatDetails.tsx`에서 아래 기존 PNG 13종을 재사용한다.
+
+| 적용 경로 (`assets/pocha/` 기준) | 납품 명세의 원본 파일 |
+|---|---|
+| `preparation/dashboard/forecast_ledger.png` | `ui_prep_forecast_ledger.png` |
+| `preparation/dashboard/header.png` | `ui_prep_header.png` |
+| `preparation/dashboard/menu_button_default.png` | `ui_prep_menu_button_default.png` |
+| `preparation/dashboard/start_button.png` | `ui_prep_start_button.png` |
+| `preparation/dashboard/survival_gauge_empty.png` | `ui_prep_survival_gauge_empty.png` |
+| `preparation/dashboard/survival_gauge_filled.png` | `ui_prep_survival_gauge_filled.png` |
+| `preparation/dashboard/icon_cash.png` | `icon_prep_cash.png` |
+| `preparation/dashboard/icon_visitors.png` | `icon_prep_visitors.png` |
+| `preparation/dashboard/icon_warning.png` | `icon_prep_warning.png` |
+| `preparation/self_development/icon_self_development_haircut.png` | `icon_self_development_haircut.png` |
+| `preparation/self_development/icon_self_development_luck.png` | `icon_self_development_luck.png` |
+| `preparation/self_development/icon_self_development_exercise.png` | `icon_self_development_exercise.png` |
+| `food/bungeoppang/fish_cooked.png` | `fish_cooked.png` |

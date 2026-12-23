@@ -15,7 +15,7 @@ const recipeRecord = <T>(value: (id: RecipeId) => T) =>
 const batterCost = 100;
 
 export const balance = {
-  character: { points: 30, min: 1, initialMax: 10, effectMax: 20, base: 5, nameLimit: 16 },
+  character: { points: 30, min: 1, initialMax: 10, initialLimitMax: 20, effectMax: 20, base: 5, nameLimit: 16 },
   finance: { baseCash: 100_000, capitalStep: 20_000, machine: 50_000, living: 5_000, laterLiving: [8_000, 12_000, 18_000, 25_000],
     upkeep: [stalls[0].upkeep, ...stalls.slice(1).map(s => s.upkeep)] },
   ingredientMarket: { daysPerWeek: 7, pricePercents: [80, 85, 90, 95, 100, 105, 110, 115, 120] },
@@ -82,6 +82,7 @@ export const recipeCost = (flavor: Flavor) => balance.fish.ingredients.batter + 
 export const unitCost = recipeCost('beans');
 export type Weather = keyof typeof balance.weather;
 export const defaultStats = Object.fromEntries(statKeys.map(key => [key, balance.character.base])) as Stats;
+export const defaultInitialLimits = Object.fromEntries(statKeys.map(key => [key, balance.character.initialMax])) as Stats;
 
 export const growthCaps = Object.fromEntries(statKeys.map(key => [key, balance.character.effectMax])) as Stats;
 

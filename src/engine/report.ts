@@ -54,7 +54,10 @@ export function report(save: Save, year?: number) {
   const recipes = new Set(rows.flatMap(r => r.unlockedRecipes ?? []));
   for (const id of recipeIds) if (inRange(growth?.recipes[id] ?? 0)) recipes.add(id);
   const titles = (Object.keys(growth?.titles ?? {}) as TitleId[]).filter(id => inRange(growth!.titles[id]!));
+  const development = (save.development?.records ?? []).filter(r => year ? inRange(r.day) : true);
   return {
+    developmentCosts: development.reduce((n, r) => n + Math.max(0, -r.cash), 0),
+    developmentRewards: development.reduce((n, r) => n + Math.max(0, r.cash), 0),
     fameStart, fameEnd, famePeak,
     runPeak: save.history.length === completedDays(save) && save.history.every(row => row.fame)
       ? save.fame.peak : undefined,

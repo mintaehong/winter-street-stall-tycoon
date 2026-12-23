@@ -85,7 +85,7 @@ function Details({ save, year, r, initialSection = -1 }: { save: Save; year?: nu
             {!!r.wages && <Note>직원 제조 · 성공 {r.staffMade}개 · 실패 {r.staffFailed}개</Note>}
             <Note>현금 흐름</Note>
             <Lines rows={[
-              ['시작 자금', r.opening], ['출석 보상', r.attendance], ['긴급 생계 지원금', r.grants], ['매출', r.revenue], ['제조 실패 환급', r.refunds], ['재료 구매', r.purchases],
+              ['시작 자금', r.opening], ['자기계발 비용', r.developmentCosts], ['단기 알바 보상', r.developmentRewards], ['출석 보상', r.attendance], ['긴급 생계 지원금', r.grants], ['매출', r.revenue], ['제조 실패 환급', r.refunds], ['재료 구매', r.purchases],
               ['가게 확장', r.expansion], ['조리기구 구매 ' + r.equipmentPurchases.length + '회', r.equipmentCost],
               ['레시피 구매', r.investment], ['기타 투자', r.otherInvestment], ['투자 합계', r.totalInvestment], ['필수 지출 납부', r.paid], ['마감 자금', r.cash],
             ]} />

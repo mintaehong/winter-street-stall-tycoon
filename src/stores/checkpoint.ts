@@ -1,6 +1,8 @@
+import { syncDevelopment } from '../engine/selfDevelopment';
 import { fitShift, validShiftHours } from '../engine/staff';
 import { beginEnergy, rates } from '../engine/energy';
 import { growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
+import { awardInitialLimits, normalizeInitialLimits } from '../engine/character';
 import { restoreNews } from '../engine/news';
 import { recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
@@ -31,7 +33,7 @@ export function decodeGame(raw: string | null): StoredGame {
     ? parsed
     : { schema: 2 as const, save: parsed, titles: {} };
   if (envelope.schema !== 2 && envelope.schema !== 3) throw new Error('Unsupported save schema');
-  const save = envelope.save;
+  let save = envelope.save;
   if (!save) return { schema: 3, save: null, titles: envelope.titles };
   if (save.version !== 1 || !Number.isSafeInteger(save.day) || save.day < 1 ||
       !['prep', 'settlement', 'yearComplete', 'runComplete'].includes(save.phase)) throw new Error('Invalid save');
@@ -39,7 +41,7 @@ export function decodeGame(raw: string | null): StoredGame {
   // Previous builds had no market moves. Initial location never implies a move.
   delete (save as Save & { legacyWordOfMouthEligible?: boolean }).legacyWordOfMouthEligible;
   save.character.stats = restoreStats(save.character.stats);
-  save.growthLimits ??= { ...growthCaps };
+  save.growthLimits = { ...growthCaps };
   save.growthCounts ??= { ...zeroGrowthCounts };
   save.currentStats = restoreStats(save.currentStats);
   save.energy ??= { remaining: rates(save.currentStats.stamina).max, anchor: 0 };
@@ -60,6 +62,13 @@ export function decodeGame(raw: string | null): StoredGame {
   const settled = save.history.some(row => row.day === day);
   const ended = bankrupt || save.endReason === 'survived' || save.day > day || save.phase === 'runComplete';
   const phase = ended ? 'runComplete' : save.phase === 'prep' && !settled ? 'prep' : settlementPhase(day);
+  const legacyInitialLimits = save.initialLimits === undefined;
+  save.initialLimits = normalizeInitialLimits(save.initialLimits);
+  save.initialLimitAwards ??= {};
+  if (legacyInitialLimits && phase !== 'runComplete') {
+    // Both growth paths were permanent, so the initial and current values identify a real cap hit.
+    save = awardInitialLimits(save, save.career?.initialStats ?? save.character.stats);
+  }
   const shift = envelope.schema === 3 && phase === 'prep' ? envelope.shift : undefined;
   if (!shift && save.schedule.close > 24) save.schedule = { ...save.schedule, close: 24 };
   if (shift && (!Number.isFinite(shift.elapsed) || !Number.isFinite(shift.duration) ||
@@ -133,11 +142,11 @@ export function decodeGame(raw: string | null): StoredGame {
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: restoreNews({ ...save, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
+    save: syncDevelopment(restoreNews({ ...save, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
-      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) }),
+      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) })),
     ...(shift ? { shift } : {}),
   };
 }
