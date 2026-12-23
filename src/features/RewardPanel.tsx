@@ -37,7 +37,8 @@ export function Action({ children, onPress, secondary, disabled, style, label, s
   return <Pressable accessibilityRole="button" accessibilityLabel={label ?? children} disabled={disabled}
     hitSlop={{ top: Math.max(0, (44-height*s)/2), bottom: Math.max(0, (44-height*s)/2) }}
     onPress={onPress} style={({ pressed }) => [center, { height: height*s, opacity: disabled ? .5 : pressed ? .78 : 1 }, style]}>
-    <Face source={secondary ? art.prep_menu_button_default : art.prep_start_button} cap={secondary ? 26 : 38} />
+    <Face source={secondary ? disabled ? art.prep_menu_button_disabled : art.prep_menu_button_default
+      : disabled ? art.prep_start_button_disabled : art.prep_start_button} cap={secondary ? 26 : 38} />
     <View style={{ maxWidth: '94%' }}>
       <Label color={secondary ? ink : '#fff0d1'} size={size ?? (secondary ? 16 : 18)}>{children}</Label>
     </View>

@@ -8,8 +8,8 @@ export function rates(n: number) {
     recovery: rule.recovery + rule.recoveryStep * d };
 }
 
-export function hourlyCost(save: Save) {
-  return rates(save.currentStats.stamina).hourly * (save.equippedTitle === 'noSleep' ? 0.95 : 1);
+export function hourlyCost(save: Save, stamina = save.currentStats.stamina) {
+  return rates(stamina).hourly * (save.equippedTitle === 'noSleep' ? 0.95 : 1);
 }
 
 export function preview(save: Save, open = save.schedule.open, close = save.schedule.close) {

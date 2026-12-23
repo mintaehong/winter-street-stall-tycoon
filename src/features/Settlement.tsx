@@ -1,42 +1,27 @@
-import { statKeys, statLabels } from '../config/balance';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { statLabels, type Stat } from '../config/balance';
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
-import { promotionPercent, won } from '../components/ui';
+import { won } from '../components/ui';
 import { fameEnabled } from '../config/fame';
 import { winterDate } from '../engine/calendar';
-import { stageAt } from '../engine/fame';
-import { currentRemark, remarkText } from '../engine/ownerRemark';
+import { rates } from '../engine/energy';
+import { remarkText } from '../engine/ownerRemark';
+import { Art } from '../components/ScaledArt';
+import { StatIcon } from '../components/StatIcon';
+import { Action, Label, Panel } from './RewardPanel';
+import { useGame } from '../stores/game';
 import type { Result, Save } from '../types/game';
 
 const background = require('../../assets/pocha/reports/daily/bg_preparation.png');
 const missed = require('../../assets/pocha/reports/daily/icon_daily_settlement_missed_customers.png');
 const cooked = require('../../assets/pocha/food/bungeoppang/fish_cooked.png');
 const burnt = require('../../assets/pocha/food/bungeoppang/fish_burnt.png');
-const medal = require('../../assets/pocha/preparation/dashboard/icon_title.png');
 const green = '#285A32', red = '#8E4834', brown = '#69401F', ink = '#573923';
 const signed = (n: number) => (n > 0 ? '+' : '') + n;
 const money = (n: number) => (n > 0 ? '+' : '') + won(n);
 const tone = (n: number) => n > 0 ? green : n < 0 ? red : brown;
-
-function eventsFor(save: Save, r: Result) {
-  const events: [number, string, string][] = [];
-  for (const stat of statKeys) if (save.initialLimitAwards?.[stat] === r.day)
-    events.push([medal, statLabels[stat] + ' 초기 배분 상한 +1', green]);
-  for (const roll of r.naturalGrowth ?? []) if (roll.success)
-    events.push([medal, statLabels[roll.stat] + ' ' + roll.before + ' → ' + roll.after, green]);
-  const promo = r.bundlePromotion;
-  const fame = fameEnabled && r.fame;
-  if (r.bankrupt || (r.closingRemark ?? currentRemark(save, r)) === 'ADV-001')
-    events.push([art.prep_icon_warning, '운영자금 부족', red]);
-  if (promo?.complete && !promo.closed && save.phase !== 'runComplete' && promo.multiplierBonus > 0)
-    events.push([art.prep_icon_visitors, '내일 입소문 +' + promotionPercent(promo.multiplierBonus), green]);
-  if (fame && fame.delta > 0 && stageAt(fame.start) !== stageAt(fame.score))
-    events.push([art.prep_icon_fame, '유명세 단계 상승', ink]);
-  if (r.unlockedRecipes?.length) events.push([art.prep_icon_recipe, '레시피 해금', ink]);
-  if (Object.values(save.growth?.titles ?? {}).includes(r.day)) events.push([medal, '칭호 획득', ink]);
-  return events;
-}
 
 type Props = {
   save: Save; result: Result; busy: boolean; error: string | null;
@@ -44,6 +29,9 @@ type Props = {
 };
 
 export function Settlement({ save, result: r, busy, error, title, proceed, label }: Props) {
+  const [showGrowth, setShowGrowth] = useState(false);
+  const [rewardDismissed, setRewardDismissed] = useState(false);
+  const titlePending = useGame(state => state.newTitles.length > 0);
   const window = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const w = Math.min(1100, window.width - inset.left - inset.right);
@@ -96,7 +84,33 @@ export function Settlement({ save, result: r, busy, error, title, proceed, label
     [missed, '놓친 손님', r.lost + '명', red], [burnt, '폐기량', r.waste + '개', red],
     [art.prep_icon_fame, '유명세', fame === undefined ? '—' : signed(fame), tone(fame ?? 0)],
   ];
-  const events = eventsFor(save, r);
+  const growth = (r.naturalGrowth ?? []).filter(roll => roll.success && roll.after > roll.before);
+  const visibleGrowth = growth.slice(0, growth.length > 2 && small ? 1 : 2);
+  const hiddenGrowth = growth.length - visibleGrowth.length;
+  const advice = growth.length === 0 ? remarkText(save, r) : '';
+  const statusInset = small ? 19 : 28;
+  const adviceWidth = ((small ? 242 : 375) - 2 * statusInset) * x;
+  const adviceUnits = advice.replace(/[ -~]/g, '').length + advice.replace(/[^ -~]/g, '').length * 0.5;
+  const rewards: string[] = [];
+  if (save.initialLimitAwards?.cooking === r.day && growth.some(roll => roll.stat === 'cooking' && roll.after === 20))
+    rewards.push('제조 실력 20 달성 · 초기 배분 상한 +1');
+  if (save.development?.granted && save.development.lastDay === r.day && save.development.available > 0)
+    rewards.push('자기계발 기회 +1 획득');
+
+  const energy = r.energy;
+  const staminaAtClosing = r.naturalGrowth?.find(roll => roll.stat === 'stamina')?.before ?? save.currentStats.stamina;
+  const capacity = rates(staminaAtClosing).max;
+  const gaugeWidth = size(90,46);
+  const gaugeHeight = size(8,6);
+  const fill = energy ? gaugeWidth * Math.max(0, Math.min(1, energy.remaining / capacity)) : 0;
+  const gaugeCaps: [number, number, number, number] = [720, 30, 12, 4];
+  const growthEntry = (stat: Stat, gain: number, iconSize: number, caption: ReactNode) =>
+    <View key={stat} style={s.row} accessibilityLabel={statLabels[stat] + ' ' + signed(gain)}>
+      <View style={{ width: iconSize, height: iconSize }}>
+        <StatIcon stat={stat} box={[0, 0, iconSize, iconSize]} scale={1} />
+      </View>
+      {caption}
+    </View>;
   const hit = (height: number) => {
     const gap = Math.max(0, (44 - height * y) / 2);
     return { top: gap, bottom: gap };
@@ -139,18 +153,32 @@ export function Settlement({ save, result: r, busy, error, title, proceed, label
             </View>
           </View>
         </View>
-        <View style={[frame([18,201,375,56], [12,167,242,49]), { paddingHorizontal: summaryInset * x,
-          paddingTop: (small ? 5 : 6) * y, paddingBottom: (small ? 7 : 8) * y, alignItems: 'flex-start', justifyContent: 'space-evenly' }]}>
+        <View style={[frame([18,201,375,56], [12,167,242,49]), { paddingHorizontal: statusInset * x,
+          paddingTop: (small ? 4 : 5) * y, paddingBottom: (small ? 8 : 10) * y }]}>
           {paper()}
-          {text(r.energy ? r.energy.status + ' · 체력 ' + r.energy.start.toFixed(1) + ' → ' + r.energy.remaining.toFixed(1) + ' (소모 ' + r.energy.spent.toFixed(1) + ')' : events.length ? '특별 성과' : '사장님의 한마디', size(11,10))}
-          {events.length ? <ScrollView horizontal style={{ flexGrow: 0, maxWidth: '100%' }}
-            contentContainerStyle={{ alignItems: 'center', gap: 9 * scale }}>
-            {events.map(([image, name, color]) => <View key={name} style={s.row}>
-              {icon(image, size(20,17))}{text(name, size(12,11), color)}
-            </View>)}
-          </ScrollView> : <Text numberOfLines={2} adjustsFontSizeToFit allowFontScaling={false}
-            style={{ fontFamily: 'MarketBold', color: ink, fontSize: size(12,10.5),
-              lineHeight: size(13,11.5), includeFontPadding: false }}>{remarkText(save, r)}</Text>}
+          <View style={[s.row, { flex: 1 }]}>
+            {text(energy?.status ?? '영업 마감', size(13,10.5), energy?.status === '정상 마감' ? green : ink)}
+            {energy && <View style={s.row}>
+              {text('체력', size(12.5,10))}
+              <View style={{ width: gaugeWidth, height: gaugeHeight }}>
+                <Art source={art.prep_survival_gauge_empty} box={[0, 0, gaugeWidth, gaugeHeight]} scale={1} caps={gaugeCaps} />
+                {fill > 0 && <Art source={art.prep_survival_gauge_filled} box={[0, 0, fill, gaugeHeight]} scale={1} caps={gaugeCaps} />}
+              </View>
+              {text(energy.remaining.toFixed(1) + ' / ' + capacity, size(12.5,10))}
+            </View>}
+          </View>
+          <View style={[s.row, s.rule, { flex: 1, justifyContent: 'flex-start', gap: size(10,5) }]}>
+            {growth.length === 0 ? text(advice, Math.min(size(12,10.5), adviceWidth / Math.max(1, adviceUnits))) : <>
+              {text('오늘의 성장', size(12.5,10))}
+              {visibleGrowth.map(roll =>
+                growthEntry(roll.stat, roll.after - roll.before, size(17,13),
+                  text(statLabels[roll.stat] + ' ' + signed(roll.after - roll.before), size(12.5,10), green)))}
+              {hiddenGrowth > 0 && <Pressable accessibilityRole="button" onPress={() => setShowGrowth(true)}
+                hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => ({ marginLeft: 'auto', opacity: pressed ? 0.65 : 1 })}>
+                {text('외 ' + hiddenGrowth + '종 ›', size(12.5,10), brown)}
+              </Pressable>}
+            </>}
+          </View>
         </View>
         <View style={[frame([402,55,425,202], [262,43,294,173]), { paddingHorizontal: (small ? 29 : 41) * x,
           paddingTop: (small ? 14 : 17) * y, paddingBottom: (small ? 27 : 32) * y }]}>
@@ -188,6 +216,21 @@ export function Settlement({ save, result: r, busy, error, title, proceed, label
         {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       </View>
     </View>
+    {showGrowth && <Panel title="오늘의 성장" width={392} height={113 + growth.length * 24}
+      dismiss={() => setShowGrowth(false)} close>
+      {scale => <View style={{ alignItems: 'center', paddingTop: 8 * scale, gap: 4 * scale }}>
+        {growth.map(roll => growthEntry(roll.stat, roll.after - roll.before, 20 * scale,
+          <Label color={green}>{statLabels[roll.stat]} {signed(roll.after - roll.before)}</Label>))}
+        <Action height={32} style={{ width: 140 * scale }} onPress={() => setShowGrowth(false)}>확인</Action>
+      </View>}
+    </Panel>}
+    {!titlePending && !rewardDismissed && rewards.length > 0 && <Panel title="특별 보상" width={392}
+      height={130 + rewards.length * 22} dismiss={() => setRewardDismissed(true)}>
+      {scale => <View accessibilityRole="alert" style={{ alignItems: 'center', paddingTop: 10 * scale, gap: 6 * scale }}>
+        {rewards.map(reward => <Label key={reward} color={green}>{reward}</Label>)}
+        <Action height={34} style={{ width: 140 * scale }} onPress={() => setRewardDismissed(true)}>확인</Action>
+      </View>}
+    </Panel>}
   </View>;
 }
 

@@ -109,7 +109,7 @@ function Frame({ source, style }: { source: ImageSourcePropType; style: StylePro
   </View>;
 }
 
-function Icon({ source, size }: { source: ImageSourcePropType; size: number }) {
+export function Icon({ source, size }: { source: ImageSourcePropType; size: number }) {
   return <Image source={source} resizeMode="contain" fadeDuration={0} accessible={false} style={{ width: size, height: size }} />;
 }
 
@@ -120,30 +120,77 @@ function Skin({ source, style, children }: { source: ImageSourcePropType; style:
   </View>;
 }
 
-function Action({ label, accessibilityLabel, primary, square, icon, disabled, onPress }:
-  { label: string; accessibilityLabel?: string; primary?: boolean; square?: boolean; icon?: ImageSourcePropType; disabled?: boolean; onPress: () => void }) {
+export function Action({ label, accessibilityLabel, primary, square, icon, disabled, locked, selected, compact, onPress }:
+  { label: string; accessibilityLabel?: string; primary?: boolean; square?: boolean; icon?: ImageSourcePropType; disabled?: boolean; locked?: boolean; selected?: boolean; compact?: boolean; onPress: () => void }) {
   const source = square ? art.popup_red_square : primary ? art.popup_apply : art.popup_cancel;
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} disabled={disabled}
-    onPress={onPress} style={({ pressed }) => [styles.action, square && styles.square,
+  const unavailable = disabled || locked;
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} disabled={unavailable}
+    accessibilityState={{ disabled: unavailable, selected }} onPress={onPress} hitSlop={compact ? 5 : undefined}
+    style={({ pressed }) => [styles.action, square && styles.square,
+      compact && styles.compactAction, compact && square && styles.compactSquare,
       (disabled || pressed) && styles.faded]}>
     <Skin source={source} style={styles.fill}>
       {icon && <Icon source={icon} size={13} />}
-      <Text style={square ? styles.controlText : primary ? styles.white : styles.buttonText}>{label}</Text>
+      <Text style={[square ? styles.controlText : primary ? styles.white : styles.buttonText, compact && styles.compactButtonText]}>{label}</Text>
     </Skin>
   </Pressable>;
 }
 
-function Stepper({ label, value, down, up, less, more }:
-  { label: string; value: ReactNode; down: boolean; up: boolean; less: () => void; more: () => void }) {
+export function Stepper({ label, value, down, up, less, more, compact, locked }:
+  { label: string; value: ReactNode; down: boolean; up: boolean; less: () => void; more: () => void; compact?: boolean; locked?: boolean }) {
   return <View style={styles.stepper}>
-    <Action square label="−" accessibilityLabel={label + ' 낮추기'} disabled={!down} onPress={less} />
-    <Skin source={art.popup_value_field} style={styles.value}>{typeof value === 'string' ? <Text style={styles.valueText}>{value}</Text> : value}</Skin>
-    <Action square label="+" accessibilityLabel={label + ' 높이기'} disabled={!up} onPress={more} />
+    <Action square compact={compact} locked={locked} label="−" accessibilityLabel={label + ' 낮추기'} disabled={!down} onPress={less} />
+    <Skin source={art.popup_value_field} style={[styles.value, compact && styles.compactValue]}>{typeof value === 'string' ? <Text style={styles.valueText}>{value}</Text> : value}</Skin>
+    <Action square compact={compact} locked={locked} label="+" accessibilityLabel={label + ' 높이기'} disabled={!up} onPress={more} />
   </View>;
 }
 
 function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <Skin source={art.popup_paper_card} style={[styles.card, style]}>{children}</Skin>;
+}
+
+export function useDayDemand(save: Save, dayStart: number, dayEnd: number) {
+  return useMemo(() => {
+    const day = forecastShift({ ...save, schedule: { ...save.schedule, restToday: false, open: dayStart, close: dayEnd } });
+    return day.periods.map(p => ({ ...p, perHour: p.count / (p.to - p.from) }));
+  }, [save, dayStart, dayEnd]);
+}
+
+export function DemandChart({ dayStart, dayEnd, open, end, resting, periods, busyDemand, staff }:
+  { dayStart: number; dayEnd: number; open: number; end: number; resting: boolean;
+    periods: ReturnType<typeof useDayDemand>; busyDemand?: number; staff?: boolean }) {
+  const cycleHours = dayEnd - dayStart;
+  const cyclePosition = (at: number) => (at - dayStart) / cycleHours * 100;
+  const clockLabel = (at: number) => at > 24 ? '익일 ' + hour(at - 24) : hour(at);
+  const peak = Math.max(0, ...periods.map(p => p.perHour));
+  return <>
+    <View style={[styles.chart, staff && styles.staffPlot]} accessibilityLabel={staff ? '근무시간과 시간대별 예상 고객 수' : '최대 영업 범위의 시간별 예상 손님'}>
+      {Array.from({ length: Math.ceil(dayEnd) - Math.floor(dayStart) }, (_, index) => {
+        const at = Math.max(dayStart, Math.floor(dayStart) + index);
+        const until = Math.min(dayEnd, Math.floor(at) + 1);
+        const demand = periods.find(p => p.from <= at && at < p.to)?.perHour ?? 0;
+        const from = Math.max(open, at);
+        const to = Math.min(end, until);
+        const duration = until - at;
+        const expected = staff ? duration * demand : resting ? 0 : Math.max(0, to - from) * demand;
+        return <View key={at} style={[styles.barColumn, { flex: duration }]}
+          accessible accessibilityLabel={clockLabel(at) + (staff ? ' 예상 ' : ' 영업 중 예상 ') + expected.toFixed(1) + '명'}>
+          <View style={[styles.bar, { height: peak ? `${demand / peak * 95}%` : 0 }]}>
+            {!resting && to > from && <View style={[styles.activeBar, demand === busyDemand && styles.peak,
+              { left: `${(from - at) / duration * 100}%`, width: `${(to - from) / duration * 100}%` }]} />}
+          </View>
+        </View>;
+      })}
+    </View>
+    <View style={[styles.dayTrack, staff && styles.staffPlot]}>
+      {(!staff || !resting) && <View style={[styles.activeBar, { left: `${cyclePosition(open)}%`, width: `${(end - open) / cycleHours * 100}%` }]} />}
+    </View>
+    <View style={styles.axis}>
+      <Text style={styles.tick}>{clockLabel(dayStart)}</Text>
+      {[12, 16, 20].map(at => <Text key={at} style={[styles.tick, styles.axisTick, { left: `${cyclePosition(at)}%` }]}>{clockLabel(at)}</Text>)}
+      <Text style={styles.tick}>{clockLabel(dayEnd)}</Text>
+    </View>
+  </>;
 }
 
 function HoursEditor({ save, close }: { save: Save; close: () => void }) {
@@ -163,13 +210,8 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
   // Keep demand and the vertical scale fixed while the player moves either handle.
   const { open: dayStart, close: dayEnd } = allowed;
   const cycleHours = dayEnd - dayStart;
-  const cyclePosition = (at: number) => (at - dayStart) / cycleHours * 100;
   const clockLabel = (at: number) => at > 24 ? '익일 ' + hour(at - 24) : hour(at);
-  const periods = useMemo(() => {
-    const day = forecastShift({ ...save, schedule: { ...save.schedule, restToday: false, open: dayStart, close: dayEnd } });
-    return day.periods.map(p => ({ ...p, perHour: p.count / (p.to - p.from) }));
-  }, [save, dayStart, dayEnd]);
-  const peak = Math.max(0, ...periods.map(p => p.perHour));
+  const periods = useDayDemand(save, dayStart, dayEnd);
   const peakPeriod = periods.filter(p => p.from < end && p.to > open && p.perHour > 0)
     .sort((a, b) => b.perHour - a.perHour)[0];
   const span = allowed.close - allowed.open;
@@ -257,31 +299,7 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
           </Skin>
         </Pressable>
       </View>
-      <View style={styles.chart} accessibilityLabel="최대 영업 범위의 시간별 예상 손님">
-        {Array.from({ length: Math.ceil(dayEnd) - Math.floor(dayStart) }, (_, index) => {
-          const at = Math.max(dayStart, Math.floor(dayStart) + index);
-          const until = Math.min(dayEnd, Math.floor(at) + 1);
-          const demand = periods.find(p => p.from <= at && at < p.to)?.perHour ?? 0;
-          const from = Math.max(open, at);
-          const to = Math.min(end, until);
-          const duration = until - at;
-          return <View key={at} style={[styles.barColumn, { flex: duration }]}
-            accessible accessibilityLabel={clockLabel(at) + ' 영업 중 예상 ' + (restToday ? 0 : Math.max(0, to - from) * demand).toFixed(1) + '명'}>
-            <View style={[styles.bar, { height: peak ? `${demand / peak * 95}%` : 0 }]}>
-              {!restToday && to > from && <View style={[styles.activeBar, demand === peakPeriod?.perHour && styles.peak,
-                { left: `${(from - at) / duration * 100}%`, width: `${(to - from) / duration * 100}%` }]} />}
-            </View>
-          </View>;
-        })}
-      </View>
-      <View style={styles.dayTrack}>
-        <View style={[styles.activeBar, { left: `${cyclePosition(open)}%`, width: `${(end - open) / cycleHours * 100}%` }]} />
-      </View>
-      <View style={styles.axis}>
-        <Text style={styles.tick}>{clockLabel(dayStart)}</Text>
-        {[12, 16, 20].map(at => <Text key={at} style={[styles.tick, styles.axisTick, { left: `${cyclePosition(at)}%` }]}>{clockLabel(at)}</Text>)}
-        <Text style={styles.tick}>{clockLabel(dayEnd)}</Text>
-      </View>
+      <DemandChart {...{ dayStart, dayEnd, open, end, periods }} resting={restToday} busyDemand={peakPeriod?.perHour} />
       <Skin source={art.popup_warning} style={styles.warningRow}>
         <Icon source={art.popup_icon_warning} size={13} />
         <Text accessibilityLiveRegion="polite" style={[styles.small, styles.grow]}>
@@ -727,6 +745,7 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
 }
 
 const ink = '#522713';
+export const demandColors = { outside: '#cfb293', active: '#f79b31', peak: '#da581b' };
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(24, 12, 8, 0.53)', justifyContent: 'center', padding: 4 },
   window: { maxWidth: 720, maxHeight: 290, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6 },
@@ -755,6 +774,10 @@ const styles = StyleSheet.create({
   action: { flex: 1, height: 44, paddingVertical: 3 },
   restToggle: { width: 70, height: 34 },
   square: { flexGrow: 0, flexShrink: 0, flexBasis: 40, paddingHorizontal: 4, paddingVertical: 6 },
+  compactAction: { height: 32, paddingVertical: 2 },
+  compactSquare: { flexBasis: 34, paddingVertical: 3 },
+  compactButtonText: { fontSize: 13 },
+  compactValue: { minHeight: 25 },
   image: { width: '100%', height: '100%' },
   fill: { flex: 1, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   white: { color: '#fff6dc', fontFamily: 'PrepBold', fontSize: 15 },
@@ -769,11 +792,12 @@ const styles = StyleSheet.create({
   selectedTrack: { position: 'absolute', top: 9, height: 6 },
   marker: { position: 'absolute', top: 3, width: 18, height: 18, marginLeft: -9 },
   chart: { flex: 1, flexDirection: 'row' },
+  staffPlot: { marginHorizontal: 14 },
   barColumn: { flex: 1, alignItems: 'stretch', justifyContent: 'flex-end' },
-  bar: { backgroundColor: '#cfb293', marginHorizontal: 0.6, borderTopLeftRadius: 2, borderTopRightRadius: 2, overflow: 'hidden' },
-  dayTrack: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: '#cfb293' },
-  activeBar: { position: 'absolute', height: '100%', backgroundColor: '#f79b31' },
-  peak: { backgroundColor: '#da581b' },
+  bar: { backgroundColor: demandColors.outside, marginHorizontal: 0.6, borderTopLeftRadius: 2, borderTopRightRadius: 2, overflow: 'hidden' },
+  dayTrack: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: demandColors.outside },
+  activeBar: { position: 'absolute', height: '100%', backgroundColor: demandColors.active },
+  peak: { backgroundColor: demandColors.peak },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   axisTick: { position: 'absolute', width: 36, marginLeft: -18 },
   tick: { textAlign: 'center', color: ink, fontSize: 9 },

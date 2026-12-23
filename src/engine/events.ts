@@ -4,13 +4,17 @@ import { events, eventPolicy, type DailyEvent } from '../config/events';
 import type { Save } from '../types/game';
 import { ingredientAllowed, recipeState, titleEffect } from './progression';
 
+export function positiveEventWeight(save: Save, luck = save.currentStats.luck) {
+  return (1 + (luck - balance.character.base) * eventPolicy.positivePerLuck)
+    * (1 + titleEffect(save, 'goodLuck'));
+}
+
 export function prepareEvents(save: Save, random = Math.random): Save {
   save = restoreNews(save);
   if (save.phase !== 'prep' || save.eventDay === save.day) return save;
   const next = { ...save, eventDay: save.day };
   if (save.event || random() >= eventPolicy.chance) return next;
-  const positive = (1 + (save.currentStats.luck - balance.character.base) * eventPolicy.positivePerLuck)
-    * (1 + titleEffect(save, 'goodLuck'));
+  const positive = positiveEventWeight(save);
   const keys = Object.keys(events) as DailyEvent['kind'][];
   const weight = (id: DailyEvent['kind']) => events[id].positive ? positive : 1;
   let draw = random() * keys.reduce((sum, id) => sum + weight(id), 0);

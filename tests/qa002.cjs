@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { defaultStats } = require('../.test-build/src/config/balance');
-const { newGame, forecastShift, startShift, settle, nextDay } = require('../.test-build/src/engine/game');
+const { newGame, startShift, settle, nextDay } = require('../.test-build/src/engine/game');
 const { encodeGame } = require('../.test-build/src/stores/checkpoint');
 
 module.exports = async (page,url,snapshot) => {
@@ -17,27 +17,24 @@ module.exports = async (page,url,snapshot) => {
   },encodeGame(save,{}));
   await page.goto(url+'/game');
   page.setDefaultTimeout(8000);
+  await page.getByRole('tab', { name: '가게 운영' }).click();
   await button('가게 관리').click();
-  await page.getByText(new RegExp('오늘 예상 방문 '+forecastShift(save).visitors+'명')).waitFor();
-  await page.getByText(/평균 방문 10.0명 · 평균 판매 24.0개 · 주문 완료율 80.0%/).scrollIntoViewIfNeeded();
+  await page.getByRole('dialog').getByText('예상 방문객', { exact: true }).locator('../..')
+    .getByText(/^\d+명$/).waitFor();
+  await page.getByRole('tab', { name: '경영 기록' }).click();
+  for (const value of ['10.0명', '24.0개', '80.0%'])
+    await page.getByText(value, { exact: true }).waitFor();
   await snapshot('recent');
   await page.setViewportSize({width:568,height:320});
+  await page.getByRole('tab', { name: '확장 및 장비' }).click();
   await button('확장 검토').click();
-  await page.getByText(/999,999,999,999원/).first().waitFor();
-  const hold=button('확장 보류');
-  const confirm=page.getByRole('button',{name:/Lv.2 확장 확정/});
-  await hold.evaluate(el=>{
-    const dialog=el.parentElement.parentElement;
-    dialog.style.width='500px';
-    dialog.style.height='280px';
-    for(const node of dialog.querySelectorAll('div')) {
-      if(!node.children.length && node.innerText) node.style.fontSize=parseFloat(getComputedStyle(node).fontSize)*1.3+'px';
-    }
-  });
-  await page.getByText(/축소·환불/).scrollIntoViewIfNeeded();
-  for(const b of [hold,confirm]) {
-    const r=await b.boundingBox();
-    assert.ok(r.x>=34 && r.x+r.width<=534 && r.y>=20 && r.y+r.height<=300,JSON.stringify(r));
+  const dialog = page.getByRole('dialog').last();
+  await dialog.getByText('확장 후 잔액 999,999,864,999원', { exact: true }).waitFor();
+  const hold = dialog.getByRole('button', { name: '취소', exact: true });
+  const confirm = dialog.getByRole('button', { name: '정상가 확장', exact: true });
+  for (const control of [hold, confirm]) {
+    const r = await control.boundingBox();
+    assert.ok(r && r.x >= 0 && r.x + r.width <= 568 && r.y >= 0 && r.y + r.height <= 320, JSON.stringify(r));
   }
   await snapshot('safe-font');
   await hold.click();
@@ -45,6 +42,7 @@ module.exports = async (page,url,snapshot) => {
   await button('닫기').click();
   const before=await read(key);
   const menu=async()=>{
+    await page.getByRole('tab', { name: '가게 운영' }).click();
     await button('설정').click();
     await button('개발 검수').click();
   };

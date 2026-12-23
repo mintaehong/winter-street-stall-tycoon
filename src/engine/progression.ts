@@ -13,9 +13,9 @@ export const careerState = (save: Save): Career => save.career ?? {
     sum + (day.wasteBreakdown?.burnt ?? 0) + (day.wasteBreakdown?.poorQuality ?? 0), 0),
   maxDays: 0, hadLowCash: save.cash < titleTargets.lowCash || save.history.some(day => day.cash < titleTargets.lowCash),
 };
-export function sellingLimit(save: Save) {
+export function sellingLimit(save: Save, cooking = save.currentStats.cooking) {
   const limits = progression.menuLimitsByCooking;
-  const skill = Math.max(1, Math.min(limits.length, Math.floor(save.currentStats.cooking)));
+  const skill = Math.max(1, Math.min(limits.length, Math.floor(cooking)));
   return limits[skill - 1]!;
 }
 

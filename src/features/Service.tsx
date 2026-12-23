@@ -158,8 +158,8 @@ function CookingSlot({ slot, index, elapsed, skill, grace, disabled, ingredients
   </Pressable>;
 }
 
-function Orders({ shift, schedule, blocked, limit, choose, target }: {
-  shift: Shift; schedule: Schedule; blocked: boolean; limit: number; target?: number; choose: (id?: number) => void;
+function Orders({ shift, schedule, blocked, limit, choose, target, roomy }: {
+  shift: Shift; schedule: Schedule; blocked: boolean; limit: number; roomy: boolean; target?: number; choose: (id?: number) => void;
 }) {
   const serve = useGame(state => state.serve);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -182,7 +182,7 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
   }
   return <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 5, gap: 5 }}>
     <View style={{ flex: 1 }} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-    {!count && <Text style={[styles.wait, { marginTop: 18 }]}>손님을 기다리는 중</Text>}
+    {!count && <Text style={styles.wait}>손님을 기다리는 중</Text>}
     <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={size || undefined}
       onScroll={e => setOffset(e.nativeEvent.contentOffset.x)} scrollEventThrottle={80}
       contentContainerStyle={[styles.orders, count === 2 && columns >= 4 && { gap: size * 0.7 }]}>
@@ -227,14 +227,14 @@ function Orders({ shift, schedule, blocked, limit, choose, target }: {
       })}
     </ScrollView>
     </View>
-    <View style={styles.queue}>
+    <View style={[styles.queue, { width: roomy ? 160 : 112 }]}>
       <Image source={ui.queue_board} style={styles.back} resizeMode="stretch" />
       <Text style={styles.info}>대기 {count}명</Text>
       {count > columns ? <View style={styles.tools}>
         {arrow(-1)}
         <Text style={[styles.info, { alignSelf: 'center', fontSize: 11 }]}>{first + 1}–{first + columns}</Text>
         {arrow(1)}
-      </View> : <Text style={{ color: '#ffd994', fontSize: 11 }}>모든 주문 표시 중</Text>}
+      </View> : null}
     </View>
   </View>;
 }
@@ -245,7 +245,8 @@ function canServe(shift: Shift, entry: Shift['customers'][number]) {
 
 export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const { busy, paused, slot, pause, close } = useGame();
-  const roomy = useWindowDimensions().width >= 740;
+  const { width, height } = useWindowDimensions();
+  const roomy = width >= 740;
   const [device, setDevice] = useState(save.equipment[0]!.id);
   const [target, choose] = useState<number>();
   const customer = target === undefined ? shift.customers[0] : shift.customers.find(c => c.id === target);
@@ -267,6 +268,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   });
   const operator = workers.find(entry => entry.worker.equipmentId === device);
   const assigned = operator && attendance(operator.worker, shift.elapsed) === '근무 중' ? operator.worker : undefined;
+  const fittedTray = roomy && height >= 375 && active.length === 2;
   const manual = !assigned || shift.slots.some((slot, i) => slot.equipmentId === device && !ownsSlot(assigned, shift.elapsed, i, slot.phase === 'empty'));
   const collected = assigned && recentCollection(assigned, shift.elapsed);
   const foodCount = active.reduce((sum, id) => sum + (shift.food[id]?.length ?? 0), 0);
@@ -277,6 +279,28 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
   const ended = shift.elapsed >= shift.duration || !!shift.energy?.rest;
   const blocked = paused || busy || ended;
   const multiple = save.equipment.length > 1;
+  const ingredientCards = (['batter' as const, ...active]).map(ingredient => {
+    const icon = ingredient === 'cream' ? ui.ingredient_custard
+      : ingredient === 'batter' || ingredient === 'beans' ? pochaArt[ingredient] : recipeArt(ingredient)?.filling;
+    const amount = shift.ingredients[ingredient] ?? 0;
+    const isSelected = manual && selected === ingredient;
+    const empty = amount === 0 && !(ingredient === 'batter' && hasReservedBatter);
+    const unavailable = !manual || blocked || empty;
+    return <Pressable key={ingredient} accessibilityRole={!manual ? 'text' : 'button'}
+      accessibilityLabel={!manual ? ingredientLabels[ingredient] + ' ' + amount + '개' : ingredientLabels[ingredient] + ' 선택'}
+      aria-selected={isSelected} accessibilityState={{ disabled: unavailable }} disabled={unavailable}
+      onPress={() => setSelected(ingredient)}
+      style={[styles.pantryFilling, fittedTray && styles.fittedCard]}>
+      {!fittedTray && <ServiceArt part="paper" />}
+      {(isSelected || empty) && <View pointerEvents="none" style={[
+        StyleSheet.absoluteFill, styles.pantryState, empty ? styles.pantryEmpty : styles.pantrySelected,
+      ]} />}
+      {icon && <Image source={icon} resizeMode="contain" fadeDuration={0}
+        style={{ width: roomy ? 40 : 30, height: roomy ? 36 : 30, maxHeight: '90%' }} />}
+      <View style={{ flexShrink: 1 }}><Text maxFontSizeMultiplier={1.25} style={styles.pantryText} numberOfLines={2}>{ingredient === 'batter' ? ingredientLabels.batter : recipes[ingredient].short}</Text>
+      <Text maxFontSizeMultiplier={1.25} style={[styles.pantryAmount, empty && { color: '#b62914' }]}>{ingredient === 'batter' && amount === 0 && hasReservedBatter ? '윗반죽 남음' : amount + '개'}</Text></View>
+    </Pressable>;
+  });
   return <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={ui.service_alley} resizeMode="cover"  style={{ flex: 1 }}>
     <View style={[styles.hud, roomy && { paddingHorizontal: 14 }]}>
       <Image source={ui.hud_wood} resizeMode="stretch" style={{ ...StyleSheet.absoluteFill, width: '100%', height: '100%' }} />
@@ -284,17 +308,17 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       {roomy && <Image source={ui.hud_divider} style={{ width: 2, height: 24 }} />}
       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', flexShrink: 1 }}>
         {roomy && <Image source={pochaArt.calendar} style={styles.ingredient} resizeMode="contain" />}
-        <Text maxFontSizeMultiplier={1.2} style={styles.info}>{winterDate(save.day)} · {currentWeather(save).label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={styles.info}>{winterDate(save.day)} · {currentWeather(save).label}</Text>
       </View>
       {roomy && <Image source={ui.hud_divider} style={{ width: 2, height: 24 }} />}
       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', flexShrink: 1 }}>
         {roomy && <Image source={pochaArt.clock} style={styles.ingredient} resizeMode="contain" />}
-        <Text maxFontSizeMultiplier={1.2} accessibilityLabel={`현재 시각 ${serviceTime(minutes)} 마감 ${serviceTime(save.schedule.close * 60)}`} style={styles.clock}>{serviceTime(minutes)} → {serviceTime(save.schedule.close * 60)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} accessibilityLabel={`현재 시각 ${serviceTime(minutes)} 마감 ${serviceTime(save.schedule.close * 60)}`} style={styles.clock}>{serviceTime(minutes)} → {serviceTime(save.schedule.close * 60)}</Text>
       </View>
       {roomy && <Image source={ui.hud_divider} style={{ width: 2, height: 24 }} />}
       <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', flexShrink: 1 }}>
         {roomy && <Image source={pochaArt.coin} style={styles.ingredient} resizeMode="contain" />}
-        <Text maxFontSizeMultiplier={1.2} style={styles.info}>매출 {won(shift.stats.revenue)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={styles.info}>매출 {won(shift.stats.revenue)}</Text>
       </View>
       <View style={{ width: 62 }}>
         <Text style={{ fontSize: 11, color: ratio <= .2 ? '#ff967c' : '#fff2c4' }}>{shift.energy?.rest ? '휴무' : !ratio ? '소진 마감' : ratio <= .2 ? '체력 부족' : '체력 ' + Math.ceil(shift.energy?.remaining ?? 0)}</Text>
@@ -302,13 +326,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       </View>
       <Pressable accessibilityRole="button" disabled={busy || ended} onPress={pause} style={styles.key}>
         <Image source={ui.hud_button} style={styles.back} resizeMode="stretch" />
-        <Text maxFontSizeMultiplier={1.25} style={styles.bold}>{paused ? '영업 재개' : '일시 정지'}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.25} style={styles.bold}>{paused ? '영업 재개' : '일시 정지'}</Text>
       </Pressable>
         <View style={styles.tools}>
-          <Pressable accessibilityRole="button" accessibilityLabel="칭호 도감" onPress={() => setShowCodex(true)} style={styles.utility}><Image source={ui.hud_button} style={styles.back} resizeMode="stretch" /><Text maxFontSizeMultiplier={1.25} style={styles.bold}>칭호</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="칭호 도감" onPress={() => setShowCodex(true)} style={styles.utility}><Image source={ui.hud_button} style={styles.back} resizeMode="stretch" /><Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.25} style={styles.bold}>칭호</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="영업 마감" disabled={busy} onPress={() => void close()} style={styles.utility}>
             <Image source={ui.hud_button} style={styles.back} resizeMode="stretch" />
-            <Text maxFontSizeMultiplier={1.25} style={styles.bold}>{busy ? '저장 중' : ended ? '재저장' : '마감'}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.25} style={styles.bold}>{busy ? '저장 중' : ended ? '재저장' : '마감'}</Text>
           </Pressable>
         </View>
     </View>
@@ -317,7 +341,7 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
       <ServiceArt part="posts" style={{ left: -18, right: -18 }} />
       <ServiceArt part="canopy" style={{ height: '34%', top: -5 }} />
       <ServiceArt part="lights" style={{ height: '30%', top: '12%' }} />
-      <Orders target={target} choose={choose} limit={stallAt(save.stallLevel).maxQueueSize} shift={shift} schedule={save.schedule} blocked={blocked} />
+      <Orders roomy={roomy} target={target} choose={choose} limit={stallAt(save.stallLevel).maxQueueSize} shift={shift} schedule={save.schedule} blocked={blocked} />
     </View>
     {multiple && <View style={styles.devices}>
       <Image source={ui.hud_wood} resizeMode="stretch" style={styles.back} />
@@ -365,31 +389,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
     <View style={styles.counter}>
       <ServiceArt part="counter" />
       <ServiceArt part="edge" style={{ height: 13, top: -6 }} />
-      <View style={{ width: '20%', paddingHorizontal: roomy ? 9 : 1, paddingVertical: roomy ? 8 : 0 }}>
-        {roomy && active.length === 2 && <ServiceArt part="tray" style={{ top: -5 }} />}
-        <ScrollView contentContainerStyle={styles.pantry}>
-        {(['batter' as const, ...active]).map(ingredient => {
-          const icon = ingredient === 'cream' ? ui.ingredient_custard
-            : ingredient === 'batter' || ingredient === 'beans' ? pochaArt[ingredient] : recipeArt(ingredient)?.filling;
-          const amount = shift.ingredients[ingredient] ?? 0;
-          const isSelected = manual && selected === ingredient;
-          const empty = amount === 0 && !(ingredient === 'batter' && hasReservedBatter);
-          const unavailable = !manual || blocked || empty;
-          return <Pressable key={ingredient} accessibilityRole={!manual ? 'text' : 'button'}
-            accessibilityLabel={!manual ? ingredientLabels[ingredient] + ' ' + amount + '개' : ingredientLabels[ingredient] + ' 선택'}
-            aria-selected={isSelected} accessibilityState={{ disabled: unavailable }} disabled={unavailable}
-            onPress={() => setSelected(ingredient)}
-            style={[styles.pantryFilling, isSelected && styles.pantrySelected, empty && styles.pantryEmpty]}>
-            {!isSelected && (active.length > 2 || !roomy) && <ServiceArt part="paper" />}
-            <View style={styles.iconLabel}>
-              {icon && <Image source={icon} resizeMode="contain" fadeDuration={0} style={{ width: roomy ? 50 : 36, height: roomy ? 50 : 36 }} />}
-            </View>
-            <View style={{ flexShrink: 1 }}><Text maxFontSizeMultiplier={1.25} style={styles.pantryText} numberOfLines={2}>{ingredient === 'batter' ? ingredientLabels.batter : recipes[ingredient].short}</Text>
-            <Text maxFontSizeMultiplier={1.25} style={[styles.pantryAmount, empty && { color: '#b62914' }]}>{ingredient === 'batter' && amount === 0 && hasReservedBatter ? '윗반죽 남음' : amount + '개'}</Text></View>
-          </Pressable>;
-        })}
+      <View style={[styles.ingredientColumn, roomy && { paddingHorizontal: 6 }]}>
+        <View style={styles.ingredientTray}>
+          {fittedTray && <ServiceArt part="tray" />}
+          {fittedTray ? <View style={styles.trayCards}>{ingredientCards}</View>
+            : <ScrollView contentContainerStyle={styles.pantry}>{ingredientCards}</ScrollView>}
+        </View>
         <CrisisButton save={save} shift={shift} />
-        </ScrollView>
       </View>
       <View style={{ flex: 1 }}>
         <ServiceArt part="heat" style={{ top: '66%' }} />
@@ -415,8 +421,8 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
             <Image source={cutArt(id)} resizeMode="contain" style={roomy ? { width: 42, height: 30 } : { width: 18, height: 20 }} />
             <Text maxFontSizeMultiplier={1.25} numberOfLines={2} adjustsFontSizeToFit style={[styles.bold, { flexShrink: 1, fontSize: roomy ? 13 : 11 }]}>{recipes[id].short} · 완성 {shift.food[id]?.length ?? 0}개</Text>
           </View>)}
-          <Text maxFontSizeMultiplier={1.25} style={[styles.info, { backgroundColor: '#4d2216dd', fontSize: roomy ? 13 : 11 }]}>보유 {won(shift.cash)}</Text>
         </ScrollView>
+          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.25} style={[styles.info, styles.cash, { fontSize: roomy ? 13 : 11 }]}>보유 {won(shift.cash)}</Text>
         </View>
         <Pressable accessibilityRole="button" key={customer?.id ?? 'none'} disabled={blocked || !customer || !canServe(shift, customer)}
           onPress={() => { if (customer) { serve(customer.id); choose(undefined); } }}
@@ -439,17 +445,17 @@ const styles = StyleSheet.create({
   hud: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6,
     backgroundColor: '#55211bf5', borderBottomWidth: 2, borderColor: '#ed9e54', gap: 3 },
   info: { color: colors.cream, fontFamily: 'MarketBold', fontSize: 13, flexShrink: 1, textAlign: 'center' },
-  clock: { color: colors.gold, fontFamily: 'MarketBold', fontSize: 14, fontVariant: ['tabular-nums'] },
-  key: { borderRadius: 8, paddingHorizontal: 10, minHeight: 44, justifyContent: 'center' },
+  clock: { color: colors.gold, fontFamily: 'MarketBold', fontSize: 14, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  key: { width: 72, height: 44, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   bold: { color: colors.ink, fontFamily: 'MarketBold', fontSize: 13 },
   orders: { flexGrow: 1, justifyContent: 'center', paddingVertical: 2 },
-  queue: { width: 160, alignSelf: 'center', alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 13 },
+  queue: { height: 76, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', gap: 2 },
   arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   guest: { position: 'absolute', width: '100%', height: '119%', bottom: '-34%' },
   bubble: { paddingHorizontal: 9, minHeight: 29, alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
   orderQuantity: { color: '#4c271a', fontSize: 13, fontFamily: 'MarketBold', flexShrink: 1 },
   patience: { position: 'absolute', bottom: 0, width: '93%', maxWidth: 145, backgroundColor: '#50251c', borderColor: '#ffdaa0', borderWidth: 1, borderRadius: 9, paddingHorizontal: 6, flexDirection: 'row', gap: 5, alignItems: 'center' },
-  wait: { alignSelf: 'center', padding: 9, borderRadius: 8, backgroundColor: '#201423dd', color: colors.cream },
+  wait: { position: 'absolute', alignSelf: 'center', top: '49%', padding: 9, borderRadius: 8, backgroundColor: '#201423dd', color: colors.cream },
   counter: { flex: 6, flexDirection: 'row', backgroundColor: '#512727f5', borderTopWidth: 1, borderColor: '#d28a51', paddingHorizontal: 4, paddingVertical: 2, gap: 5 },
   tools: { flexDirection: 'row', gap: 3 },
   utility: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 8 },
@@ -468,7 +474,6 @@ const styles = StyleSheet.create({
   alerts: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 42, justifyContent: 'center' },
   alertCount: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 1 },
   deviceText: { color: '#562719', fontSize: 12, fontFamily: 'MarketBold', textAlign: 'center' },
-  iconLabel: { justifyContent: 'center' },
   slotFlavor: { backgroundColor: '#392422e6', borderRadius: 3, position: 'absolute', right: 19, top: 3, color: '#ffe0a0', fontSize: 10, fontFamily: 'MarketBold' },
   orderTime: { color: '#fff7da', fontSize: 11, fontFamily: 'MarketBold' },
   griddle: { ...StyleSheet.absoluteFill },
@@ -489,12 +494,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#5a383a', borderRadius: 4, overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   timer: { color: '#fff6df', fontSize: 10, fontFamily: 'MarketBold', fontVariant: ['tabular-nums'] },
-  pantry: { flexGrow: 1, gap: 1 },
+  ingredientColumn: { width: '20%', gap: 2 },
+  ingredientTray: { flex: 1 },
+  trayCards: { position: 'absolute', left: '8%', right: '8%', top: '11%', bottom: '6%', justifyContent: 'space-between' },
+  pantry: { gap: 2 },
+  fittedCard: { flexGrow: 0, minHeight: 0, height: '30%' },
+  pantryState: { borderWidth: 1, borderRadius: 7 },
+  cash: { backgroundColor: '#4d2216ee', borderRadius: 5, marginHorizontal: 3, paddingHorizontal: 4 },
   ingredient: { width: 24, height: 24 },
   pantryText: { color: '#492a26', fontFamily: 'MarketBold', fontSize: 13 },
   pantryAmount: { color: '#674134', fontFamily: 'MarketBold', fontSize: 12 },
-  pantryFilling: { flexGrow: 1, minHeight: 44, flexDirection: 'row', gap: 3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
+  pantryFilling: { minHeight: 44, flexDirection: 'row', gap: 3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
     borderWidth: 1, borderColor: 'transparent', borderRadius: 7 },
-  pantrySelected: { backgroundColor: '#ffd174', borderColor: '#a86027' },
-  pantryEmpty: { backgroundColor: '#cba988', borderColor: '#915337' },
+  pantrySelected: { backgroundColor: '#ffd174b3', borderColor: '#a86027' },
+  pantryEmpty: { backgroundColor: '#cba988a8', borderColor: '#915337' },
 });

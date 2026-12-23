@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { salesArt } from '../components/salesArt';
 import { recipeArt } from '../components/recipeArt';
-import { won } from '../components/ui';
+import { time, won } from '../components/ui';
 import { recipes } from '../config/progression';
 import { stallAt } from '../config/stalls';
-import { recipeState } from '../engine/progression';
-import { staffLimit, wage } from '../engine/staff';
+import { operatingHours, recipeState } from '../engine/progression';
+import { fitShift, staffLimit, wage } from '../engine/staff';
 import { useGame } from '../stores/game';
-import type { Save } from '../types/game';
+import { Action as PopupAction, DemandChart, demandColors, Stepper, useDayDemand } from './PrepEditor';
+import type { Employee, Save } from '../types/game';
 
 const portrait = require('../../assets/pocha/preparation/staff/staff_default_portrait.png');
 const ink = '#593820', muted = '#795232', red = '#9A4634', light = '#FFF1D9';
@@ -18,7 +19,7 @@ const food = (menu: keyof typeof recipes) => menu === 'beans' ? art.fish_cut_red
   menu === 'cream' ? art.fish_cut_custard : recipeArt(menu)?.cut;
 
 // React Native Web and Android ignore capInsets. Clip the same nine regions on every platform.
-function Frame({ edge = 14 }: { edge?: number }) {
+const Frame = memo(function Frame({ edge = 14 }: { edge?: number }) {
   const span = { width: edge };
   const stretch = { flex: 1 };
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -32,7 +33,7 @@ function Frame({ edge = 14 }: { edge?: number }) {
           </View>)}
       </View>)}
   </View>;
-}
+});
 
 function CloseButton({ onPress }: { onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onPress}
@@ -82,8 +83,13 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
   const side = small ? 13 : 17;
   const face = small ? 35 : Math.min(56, h - 335);
   const fieldHeight = small ? 44 : h >= 420 ? 56 : 45;
-  const dismiss = () => picker ? pick(undefined) : close();
+  const dismiss = () => {
+    if (picker?.field === 'shift' && busy) return;
+    if (picker) pick(undefined);
+    else close();
+  };
   const selected = picker && team[picker.index];
+  const managerBusy = busy && picker?.field !== 'shift';
   const margin = small ? 18 : 24;
   const gap = small ? 6 : 12;
   const capacity = level.maxEmployees;
@@ -108,7 +114,8 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
   return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={dismiss}>
     <View style={[s.overlay, { paddingLeft: inset.left, paddingRight: inset.right, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
       <View style={{ width: frameWidth, height: h, paddingTop: small ? 6 : 14, paddingBottom: small ? 4 : 9 }}>
-        <View style={{ flex: 1, paddingHorizontal: margin }}>
+        <View accessibilityElementsHidden={!!picker} importantForAccessibility={picker ? 'no-hide-descendants' : 'auto'}
+          style={{ flex: 1, paddingHorizontal: margin }}>
           <Frame edge={22} />
           <View style={{ height: small ? 39 : 45, alignItems: 'flex-end' }}>
             {!picker && <View style={{ top: small ? -2 : 0, right: 0 }}>
@@ -154,14 +161,14 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                   </View>
                 </View>
                 <View style={[s.fields, { paddingVertical: small ? 1 : 3 }]}>
-                  <Action title={worker.off ? '당일 미근무' : (worker.shiftOpen ?? save.schedule.open) + '시~' + (worker.shiftClose ?? save.schedule.close) + '시 · ' + ((worker.shiftClose ?? save.schedule.close) - (worker.shiftOpen ?? save.schedule.open)) + '시간'} disabled={busy} onPress={() => pick({ index, field: 'shift' })} />
+                  <Action title={worker.off ? '당일 미근무' : (worker.shiftOpen ?? save.schedule.open) + '시~' + (worker.shiftClose ?? save.schedule.close) + '시 · ' + ((worker.shiftClose ?? save.schedule.close) - (worker.shiftOpen ?? save.schedule.open)) + '시간'} disabled={managerBusy} onPress={() => pick({ index, field: 'shift' })} />
                   <Action label="담당 조리기구" title={'붕어빵 틀 ' + position} size={font} height={fieldHeight}
-                    disabled={busy} onPress={() => pick({ index, field: 'equipment' })} />
+                    disabled={managerBusy} onPress={() => pick({ index, field: 'equipment' })} />
                   <Action label={inactive ? '판매 제외 · 제조 중단(급여 지급)' : '담당 메뉴'} danger={inactive}
                     title={recipes[worker.menu].short} icon={food(worker.menu)} size={font} height={fieldHeight}
-                    disabled={busy} onPress={() => pick({ index, field: 'menu' })} />
+                    disabled={managerBusy} onPress={() => pick({ index, field: 'menu' })} />
                 </View>
-                <Action title="해고" danger size={font} disabled={busy} onPress={() => {
+                <Action title="해고" danger size={font} disabled={managerBusy} onPress={() => {
                   setHired(undefined);
                   void staff(team.filter(w => w !== worker));
                 }} />
@@ -179,7 +186,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                 {canHire ? '예상 일급 ' + won(pay) : '배정할 조리기구가 없어요.\n가게 관리에서 틀 추가'}
               </Text>
               <View style={{ width: '100%' }}>
-                <Action hire disabled={busy || !canHire} title="고용하기" size={font + 3} height={small ? 44 : 52}
+                <Action hire disabled={managerBusy || !canHire} title="고용하기" size={font + 3} height={small ? 44 : 52}
                   onPress={hire} />
               </View>
             </View>}
@@ -195,31 +202,16 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                 <Text key={note} numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: guideSize, color: muted }]}>{note}</Text>)}
           </View>
         </View>
-        {picker && selected && <View style={s.overlay}>
+        {picker && picker.field !== 'shift' && selected && <View style={s.overlay}>
           <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="선택 취소" onPress={dismiss} />
           <View style={{ width: Math.min(360, frameWidth - 20), maxHeight: '94%', padding: 19 }}>
             <Frame />
             <View style={[s.row, { justifyContent: 'space-between' }]}>
-              <Text style={[s.text, { fontSize: 17 }]}>직원 {picker.index + 1} · 담당 {picker.field === 'menu' ? '메뉴' : picker.field === 'shift' ? '근무시간' : '조리기구'}</Text>
+              <Text style={[s.text, { fontSize: 17 }]}>직원 {picker.index + 1} · 담당 {picker.field === 'menu' ? '메뉴' : '조리기구'}</Text>
               <CloseButton onPress={dismiss} />
             </View>
             <ScrollView style={{ flexShrink: 1 }}>
-              {picker.field === 'shift' ? <>
-                <Action title={selected.off ? '당일 미근무 · 출근으로 변경' : '당일 출근 · 미근무로 변경'} disabled={busy}
-                  onPress={() => void staff(team.map(w => w === selected ? { ...w, off: !w.off } : w))} />
-                {(['shiftOpen', 'shiftClose'] as const).map(key => {
-                  const start = selected.shiftOpen ?? save.schedule.open;
-                  const end = selected.shiftClose ?? save.schedule.close;
-                  const opening = key === 'shiftOpen';
-                  const value = opening ? start : end;
-                  return <View key={key} style={s.row}>
-                    {[-1, 1].map(step => <Action key={step} title={(opening ? '출근 ' : '퇴근 ') + value + '시 ' + (step < 0 ? '−' : '+')}
-                      disabled={busy || selected.off || value + step < (opening ? save.schedule.open : start + 1) || value + step > (opening ? end - 1 : save.schedule.close)}
-                      onPress={() => void staff(team.map(w => w === selected ? { ...w, [key]: value + step } : w))} />)}
-                  </View>;
-                })}
-                <Text style={s.text}>예상 급여 {won(wage(save, selected))}</Text>
-              </> : picker.field === 'menu' ? menus.map(menu =>
+              {picker.field === 'menu' ? menus.map(menu =>
                 <Action key={menu} title={recipes[menu].name} icon={food(menu)} selected={selected.menu === menu}
                   disabled={busy} onPress={() => {
                     void staff(team.map(w => w === selected ? { ...w, menu } : w));
@@ -237,8 +229,90 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
           </View>
         </View>}
       </View>
+      {picker?.field === 'shift' && selected && <View style={[s.overlay, {
+        paddingLeft: inset.left, paddingRight: inset.right, paddingTop: inset.top, paddingBottom: inset.bottom,
+      }]}>
+        <ShiftPopup save={save} employee={selected} index={picker.index} close={dismiss} busy={busy}
+          width={Math.min(720, Math.max(420, (width - inset.left - inset.right) * 0.65),
+            width - inset.left - inset.right - 20)} height={Math.min(420, Math.max(278, h * 0.91), h - 12)}
+          error={error} update={patch => void staff(team.map(worker => worker === selected ? { ...worker, ...patch } : worker))} />
+      </View>}
     </View>
   </Modal>;
+}
+
+function ShiftPopup({ save, employee, index, close, busy, width, height, error, update }:
+  { save: Save; employee: Employee; index: number; close: () => void; busy: boolean; width: number; height: number;
+    error?: string | null; update: (patch: Partial<Employee>) => void }) {
+  const { shiftOpen = save.schedule.open, shiftClose = save.schedule.close, off } = fitShift(save.schedule, employee);
+  const { open: dayStart, close: dayEnd } = operatingHours(save);
+  const periods = useDayDemand(save, dayStart, dayEnd);
+  const busyDemand = Math.max(0, ...periods.map(period => period.perHour));
+  const compact = height < 330;
+  const labelSize = compact ? 11 : 13;
+  return <View accessibilityViewIsModal style={{ width, height,
+    gap: compact ? 8 : 11, paddingHorizontal: compact ? 17 : 22,
+    paddingTop: compact ? 12 : 16, paddingBottom: compact ? 32 : 38 }}>
+    <Frame edge={20} />
+    <View style={[s.row, s.spread]}>
+      <View style={s.row}>
+        <Image source={art.prep_icon_clock} resizeMode="contain" style={{ width: 22, height: 22 }} />
+        <Text accessibilityRole="header" style={[s.text, { fontSize: compact ? 16 : 18 }]}>직원 {index + 1} · 근무시간</Text>
+      </View>
+      <View style={{ width: 34 }}>
+        <PopupAction compact square label="×" accessibilityLabel="닫기" locked={busy} onPress={close} />
+      </View>
+    </View>
+    <View style={[s.row, { width: '40%' }]}>
+      {[false, true].map(rest => <PopupAction compact key={String(rest)} label={(!!off === rest ? '✓ ' : '') + (rest ? '휴무' : '출근')}
+        accessibilityLabel={rest ? '휴무' : '출근'} primary={!!off === rest} selected={!!off === rest}
+        locked={busy} onPress={() => { if (!!off !== rest) update({ off: rest }); }} />)}
+    </View>
+    <View style={[s.shiftGraphPanel, { paddingHorizontal: compact ? 8 : 12, paddingVertical: compact ? 5 : 8 }]}>
+      <View style={[s.row, s.spread]}>
+        <Text accessibilityRole="header" style={[s.text, { fontSize: labelSize }]}>시간대별 예상 고객 수</Text>
+        <View style={[s.row, { gap: compact ? 9 : 16 }]}>
+          {([[demandColors.active, '근무 시간'], [demandColors.peak, '혼잡'], [demandColors.outside, '근무 외']] as const)
+            .map(([color, label]) => <View key={label} style={s.row}>
+              <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: color }} />
+              <Text style={[s.text, { fontSize: compact ? 10 : 12, color: muted }]}>{label}</Text>
+            </View>)}
+        </View>
+      </View>
+      <View style={s.shiftChart}>
+        <DemandChart {...{ dayStart, dayEnd, periods, busyDemand }} open={shiftOpen} end={shiftClose} resting={!!off} staff />
+      </View>
+    </View>
+    <View style={[s.row, s.shiftControls, { gap: compact ? 11 : 16 }]}>
+      {(['shiftOpen', 'shiftClose'] as const).map(key => {
+        const opening = key === 'shiftOpen';
+        const label = opening ? '출근 시간' : '퇴근 시간';
+        const value = opening ? shiftOpen : shiftClose;
+        return <View key={key} style={s.shiftColumn}>
+          {!opening && <View pointerEvents="none" style={[s.shiftDivider, { left: compact ? -6 : -9 }]} />}
+          <Text style={[s.text, { fontSize: labelSize }]}>{label}</Text>
+          <Stepper compact locked={busy} label={label} value={<Text style={[s.text, s.shiftTime, { fontSize: compact ? 16 : 18 }]}>{time(value * 60)}</Text>}
+            down={!off && value - 1 >= (opening ? save.schedule.open : shiftOpen + 1)}
+            up={!off && value + 1 <= (opening ? shiftClose - 1 : save.schedule.close)}
+            less={() => update({ [key]: value - 1 })} more={() => update({ [key]: value + 1 })} />
+        </View>;
+      })}
+    </View>
+    <View accessibilityLiveRegion="polite" style={[s.row, s.shiftSummary]}>
+      <View style={[s.row, s.spread, { flex: 1, paddingRight: 12 }]}>
+        <Text style={[s.text, { fontSize: labelSize }]}>총 근무시간</Text>
+        <Text style={[s.text, { fontSize: compact ? 16 : 18 }]}>{off ? 0 : shiftClose - shiftOpen}시간</Text>
+      </View>
+      <View style={[s.row, s.spread, s.divider, { flex: 1, paddingLeft: 12 }]}>
+        <View style={s.row}>
+          <Image source={art.prep_icon_cash} resizeMode="contain" style={{ width: 18, height: 18 }} />
+          <Text style={[s.text, { fontSize: labelSize }]}>예상 급여</Text>
+        </View>
+        <Text style={[s.text, { fontSize: compact ? 16 : 18 }]}>{won(wage(save, employee))}</Text>
+      </View>
+    </View>
+    {!!error && <Text accessibilityLiveRegion="polite" style={[s.text, { color: red, fontSize: 12 }]}>{error}</Text>}
+  </View>;
 }
 
 const s = StyleSheet.create({
@@ -246,6 +320,15 @@ const s = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#180f1ba8', alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   text: { fontFamily: 'MarketBold', color: ink, flexShrink: 1, includeFontPadding: false },
+  spread: { justifyContent: 'space-between' },
+  shiftGraphPanel: { flex: 1, gap: 3, borderWidth: 1, borderColor: '#bf93596b',
+    borderRadius: 8, backgroundColor: '#fff4d94d' },
+  shiftChart: { flex: 1, gap: 3 },
+  shiftControls: { paddingHorizontal: 2, paddingTop: 2 },
+  shiftColumn: { flex: 1 },
+  shiftDivider: { position: 'absolute', top: 2, bottom: 2, width: 1, backgroundColor: '#bd905e' },
+  shiftTime: { textAlign: 'center' },
+  shiftSummary: { borderTopWidth: 1, borderColor: '#bd905e', paddingTop: 7 },
   summary: { backgroundColor: '#ebcf9f99', borderColor: '#c69560', borderWidth: 1, borderRadius: 8, gap: 0 },
   divider: { borderLeftWidth: 1, borderLeftColor: '#bd905e' },
   fields: { borderColor: '#c6956099', borderTopWidth: 1, borderBottomWidth: 1 },

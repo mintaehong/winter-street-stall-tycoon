@@ -97,6 +97,7 @@ async function run() {
         await button('영업 시작').waitFor();
         assert.equal(await button('가게 관리').count(), 0);
       }
+      await page.getByRole('tab', { name: '가게 운영' }).click();
       await button('설정').click();
       const manager = page.getByRole('button', { name: /가게 관리/ });
       if (process.env.DEV_005 === 'release') {
@@ -113,22 +114,53 @@ async function run() {
         assert.equal(end.history[0].fame,undefined);
         assert.equal(end.history[0].qualityCount,undefined);
       } else {
-        await page.getByRole('button', {name:/가게 관리 .*열기/}).click();
+        await page.getByRole('dialog').getByRole('button', { name: '가게 관리', exact: true }).click();
+        await page.getByRole('tab', { name: '확장 및 장비' }).click();
         for (const level of [2, 3]) {
           await button('확장 검토').click();
-          await page.getByRole('button', { name: new RegExp('Lv.' + level + ' 확장 확정') }).click();
+          await button('정상가 확장').click();
           await page.getByText(/확장 완료/).waitFor();
         }
         if (process.env.DEV_005 === 'equipment') {
           await button('붕어빵 틀 구매 검토').click();
-          await button('50,000원 결제하고 2번에 설치').click();
+          const dialog = page.getByRole('dialog').last();
+          await dialog.getByText('붕어빵 틀 구매', { exact: true }).waitFor();
+          await dialog.getByText('40,000원', { exact: true }).waitFor();
+          await dialog.getByText('광고 시청 완료 시', { exact: true }).waitFor();
+          await dialog.getByText('구매 후 잔액 10,000원', { exact: true }).waitFor();
+          await dialog.getByRole('button', { name: '▶ 광고 보고 구매하기' }).waitFor();
+          await dialog.getByRole('button', { name: '취소', exact: true }).click();
+          await button('붕어빵 틀 구매 검토').click();
+          await dialog.getByRole('button', { name: '정상가 구매', exact: true }).click();
           await page.getByText(/2번 붕어빵 틀 설치 완료/).waitFor();
         }
         await page.reload();
+        await page.getByRole('tab', { name: '가게 운영' }).click();
         await button('설정').click();
-        await page.getByRole('button', {name:/가게 관리 .*열기/}).click();
-        if (process.env.DEV_005 === 'equipment') await page.getByText(/조리기구 2.3대 · 빈 공간 1곳 · 제조 12칸/).waitFor();
-        await page.getByText(/보유 자금 0원 · 하루 필수 지출 14,000원/).waitFor();
+        await page.getByRole('dialog').getByRole('button', { name: '가게 관리', exact: true }).click();
+        await page.getByRole('dialog').getByText('보유 자금', { exact: true }).locator('../..')
+          .getByText('0원', { exact: true }).waitFor();
+        await page.getByText('하루 필수 지출', { exact: true }).locator('..')
+          .getByText('14,000원', { exact: true }).waitFor();
+        if (process.env.DEV_005 === 'equipment') {
+          await page.getByRole('tab', { name: '확장 및 장비' }).click();
+          const total = page.getByText('총 제조 칸 수').locator('..').getByText('12개', { exact: true });
+          await total.waitFor();
+          const list = page.getByTestId('stall-equipment-list');
+          const second = list.getByText('붕어빵 틀 2', { exact: true });
+          const viewport = await list.boundingBox();
+          const fixed = await total.boundingBox();
+          assert.ok(viewport && (await second.boundingBox()).y >= viewport.y + viewport.height - 1);
+          await snapshot('equipment-first-card');
+          await list.evaluate(el => el.scrollTo(0, el.clientHeight));
+          await second.scrollIntoViewIfNeeded();
+          assert.ok((await second.boundingBox()).y < viewport.y + viewport.height);
+          assert.deepEqual(await total.boundingBox(), fixed);
+          await snapshot('equipment-second-card');
+          await page.getByRole('tab', { name: '경영 기록' }).click();
+          await page.getByText('붕어빵 틀 2 설치', { exact: true }).waitFor();
+          await snapshot('equipment-investment-history');
+        }
       }
       assert.deepEqual(errors, []);
       return;

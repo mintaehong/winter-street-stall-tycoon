@@ -19,10 +19,14 @@ export function developmentIssue(save: Save, stat: Stat): string | undefined {
   if (save.currentStats[stat] >= growthCaps[stat]) return '성장 상한 도달';
   if (save.cash + activities[stat].cash < 0) return '자금 부족';
 }
+export function developedStat(current: number, stat: Stat) {
+  return Math.min(current + rule.growth, growthCaps[stat]);
+}
+
 export function develop(save: Save, stat: Stat): Save {
   if (developmentIssue(save, stat)) return save;
   const old = save.development!;
-  const before = save.currentStats[stat], after = Math.min(before + rule.growth, growthCaps[stat]);
+  const before = save.currentStats[stat], after = developedStat(before, stat);
   return awardInitialLimits({ ...save, cash: save.cash + activities[stat].cash, currentStats: { ...save.currentStats, [stat]: after },
     development: { ...old, available: old.available - 1, used: old.used + 1,
       records: [...old.records, { stat, day: save.day, before, after, cash: activities[stat].cash }] } }, save.currentStats);

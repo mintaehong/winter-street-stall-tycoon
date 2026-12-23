@@ -7,8 +7,10 @@ import { Action, Card, Label, Panel, green, muted, red, row } from './RewardPane
 import { landscapeArt as art } from '../components/landscapeArt';
 import { packageImage } from '../components/packageImage';
 import { balance, ingredientLabels, type Ingredient } from '../config/balance';
-import { discountRates, items, policy } from '../config/items';
+import { grill } from '../config/equipment';
+import { discounted, discountRates, items, policy } from '../config/items';
 import { canExtend, offer, quotePrice, shortages, type AdResult, type Purchase } from '../engine/items';
+import { expansionPreview } from '../engine/economy';
 import { useGame } from '../stores/game';
 import type { Save, Shift } from '../types/game';
 
@@ -35,15 +37,15 @@ function TestAd({ done }: { done(result: AdResult): void }) {
   </Dialog>;
 }
 
-type Pending = { expected: Save; order: Purchase; price: number; cost: number; watching?: boolean; resolve(value: boolean): void };
+type Pending = { expected: Save; order: Purchase; price: number; cost?: number; watching?: boolean; resolve(value: boolean): void };
 export function useCheckout(save: Save) {
   const [pending, set] = useState<Pending>();
   const [failed, setFailed] = useState(false);
   const checkout = useGame(state => state.checkout);
   const buy = (order: Purchase) => {
     const price = quotePrice(save, order);
-    const cost = offer(save, order.target, price);
-    if (cost === undefined) return checkout(save, order, 'normal');
+    const cost = order.target === 'expansion' ? discounted(price, 'expansion') : offer(save, order.target, price);
+    if (cost === undefined && order.target !== 'equipment') return checkout(save, order, 'normal');
     return new Promise<boolean>(resolve => set({ expected: save, order, price, cost, resolve }));
   };
   const finish = async (result: AdResult | 'normal') => {
@@ -52,32 +54,64 @@ export function useCheckout(save: Save) {
     if (result === 'failed') setFailed(true);
     pending.resolve(await checkout(pending.expected, pending.order, result));
   };
+  const cost = pending?.cost;
+  const expansion = pending?.order.target === 'expansion' ? pending.order : undefined;
+  const stallPurchase = !!expansion || pending?.order.target === 'equipment';
+  const preview = expansion && pending && expansionPreview(pending.expected);
+  const balanceAfter = pending ? pending.expected.cash - (cost ?? pending.price) : 0;
+  const normalBalance = pending ? pending.expected.cash - pending.price : 0;
+  const discountedShortfall = preview && balanceAfter >= 0 ? Math.max(0, preview.reserve - balanceAfter) : 0;
+  const normalShortfall = preview && normalBalance >= 0 ? Math.max(0, preview.reserve - normalBalance) : 0;
+  const warning = discountedShortfall ? '운영 예비금 ' + won(discountedShortfall) + ' 부족'
+    : normalShortfall ? '정상가 확장 시 운영 예비금 ' + won(normalShortfall) + ' 부족' : undefined;
   const prompt = failed ? <Dialog dismiss={() => setFailed(false)}>
     <Heading>광고 시청 실패</Heading>
     <Note>결제되지 않았습니다. 다시 구매할 때 할인 여부를 선택할 수 있어요.</Note>
     <Button onPress={() => setFailed(false)}>확인</Button>
   </Dialog> : !pending ? null : pending.watching ? <TestAd done={finish} /> :
-    <Panel title="특별 할인 기회!" width={546} height={352} dismiss={() => void finish('declined')}>
+    <Panel title={expansion ? '가게 확장' : pending.order.target === 'equipment' ? grill.name + ' 구매' : '특별 할인 기회!'}
+      width={546} height={expansion ? 408 : cost === undefined ? 268 : 352} dismiss={() => void finish('declined')}>
       {s => <View style={{ marginTop: 9*s }}>
-        <Card height={132}>
+        {expansion && <View style={{ height: 24*s, alignItems: 'center' }}>
+          <Label size={18}>Lv.{expansion.from} → Lv.{expansion.to}</Label>
+        </View>}
+        {cost === undefined ? <Card height={96}>
+          <View style={{ flex: 1 }}><Label size={18}>정상 가격</Label></View>
+          <Label size={30}>{won(pending.price)}</Label>
+        </Card> : <Card height={132}>
           <View style={{ width: 165*s, alignItems: 'center', borderRightWidth: 1, borderColor: '#c9a06d' }}>
-            <Label size={50} color={red}>{discountRates[pending.order.target]}%</Label>
-            <Label color={red}>할인</Label>
+            {stallPurchase && <Label size={16} color={muted}>광고 시청 완료 시</Label>}
+            <Label size={stallPurchase ? 42 : 50} color={red}>{discountRates[pending.order.target]}%</Label>
+            <Label size={17} color={red}>{stallPurchase ? '할인 적용' : '할인'}</Label>
           </View>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Label strike color={muted} size={18}>정상 가격 {won(pending.price)}</Label>
-            <Label size={15}>할인 가격</Label>
-            <Label size={37} color={red}>{won(pending.cost)}</Label>
+            <Label size={15}>{stallPurchase ? '광고 시청 후 가격' : '할인 가격'}</Label>
+            <Label size={37} color={red}>{won(cost)}</Label>
           </View>
-        </Card>
+        </Card>}
         <View style={[row, { height: 42*s, paddingHorizontal: 10*s, gap: 5*s }]}>
           <Image source={art.prep_icon_cash} style={{ width: 26*s, height: 26*s }} />
-          <View style={{ flex: 1 }}><Label color={green} size={18}>{won(pending.price-pending.cost)} 절약</Label></View>
-          <View style={{ flex: 1.25, alignItems: 'flex-end' }}><Label size={18}>구매 후 잔액 {won(save.cash-pending.cost)}</Label></View>
+          {cost !== undefined && <View style={{ flex: 1 }}><Label color={green} size={18}>{won(pending.price - cost)} 절약</Label></View>}
+          <View style={{ flex: 1.25, alignItems: 'flex-end' }}>
+            <Label size={18}>
+              {expansion ? '확장' : '구매'} 후 잔액 {won(balanceAfter)}
+            </Label>
+          </View>
         </View>
-        <Action onPress={() => set({ ...pending, watching: true })}>▶ 광고 보고 구매하기</Action>
+        {expansion && <View style={[row, { height: 24*s, gap: 5*s, paddingHorizontal: 10*s }]}>
+          {warning && <>
+            <Image source={art.prep_icon_warning} resizeMode="contain" style={{ width: 18*s, height: 18*s }} />
+            <Label size={14} color={red}>{warning}</Label>
+          </>}
+        </View>}
+        {cost !== undefined && <Action disabled={balanceAfter < 0} onPress={() => set({ ...pending, watching: true })}>
+          {expansion ? '광고 보고 확장하기' : '▶ 광고 보고 구매하기'}
+        </Action>}
         <View style={[row, { gap: 10*s, marginTop: 8*s }]}>
-          <Action secondary height={38} style={{ flex: 1 }} disabled={pending.price > save.cash} onPress={() => void finish('normal')}>정상가 구매</Action>
+          <Action secondary height={38} style={{ flex: 1 }} disabled={normalBalance < 0} onPress={() => void finish('normal')}>
+            {expansion ? '정상가 확장' : '정상가 구매'}
+          </Action>
           <Action secondary height={38} style={{ flex: 1 }} onPress={() => void finish('declined')}>취소</Action>
         </View>
       </View>}

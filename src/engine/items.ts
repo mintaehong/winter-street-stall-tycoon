@@ -122,11 +122,10 @@ export type Purchase =
 export type AdResult = 'completed' | 'declined' | 'failed';
 export function offer(save: Save, target: Target, price: number) {
   const cost = discounted(price, target);
-  const next = target === 'expansion' ? stalls.at(save.stallLevel) : undefined;
-  const reserve = dailyExpenses(next ? { ...save, stallLevel: next.level } : save).total;
+  if (!(save.phase === 'prep' && price > 0 && cost <= save.cash)) return;
   const rolls = save.support?.offers;
-  return save.phase === 'prep' && price > 0 && cost <= save.cash &&
-    (save.cash - price < reserve || (rolls?.day === save.day && rolls.flags[target])) ? cost : undefined;
+  if (target === 'expansion' || save.cash - price < dailyExpenses(save).total ||
+      (rolls?.day === save.day && rolls.flags[target])) return cost;
 }
 
 export function quotePrice(save: Save, p: Purchase) {

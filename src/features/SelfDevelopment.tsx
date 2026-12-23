@@ -5,10 +5,11 @@ import { landscapeArt as art } from '../components/landscapeArt';
 import { Art, rect, type Rect } from '../components/ScaledArt';
 import { PrepHeaderButton } from '../components/PrepHeaderButton';
 import { won } from '../components/ui';
+import { primaryEffectPreview } from './abilityEffects';
 import { growthCaps, statKeys, statLabels, type Stat } from '../config/balance';
 import { activities, developmentRule } from '../config/selfDevelopment';
 import { forecastShift } from '../engine/game';
-import { developmentIssue } from '../engine/selfDevelopment';
+import { developedStat, developmentIssue } from '../engine/selfDevelopment';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 
@@ -55,7 +56,7 @@ export function SelfDevelopment({ save, compact }: { save: Save; compact: boolea
   const insets = useSafeAreaInsets();
   const scale = Math.min((width - insets.left - insets.right) / 844, (height - insets.top - insets.bottom) / 390);
   const available = save.development?.available ?? 0;
-  const { interval, maximum, growth } = developmentRule;
+  const { interval, maximum } = developmentRule;
   const allGranted = (save.development?.granted ?? 0) >= maximum;
   const survived = save.survivedDays ?? save.day - 1;
   const elapsed = allGranted ? interval : Math.max(0, Math.min(interval, survived - (save.development?.lastDay ?? 0)));
@@ -104,7 +105,7 @@ export function SelfDevelopment({ save, compact }: { save: Save; compact: boolea
 
   function statChange(currentSave: Save, stat: Stat) {
     const current = currentSave.currentStats[stat];
-    return statLabels[stat] + ' ' + current + (current < growthCaps[stat] ? ' → ' + Math.min(current + growth, growthCaps[stat]) : '');
+    return statLabels[stat] + ' ' + current + (current < growthCaps[stat] ? ' → ' + developedStat(current, stat) : '');
   }
 
   function money(cash: number) {
@@ -145,13 +146,15 @@ export function SelfDevelopment({ save, compact }: { save: Save; compact: boolea
               const y = 117 + Math.floor(index / 3) * 125;
               const { name, cash } = activities[stat];
               const issue = developmentIssue(save, stat);
+              const effect = primaryEffectPreview(save, stat);
               const title = issue === '성장 상한 도달' ? '최대 도달' : available > 0 && issue ? issue : '선택';
               return <View key={stat} style={rect([x, y, 230, 117], scale)}>
                 <Art source={art.prep_menu_button_default} box={[0, 0, 230, 117]} scale={scale} caps={[492, 90, 32, 10.5]} />
                 <Art source={icons[stat]} box={cardIconBoxes[stat]} scale={scale} />
-                {label(name, [79, 10, 142, 26], 17.5)}
-                {label(statChange(save, stat), [79, 33, 142, 20], 13.8, '#64462e', 'left', false)}
-                {label(money(cash), [79, 51, 142, 22], 13.6, cash > 0 ? '#4c7241' : red)}
+                {label(name, [79, 6, 138, 24], 16)}
+                {label(statChange(save, stat), [79, 26, 138, 18], 12.7, '#64462e', 'left', false)}
+                {!!effect && label(effect, [79, 44, 138, 16], 11.6, '#426f41', 'left', false)}
+                {label(money(cash), [79, 60, 138, 18], 12.8, cash > 0 ? '#4c7241' : red)}
                 {button(title, [12, 81, 206, 28], () => { select({ stat, save }); setResult(''); }, busy || !!issue, name + ' ' + title)}
               </View>;
             })}

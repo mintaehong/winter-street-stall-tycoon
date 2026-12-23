@@ -1,3 +1,4 @@
+import { abilityMetrics, primaryEffectPreview } from '../src/features/abilityEffects';
 import { growthFactors, growthProbability, rollGrowth } from '../src/engine/naturalGrowth';
 import { itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
 import { readNews } from '../src/engine/news';
@@ -3283,4 +3284,22 @@ test('DEV-018 migrates only active legacy runs and stores the result once', () =
     assert.deepEqual(ended.initialLimits, defaultInitialLimits);
     assert.deepEqual(ended.initialLimitAwards, {});
   }
+});
+
+test('ability previews use live effects without spending a chance or changing opening capital', () => {
+  const save: Save = { ...makeSave(), cash: 0, equippedTitle: 'noSleep',
+    currentStats: { ...defaultStats, capital: 12, cooking: 20 } };
+  const before = structuredClone(save);
+  assert.equal(abilityMetrics(save, 'capital')[0]?.value, startingCapital(defaultStats.capital).toLocaleString('ko-KR') + '원');
+  assert.equal(primaryEffectPreview(save, 'capital'), undefined);
+  assert.equal(primaryEffectPreview(save, 'cooking'), undefined);
+  assert.equal(abilityMetrics(save, 'stamina').find(row => row.label === '소모')?.value,
+    (rates(defaultStats.stamina).hourly * 0.95).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '점/시간');
+  for (const stat of ['looks', 'luck', 'personality', 'stamina'] as const) {
+    const current = abilityMetrics(save, stat)[0]!;
+    const next = abilityMetrics(save, stat, save.currentStats[stat] + 1)[0]!;
+    const label = stat === 'looks' || stat === 'luck' ? '유입' : current.label;
+    assert.equal(primaryEffectPreview(save, stat), label + ' ' + current.value + ' → ' + next.value);
+  }
+  assert.deepEqual(save, before);
 });

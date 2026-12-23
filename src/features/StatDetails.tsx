@@ -1,30 +1,16 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Art, iconBox, rect, type Rect } from '../components/ScaledArt';
+import { Art, rect, type Rect } from '../components/ScaledArt';
+import { StatIcon } from '../components/StatIcon';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { won } from '../components/ui';
+import { abilityMetrics, effectSummaries } from './abilityEffects';
 import { defaultInitialLimits, growthCaps, statLabels, type Stat } from '../config/balance';
 import { naturalGrowth as rule } from '../config/naturalGrowth';
 import type { Save } from '../types/game';
 
 const order: Stat[] = ['looks', 'capital', 'luck', 'personality', 'cooking', 'stamina'];
-const icons: Record<Stat, number> = {
-  looks: require('../../assets/pocha/preparation/self_development/icon_self_development_haircut.png'),
-  capital: art.prep_icon_cash,
-  luck: require('../../assets/pocha/preparation/self_development/icon_self_development_luck.png'),
-  personality: art.prep_icon_visitors,
-  cooking: art.fish_cooked,
-  stamina: require('../../assets/pocha/preparation/self_development/icon_self_development_exercise.png'),
-};
-
-function StatIcon({ stat, box, scale }: { stat: Stat; box: Rect; scale: number }) {
-  const bounds = stat === 'capital' ? iconBox(box, [96, 96], [16, 18, 63, 60])
-    : stat === 'personality' ? iconBox(box, [96, 96], [13, 19, 69, 57])
-    : stat === 'cooking' ? iconBox(box, [324, 216], [2, 21, 320, 174]) : box;
-  return <Art source={icons[stat]} box={bounds} scale={scale} />;
-}
-
 const [start, short, medium, long] = rule.looksHours;
 const [[few, satisfied], [many, happy]] = rule.service;
 const customerCondition = (count: number, score: number) => '구매 손님 ' + count + '명 · 평균 만족도 ' + score + ' 이상';
@@ -122,49 +108,60 @@ function StatCard({ stat, save, index, scale, open }: {
     {expanded ? <View style={[rect([155, 97, 62, 16], scale), styles.badge]}>
       <Caption box={[0, 0, 62, 16]} scale={scale} size={11.7} align="center">{limit + ' · 확장'}</Caption>
     </View> : <Caption box={[155, 96, 61, 18]} scale={scale} size={14} align="right">{String(limit)}</Caption>}
-    <Pressable accessibilityRole="button" accessibilityLabel={statLabels[stat] + ' 자연 성장 조건'} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={statLabels[stat] + ' 효과 및 성장 조건'} onPress={open}
       hitSlop={{ top: 2 * scale, bottom: 3 * scale, left: 4 * scale, right: 4 * scale }}
       style={({ pressed }) => [rect([13, 117, 204, 22], scale), styles.condition, { opacity: pressed ? 0.8 : 1 }]}>
-      <Caption box={[0, 0, 204, 22]} scale={scale} size={12.7} align="center">자연 성장 조건  ›</Caption>
+      <Caption box={[0, 0, 204, 22]} scale={scale} size={12.7} align="center">효과 및 성장 조건  ›</Caption>
     </Pressable>
   </View>;
 }
 
-function GrowthConditions({ stat, scale, close }: { stat: Stat; scale: number; close: () => void }) {
+function GrowthConditions({ stat, save, scale, close }: { stat: Stat; save: Save; scale: number; close: () => void }) {
   const { heading, rows, description, notice } = conditions[stat];
+  const metrics = abilityMetrics(save, stat).map(({ label, value }) => label + ' ' + value);
+  const metricLines = [metrics.slice(0, 2).join(' · '), metrics.slice(2).join(' · ')].filter(Boolean);
   return <>
     <View style={[rect([121, 29, 602, 342], scale), styles.shadow]} />
     <Art source={art.prep_forecast_ledger} box={[121, 16, 602, 356]} scale={scale} caps={frameCaps} />
     <Art source={art.prep_header} box={[203, 28, 438, 43]} scale={scale} caps={[642, 114, 30, 10]} />
     <Art source={art.prep_menu_button_default} box={[214, 34, 34, 31]} scale={scale} caps={cardCaps} />
     <StatIcon stat={stat} box={[216, 35, 30, 29]} scale={scale} />
-    <Caption box={[251, 28, 378, 43]} scale={scale} size={22} color={light} align="center">{statLabels[stat] + ' · 자연 성장 조건'}</Caption>
+    <Caption box={[251, 28, 378, 43]} scale={scale} size={20} color={light} align="center">{statLabels[stat] + ' · 효과 및 성장 조건'}</Caption>
     <Close x={680} y={30} scale={scale} close={close} />
-    {description && <Caption box={[145, 73, 550, 26]} scale={scale} size={15} color={muted}>{description}</Caption>}
-    <Art source={art.prep_menu_button_default} box={[143, 103, 558, 124]} scale={scale} caps={cardCaps} />
-    <Caption box={[159, 106, 310, 20]} scale={scale} size={11.5} color={muted}>{heading}</Caption>
-    <Caption box={[620, 106, 65, 20]} scale={scale} size={11.5} color={muted} align="right">성장 가능성</Caption>
-    <View style={[rect([158, 127, 528, 0.67], scale), styles.divider]} />
+    <View style={[rect([143, 76, 558, 49], scale), styles.notice]} />
+    <View style={[rect([446, 82, 0.67, 37], scale), styles.divider]} />
+    <Caption box={[155, 79, 280, 16]} scale={scale} size={11.5} color={muted}>능력치 효과</Caption>
+    <Caption box={[155, 94, 280, 25]} scale={scale} size={13.2} lines={2}>{effectSummaries[stat]}</Caption>
+    <Caption box={[459, 79, 229, 16]} scale={scale} size={11.5} color={muted}>현재 적용 효과</Caption>
+    {metricLines.map((line, index) =>
+      <Caption key={line} box={[459, metricLines.length === 1 ? 94 : 93 + index * 13, 229, metricLines.length === 1 ? 25 : 14]}
+        scale={scale} size={metricLines.length === 1 ? 14 : 11.8} color="#52713b" align="right">{line}</Caption>
+    )}
+    {description && <Caption box={[145, 126, 550, 21]} scale={scale} size={12.5} color={muted}>{description}</Caption>}
+    <Art source={art.prep_menu_button_default} box={[143, 149, 558, 93]} scale={scale} caps={cardCaps} />
+    <Caption box={[159, 150, 310, 20]} scale={scale} size={11.5} color={muted}>{heading}</Caption>
+    <Caption box={[620, 150, 65, 20]} scale={scale} size={11.5} color={muted} align="right">성장 가능성</Caption>
+    <View style={[rect([158, 169, 528, 0.67], scale), styles.divider]} />
     {rows.map((condition, index) => {
-      const y = rows.length === 1 ? 174 : 140 + index * 33.5;
+      const y = rows.length === 1 ? 201 : 177 + index * 24;
       return <View key={condition} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Caption box={[159, y - 10, 310, 28]} scale={scale} size={16.2} lines={2}>{condition}</Caption>
-        <Gauge box={[482, y, 140, 9]} scale={scale} ratio={(3 - index) / 3} />
-        <Caption box={[628, y - 10, 56, 28]} scale={scale} size={15.8} align="right">{levels[index]!}</Caption>
-        {index < rows.length - 1 && <View style={[rect([158, y + 19, 528, 0.67], scale), styles.divider]} />}
+        <Caption box={[159, y - 8, 310, 24]} scale={scale} size={14.2} lines={2}>{condition}</Caption>
+        <Gauge box={[482, y, 140, 8]} scale={scale} ratio={(3 - index) / 3} />
+        <Caption box={[628, y - 8, 56, 24]} scale={scale} size={14} align="right">{levels[index]!}</Caption>
+        {index < rows.length - 1 && <View style={[rect([158, y + 17, 528, 0.67], scale), styles.divider]} />}
       </View>;
     })}
-    {notice && <View style={[rect([143, 236, 558, 46], scale), styles.notice]}>
-      <Art source={art.prep_icon_warning} box={[11, 9, 28, 28]} scale={scale} />
-      <Caption box={[48, notice.length === 1 ? 10 : 2, 494, 23]} scale={scale} size={14.1}>{notice[0]!}</Caption>
-      {notice[1] && <Caption box={[48, 22, 494, 20]} scale={scale} size={13.8} color="#a05235">{notice[1]}</Caption>}
+    {notice && <View style={[rect([143, 247, 558, 41], scale), styles.notice]}>
+      <Art source={art.prep_icon_warning} box={[11, 6, 28, 28]} scale={scale} />
+      <Caption box={[48, notice.length === 1 ? 10 : 1, 494, 20]} scale={scale} size={13.1}>{notice[0]!}</Caption>
+      {notice[1] && <Caption box={[48, 18, 494, 20]} scale={scale} size={12.8} color="#a05235">{notice[1]}</Caption>}
     </View>}
-    <Caption box={[145, 283, 554, 18]} scale={scale} size={13.7} color={muted}>현재 능력치가 높을수록 자연 성장 확률이 감소합니다.</Caption>
-    <Caption box={[145, 300, 554, 16]} scale={scale} size={11.8} color={muted}>성장 가능성은 상대적인 수준이며 실제 확률(%)을 뜻하지 않습니다.</Caption>
+    <Caption box={[145, 290, 554, 18]} scale={scale} size={12.6} color={muted}>현재 능력치가 높을수록 자연 성장 확률이 감소합니다.</Caption>
+    <Caption box={[145, 306, 554, 16]} scale={scale} size={11.5} color={muted}>성장 가능성은 상대적인 수준이며 실제 확률(%)을 뜻하지 않습니다.</Caption>
     <Pressable accessibilityRole="button" onPress={close} hitSlop={{ top: 3, bottom: 6, left: 6, right: 6 }}
-      style={rect([294, 320, 256, 33], scale)}>
-      <Art source={art.prep_start_button} box={[0, 0, 256, 33]} scale={scale} caps={[492, 186, 38, 10]} />
-      <Caption box={[0, 0, 256, 33]} scale={scale} size={17.5} color={light} align="center">확인</Caption>
+      style={rect([294, 329, 256, 30], scale)}>
+      <Art source={art.prep_start_button} box={[0, 0, 256, 30]} scale={scale} caps={[492, 186, 38, 10]} />
+      <Caption box={[0, 0, 256, 30]} scale={scale} size={16} color={light} align="center">확인</Caption>
     </Pressable>
   </>;
 }
@@ -189,7 +186,7 @@ export function StatDetails({ save, close }: { save: Save; close: () => void }) 
         </View>
         {!!selected && <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
           <View style={styles.shade} />
-          <GrowthConditions stat={selected} scale={scale} close={closeConditions} />
+          <GrowthConditions stat={selected} save={save} scale={scale} close={closeConditions} />
         </View>}
       </View>
     </View>
