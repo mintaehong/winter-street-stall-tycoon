@@ -4,12 +4,41 @@
     "slug": "winter-street-stall-tycoon",
     "version": "0.1.0",
     "orientation": "landscape",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "userInterfaceStyle": "dark",
     "scheme": "winterstall",
-    "plugins": ["expo-router"],
-    "ios": { "requireFullScreen": true, "supportsTablet": true, "bundleIdentifier": "com.winterstall.tycoon" },
-    "android": { "package": "com.winterstall.tycoon" },
-    "web": { "bundler": "metro", "output": "single" }
+    "plugins": [
+      "expo-router"
+    ],
+    "ios": {
+      "requireFullScreen": true,
+      "supportsTablet": true,
+      "bundleIdentifier": "com.winterstall.tycoon",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.winterstall.tycoon"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3d67e987-75d8-4a01-b2c4-d94a78e9c23a"
+      }
+    },
+    "owner": "minhong1"
   }
 }
