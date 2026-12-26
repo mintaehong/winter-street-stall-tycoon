@@ -1,6 +1,7 @@
 import { growthCaps, type Stat } from '../config/balance';
 import { activities, developmentRule as rule } from '../config/selfDevelopment';
 import type { Save } from '../types/game';
+import { checkFoodProgress } from './foods';
 import { awardInitialLimits } from './character';
 export type Development = { granted: number; available: number; used: number; lastDay: number;
   records: { stat: Stat; day: number; before: number; after: number; cash: number }[] };
@@ -27,7 +28,7 @@ export function develop(save: Save, stat: Stat): Save {
   if (developmentIssue(save, stat)) return save;
   const old = save.development!;
   const before = save.currentStats[stat], after = developedStat(before, stat);
-  return awardInitialLimits({ ...save, cash: save.cash + activities[stat].cash, currentStats: { ...save.currentStats, [stat]: after },
+  return checkFoodProgress(awardInitialLimits({ ...save, cash: save.cash + activities[stat].cash, currentStats: { ...save.currentStats, [stat]: after },
     development: { ...old, available: old.available - 1, used: old.used + 1,
-      records: [...old.records, { stat, day: save.day, before, after, cash: activities[stat].cash }] } }, save.currentStats);
+      records: [...old.records, { stat, day: save.day, before, after, cash: activities[stat].cash }] } }, save.currentStats));
 }

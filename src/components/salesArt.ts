@@ -1,6 +1,7 @@
+import { flowerProducts } from './flowerArt';
 import { landscapeArt } from './landscapeArt';
 
-export const salesArt = {
+const art = {
   book: require('../../assets/pocha/recipes/recipe_open_book.png'),
   close: require('../../assets/pocha/preparation/sales_menu/icon_sales_menu_close.png'),
   cooking: require('../../assets/pocha/new_game/cooking.png'),
@@ -22,4 +23,8 @@ export const salesArt = {
   header: require('../../assets/pocha/preparation/sales_menu/ui_sales_menu_header.png'),
   modal_frame: require('../../assets/pocha/recipes/navigation/ui_recipe_modal_frame_744x366.png'),
   panel: require('../../assets/pocha/preparation/sales_menu/ui_sales_menu_panel.png'),
+};
+
+export const salesArt = {
+  ...art, ...flowerProducts,
 };

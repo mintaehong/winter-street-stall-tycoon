@@ -1,3 +1,5 @@
+import { foodIds } from '../src/config/foods';
+import { canSelectFood, checkFoodProgress } from '../src/engine/foods';
 import { abilityMetrics, primaryEffectPreview } from '../src/features/abilityEffects';
 import { growthFactors, growthProbability, rollGrowth } from '../src/engine/naturalGrowth';
 import { itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
@@ -23,13 +25,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, defaultInitialLimits, defaultStats, growthCaps, statKeys, unitCost, type Flavor } from '../src/config/balance';
 import { awardInitialLimits, hours, initialQuality, locationTraffic, newVisitorMultiplier, returnChance, satisfactionBonus, startingCapital, randomStats, remaining } from '../src/engine/character';
-import { recipeIds, titleTargets } from '../src/config/progression';
+import { productRecipes, titleTargets } from '../src/config/progression';
 import { recordRecipe, careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
 import { closePromotion, canPromoteBundle, todayPromotion } from '../src/engine/bundlePromotion';
 import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleCapacity, storage, bundleOrderWeight, buyIngredientOrder, buyIngredients, cookTiming, currentWeather, estimateBundleCost, forecastShift, ingredientPrices, ingredientWeek, newGame, nextDay, nextYear, operateSlot, orderPrice, sell, setSchedule, settle, shiftDuration, slotStatus, startShift, tick } from '../src/engine/game';
 import type { Save, Shift } from '../src/types/game';
 
+const recipeIds = productRecipes('fish');
 const character = { owner: '하늘', shop: '눈꽃 골목', stats: defaultStats };
 const makeSave = (): Save => {
   const save = newGame(character)!;
@@ -1196,7 +1199,8 @@ test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs
         assert.deepEqual(decodeGame(disk).titles, titles);
         const fresh: Save = decodeGame(disk).save!;
         assert.ok(fresh.runId && fresh.runId !== closed.save?.runId);
-        assert.deepEqual(fresh, JSON.parse(JSON.stringify(prepareSupport({ ...newGame(character)!, eventDay: 1, runId: fresh.runId }))));
+        const expected = newGame(character, undefined, 'fish', closed.save!.foodProgress)!;
+        assert.deepEqual(fresh, JSON.parse(JSON.stringify(prepareSupport({ ...expected, eventDay: 1, runId: fresh.runId }))));
       }
     }
     const fixture = promotionFixture(4);
@@ -1291,6 +1295,30 @@ test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs
     assert.deepEqual(fresh.initialLimits, { ...defaultInitialLimits, cooking: 11, looks: 11 });
     assert.deepEqual(fresh.initialLimitAwards, {});
     assert.deepEqual(fresh.currentStats, expanded.stats);
+
+    // DEV-019: a live sale saves the unlock with its checkpoint and a new run carries both forward.
+    const saleFixture = promotionFixture(0);
+    const progress = saleFixture.save.foodProgress!;
+    const salePrep = { ...saleFixture.save, foodProgress: { ...progress,
+      achievements: { ...progress.achievements, fishSold: 995 } } };
+    const live = tick(salePrep, { ...saleFixture.shift, arrivals: [1] }, 2, random);
+    useGame.setState({ save: salePrep, shift: live, paused: false });
+    state().serve(live.customers[0]!.id);
+    assert.deepEqual(state().save?.foodProgress?.pending, ['gukhwappang']);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(decodeGame(disk).save?.foodProgress?.pending, ['gukhwappang']);
+    assert.equal(await state().create(character, 'takoyaki'), false);
+    fail = true;
+    await state().dismissFoodUnlocks();
+    assert.deepEqual(state().save?.foodProgress?.pending, ['gukhwappang']);
+    fail = false;
+    await state().dismissFoodUnlocks();
+    assert.deepEqual(decodeGame(disk).save?.foodProgress?.pending, []);
+    assert.ok(await state().create(character, 'fish'));
+    const replacement = decodeGame(disk);
+    assert.equal(replacement.shift, undefined);
+    assert.equal(replacement.save?.foodProgress?.achievements.fishSold, 1000);
+    assert.deepEqual(replacement.save?.foodProgress?.unlocked, ['fish', 'gukhwappang']);
   } finally {
     if (original) require.cache[path] = original;
     else delete require.cache[path];
@@ -3228,6 +3256,7 @@ test('DEV-017.1 ledger separates rewards, sequential use and year boundaries', (
   assert.equal(save.energy!.remaining, 100);
   const capped = { ...save, currentStats: { ...save.currentStats, cooking: 19 } };
   const grown = develop(capped, 'cooking');
+  assert.ok(grown.foodProgress?.unlocked.includes('takoyaki'));
   assert.equal(grown.currentStats.cooking, 20);
   assert.equal(develop(grown, 'cooking'), grown);
   const end = syncDevelopment({ ...save, day: 300, phase: 'runComplete', endReason: 'survived' });
@@ -3246,6 +3275,7 @@ test('DEV-018 awards independent cap hits on the final settlement once', () => {
   assert.equal(closed.endReason, 'survived');
   for (const key of ['capital', 'stamina', 'cooking'] as const) assert.equal(closed.currentStats[key], 20);
   assert.deepEqual(closed.initialLimits, { ...save.initialLimits, capital: 20 });
+  assert.ok(closed.foodProgress?.unlocked.includes('takoyaki'));
   assert.deepEqual(closed.initialLimitAwards, { capital: 300, cooking: 120 });
   assert.equal(awardInitialLimits(closed, save.currentStats), closed);
 
@@ -3302,4 +3332,236 @@ test('ability previews use live effects without spending a chance or changing op
     assert.equal(primaryEffectPreview(save, stat), label + ' ' + current.value + ' → ' + next.value);
   }
   assert.deepEqual(save, before);
+});
+
+test('DEV-019 food thresholds, immediate sales eligibility and idempotent settlement', () => {
+  const save = makeSave();
+  const progress = save.foodProgress!;
+  assert.deepEqual(progress.unlocked, ['fish']);
+  const almost = { ...save, currentStats: { ...save.currentStats, cooking: 19 },
+    foodProgress: { ...progress, achievements: { fishSold: 999, customersServed: 999,
+      netProfit: 999_999, survivedFirstYear: false, peakCooking: 19 } } };
+  const opened = startShift(almost);
+  const waiting = { ...opened, food: { beans: [1], cream: [] },
+    customers: [{ id: 1, type: 'office' as const, quantity: 1, items: { beans: 1, cream: 0 },
+      name: '손님', arrival: 0, deadline: 10_000, satisfaction: 100, returning: false }] };
+  assert.deepEqual(checkFoodProgress(almost, waiting).foodProgress?.unlocked, ['fish']);
+  const paid = sell(almost, waiting, 1);
+  assert.equal(paid.stats.sold, 1);
+  const live = checkFoodProgress(almost, paid);
+  assert.deepEqual(live.foodProgress?.pending, ['gukhwappang', 'eomuk']);
+  assert.equal(live.foodProgress?.achievements.fishSold, 999);
+  assert.equal(checkFoodProgress(live, paid), live);
+  const resumed = decodeGame(encodeGame(almost, {}, paid));
+  assert.deepEqual(resumed.save?.foodProgress, live.foodProgress);
+
+  const closed = settle(resumed.save!, resumed.shift!, undefined, 0, () => .999);
+  assert.equal(closed.foodProgress?.achievements.fishSold, 1000);
+  assert.equal(closed.foodProgress?.achievements.customersServed, 1000);
+  assert.equal(closed.foodProgress?.achievements.netProfit, 999_999 + closed.history[0]!.profit);
+  assert.deepEqual(closed.foodProgress?.pending, ['gukhwappang', 'eomuk']);
+  assert.equal(settle(closed, paid), closed);
+
+  const day = { ...almost, day: 60, cash: 100_000, currentStats: { ...almost.currentStats, cooking: 20 } };
+  const shift = startShift(day);
+  const profitable = { ...shift, stats: { ...shift.stats, revenue: dailyExpenses(day).total + 1 } };
+  assert.deepEqual(settle(day, profitable, undefined, 0, () => .999).foodProgress?.pending,
+    ['takoyaki', 'hotteok', 'roastedSweetPotato']);
+  assert.equal(settle(day, { ...profitable, cash: 0 }).foodProgress?.achievements.survivedFirstYear, false);
+  const beforeWinterEnd = { ...day, day: 59, currentStats: { ...day.currentStats, cooking: 19 } };
+  assert.deepEqual(settle(beforeWinterEnd, startShift(beforeWinterEnd), undefined, 0, () => .999).foodProgress?.pending, []);
+});
+
+test('DEV-019 legacy food records migrate once and survive completed and bankrupt runs', () => {
+  const base = { ...makeSave(), day: 59, cash: 100_000 };
+  const shift = startShift(base);
+  const first = settle(base, { ...shift, stats: { ...shift.stats, sold: 1000, buyers: 1000,
+    revenue: 1_000_000 + dailyExpenses(base).total } }, undefined, 0, () => .999);
+  const rest = nextDay(first);
+  const closing = settle(rest, startShift(rest), undefined, 0, () => .999);
+  const legacy = JSON.parse(encodeGame(closing, {}));
+  delete legacy.save.foodProgress;
+  delete legacy.save.productId;
+  delete legacy.save.survivedDays;
+  delete legacy.save.equipment[0].foodId;
+  const migrated = decodeGame(JSON.stringify(legacy)).save!;
+  assert.equal(migrated.productId, 'fish');
+  assert.deepEqual(migrated.equipment, base.equipment);
+  assert.equal(migrated.foodProgress?.achievements.netProfit, 1_000_000 - dailyExpenses(rest).total);
+  assert.deepEqual(migrated.foodProgress?.pending, ['gukhwappang', 'eomuk', 'hotteok', 'roastedSweetPotato']);
+  assert.deepEqual(decodeGame(encodeGame(migrated, {})).save, migrated);
+
+  for (const [day, cash, reason] of [[61, 0, 'bankrupt'], [300, 100_000, 'survived']] as const) {
+    const prep = { ...nextYear(migrated), day, cash };
+    const ended = settle(prep, startShift(prep));
+    const loaded = decodeGame(encodeGame(ended, {})).save!;
+    assert.equal(loaded.endReason, reason);
+    assert.deepEqual(loaded.foodProgress?.unlocked, migrated.foodProgress?.unlocked);
+    const fresh = newGame(character, loaded.initialLimits, 'fish', loaded.foodProgress)!;
+    assert.equal(fresh.totalSold, 0);
+    assert.deepEqual(fresh.foodProgress, loaded.foodProgress);
+    assert.equal(fresh.equipment.length, 1);
+    assert.equal(startShift(fresh).slots.length, balance.fish.slotCount);
+    for (const id of foodIds.filter(id => id !== 'fish' && id !== 'gukhwappang')) {
+      assert.equal(canSelectFood(id, loaded.foodProgress), false);
+      assert.equal(newGame(character, loaded.initialLimits, id, loaded.foodProgress), null);
+    }
+  }
+});
+
+function flowerStart() {
+  const base = makeSave();
+  const progress = checkFoodProgress({ ...base, foodProgress: undefined, totalSold: 1000 }).foodProgress!;
+  return newGame(character, undefined, 'gukhwappang', progress)!;
+}
+
+test('DEV-020 permanent food unlock, starter and shared equipment limit', () => {
+  assert.equal(newGame(character, undefined, 'gukhwappang'), null);
+  const flower = flowerStart();
+  assert.equal(flower.equipment[0]!.price, 70000);
+  assert.equal(flower.cash, startingCapital(5) - 70000 - 24 * 140);
+  assert.deepEqual(recipeState(flower).active, ['flowerBeans', 'flowerCream']);
+  assert.equal(startShift(flower).slots.length, 10);
+  const base = { ...makeSave(), stallLevel: 2 as const, cash: 100000 };
+  const quote = equipmentQuote(base, 'gukhwappang_grill');
+  assert.equal(installGrill(base, quote), base);
+  const unlocked = { ...base, foodProgress: flower.foodProgress };
+  const installed = purchase(unlocked, { target: 'equipment', quote }, 'completed');
+  assert.equal(installed.cash, 44000);
+  assert.equal(installed.prepSpending?.equipment, 56000);
+  assert.equal(installGrill(installed, quote), installed);
+  assert.equal(installGrill(installed, equipmentQuote(installed)), installed);
+  assert.equal(startShift(installed).slots.length, 16);
+  assert.equal(dailyExpenses(installed).total, dailyExpenses(base).total);
+  assert.deepEqual(recipeState(installed).unlocked, ['beans', 'cream', 'flowerBeans', 'flowerCream']);
+  assert.equal(installGrill(unlocked, quote).cash, 30000);
+  assert.equal(installGrill({ ...flower, stallLevel: 2, cash: 100000 }, equipmentQuote({ ...flower, stallLevel: 2 }, quote.type)).equipment.length, 2);
+});
+
+test('DEV-020 materials, five manual steps, timing and live restoration', () => {
+  let save: Save = { ...flowerStart(), cash: 300000, stallLevel: 5 };
+  for (const [id, price] of [['chestnut', 35000], ['mugwort', 25000]] as const) {
+    const purchased = purchaseRecipe(save, id);
+    assert.equal(save.cash - purchased.cash, price);
+    save = purchased;
+  }
+  const stock = buyIngredientOrder(save, { flowerBatter: 1, beans: 1, cream: 1, chestnut: 1, mugwort: 1 });
+  assert.equal(save.cash - stock.cash, 32000);
+  assert.equal(storage(stock).used - storage(save).used, 8.5);
+  assert.equal(stock.ingredientLots?.mugwort?.[0]?.usableThrough, 5);
+  for (const [skill, ready, grace] of [[1,2800,1200],[5,2400,1800],[10,1900,2550],[15,1400,3300],[20,1000,4050]] as const) {
+    assert.deepEqual(cookTiming(skill, 0, true), { ready, ideal: ready + grace, burn: ready + grace + 3000 });
+  }
+  let shift = startShift(stock);
+  assert.equal(operateSlot(stock, shift, 9, 'batter'), shift);
+  shift = operateSlot(stock, shift, 9, 'flowerBatter');
+  assert.equal(operateSlot(stock, shift, 9, 'beans'), shift);
+  shift = operateSlot(stock, shift, 9, 'flowerCream');
+  shift = operateSlot(stock, shift, 9, 'flowerBatter');
+  assert.equal(shift.ingredients.flowerBatter, 73);
+  assert.equal(shift.ingredients.cream, 49);
+  assert.equal(shift.stats.ingredientCost, 160);
+  assert.equal(shift.slots.filter(s => s.phase !== 'empty').length, 1);
+  const resumed = decodeGame(encodeGame(stock, {}, shift)).shift!;
+  assert.equal(slotStatus(resumed.slots[9]!, 7199, 5), 'turn');
+  assert.equal(slotStatus(resumed.slots[9]!, 7200, 5), 'burnt');
+  const flipped = operateSlot(stock, { ...resumed, elapsed: 2400 }, 9);
+  const done = operateSlot(stock, { ...flipped, elapsed: 4800 }, 9);
+  assert.deepEqual(done.food.flowerCream, [90]);
+  assert.equal(done.stats.flowerMade, 1);
+  assert.equal(operateSlot(stock, { ...resumed, elapsed: 7200 }, 9).stats.flowerFailed, 1);
+});
+
+test('DEV-020 customer size, mixed sale and separate sales ledgers', () => {
+  const base = { ...newGame(character)!, stallLevel: 3 as const, cash: 200000, foodProgress: flowerStart().foodProgress };
+  const installed = installGrill(base, equipmentQuote(base, 'gukhwappang_grill'));
+  const save = buyIngredients(selectRecipes(installed, ['beans', 'flowerBeans']), 'flowerBatter');
+  const shift = startShift(save);
+  assert.equal(forecastShift(save).visitors, forecastShift(base).visitors);
+  for (const [type, rule] of Object.entries(balance.flowerOrders)) {
+    const key = type as keyof typeof balance.flowerOrders;
+    const offers = shift.orderOffersByType[key][0]!;
+    assert.equal(offers.find(o => o.items.flowerBeans)?.chance, rule.flowerShare);
+    for (const [i, roll] of [0, .4, .95].entries()) {
+      const draws = [0, roll, .99, 0, .99, 0, .99, 0, .99];
+      const ordered = tick(save, { ...shift, arrivals: [1], returnVisits: { 1: key } }, 2, () => draws.shift()!);
+      const order = ordered.customers[0]!;
+      assert.equal(order.quantity, rule.quantities[i]);
+      assert.ok(order.items.beans && order.items.flowerBeans);
+      assert.equal(order.items.beans + order.items.flowerBeans, order.quantity);
+    }
+  }
+  const waiting = { ...shift, customers: [{ id: 1, type: 'student' as const, name: '학생', arrival: 0,
+    deadline: 10000, quantity: 3, satisfaction: 100, returning: false, items: { beans: 1, cream: 0, flowerBeans: 2 } }] };
+  assert.equal(sell(save, waiting, 1), waiting);
+  const sold = sell(save, { ...waiting, food: { beans: [90], cream: [], flowerBeans: [90, 90, 90] } }, 1);
+  assert.equal(sold.stats.revenue, 1700);
+  assert.equal(sold.stats.buyers, 1);
+  assert.equal(sold.food.flowerBeans?.length, 1);
+  const closed = settle(save, sold);
+  assert.equal(closed.foodProgress?.achievements.fishSold, 1001);
+  assert.equal(closed.recipes?.metrics.flowerBeans?.sold, 2);
+  assert.equal(closed.recipes?.metrics.beans?.sold, 1);
+});
+
+test('DEV-020 employee interval, failure and owner-only progress', () => {
+  const base = { ...flowerStart(), stallLevel: 3 as const, cash: 200000 };
+  const installed = installGrill(base, equipmentQuote(base, 'gukhwappang_grill'));
+  const save = assignStaff(installed, [{ equipmentId: 'grill-2', menu: 'flowerBeans' }]);
+  const shift = startShift(save);
+  const waiting = { ...shift, arrivals: [], customers: [{ id: 1, type: 'student' as const, name: '학생', arrival: 0,
+    deadline: 30000, quantity: 3, satisfaction: 100, returning: false, items: { beans: 0, cream: 0, flowerBeans: 3 } }] };
+  const mid = tick(save, waiting, 4800, () => .08);
+  assert.equal(mid.workers![0]!.made, 1);
+  assert.equal(mid.workers![0]!.launch, 8433);
+  assert.equal(mid.stats.flowerMade, undefined);
+  const resumed = decodeGame(encodeGame(save, {}, mid)).shift!;
+  const failed = tick(save, resumed, 8433 + 7200 - mid.elapsed, () => .079);
+  assert.equal(failed.workers![0]!.failed, 1);
+  assert.equal(failed.stats.flowerFailed, undefined);
+  assert.equal(failed.ingredients.flowerBatter, 22);
+  assert.equal(failed.stats.sold, 0);
+  assert.equal(masteryProgress(settle(save, failed), 'owner'), 0);
+});
+
+test('DEV-020 mastery boundaries and hidden recipe only once per run', () => {
+  const save = flowerStart();
+  const shift = startShift(save);
+  const withSales = (sold: number) => ({ ...shift, recipeMetrics: recordRecipe({}, 'flowerCream', { sold, made: 2000 }) });
+  assert.deepEqual(pendingMastery(save, withSales(499)), []);
+  assert.deepEqual(pendingMastery(save, withSales(500)), ['sesame']);
+  const ready = purchaseRecipe(purchaseRecipe(save, 'chestnut'), 'mugwort');
+  const live = { ...withSales(2000), stats: { ...shift.stats, flowerMade: 1000, flowerFailed: 53 } };
+  assert.deepEqual(pendingMastery(ready, live), ['sesame', 'matcha', 'corn']);
+  const qualifying = { ...live, stats: { ...live.stats, flowerFailed: 52 } };
+  const closed = settle(ready, qualifying);
+  assert.deepEqual(closed.history[0]?.unlockedRecipes, ['sesame', 'matcha', 'corn', 'yakgwa']);
+  const restored = decodeGame(encodeGame(closed, {})).save!;
+  assert.deepEqual(pendingMastery(restored), []);
+  assert.equal(masteryProgress(restored, 'owner'), 1000);
+  assert.equal(settle(restored, qualifying), restored);
+  assert.deepEqual(recipeState(newGame(character, undefined, 'gukhwappang', restored.foodProgress)!).unlocked,
+    ['flowerBeans', 'flowerCream']);
+});
+
+test('DEV-020 standalone orders, shared filling limits and separate batter', () => {
+  const save = buyIngredients(flowerStart(), 'cream');
+  const shift = startShift(save);
+  const offers = shift.orderOffersByType.student[0]!;
+  assert.deepEqual(offers.map(o => o.chance), [.55, .45]);
+  const draws = [0, 0, .99, 0];
+  const ordered = tick(save, { ...shift, arrivals: [1], returnVisits: { 1: 'student' } }, 2, () => draws.shift()!);
+  assert.deepEqual(ordered.customers[0]?.items, { beans: 0, cream: 0, flowerBeans: 2, flowerCream: 1 });
+  assert.equal(ordered.customers[0]?.quantity, 3);
+  const mixed = { beans: 1, cream: 0, flowerBeans: 2 };
+  const stock = { ...save, ingredients: { ...save.ingredients, batter: 10, beans: 5, flowerBatter: 20 } };
+  assert.equal(bundleCapacity(stock, mixed), 1);
+  assert.equal(estimateBundleCost(save, mixed), 480);
+  assert.equal(buyIngredients(save, 'flowerBeans'), save);
+  assert.equal(buyIngredients(save, 'batter'), save);
+  assert.equal(forecastShift(save).soldByFlavor.beans, 0);
+  assert.ok(forecastShift(save).soldByFlavor.flowerBeans! > 0);
+  const closed = settle(save, { ...shift, stats: { ...shift.stats, sold: 3, soldByFlavor: mixed } });
+  assert.equal(masteryProgress(closed, 'sold'), 1);
+  assert.equal(closed.foodProgress?.achievements.fishSold, 1001);
 });

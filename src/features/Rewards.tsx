@@ -1,3 +1,4 @@
+import { flowerGrillArt } from '../components/flowerArt';
 import { ItemIcon } from '../components/ItemIcon';
 import { useState, type ReactNode } from 'react';
 import { Image, Modal, ScrollView, View } from 'react-native';
@@ -7,7 +8,7 @@ import { Action, Card, Label, Panel, green, muted, red, row } from './RewardPane
 import { landscapeArt as art } from '../components/landscapeArt';
 import { packageImage } from '../components/packageImage';
 import { balance, ingredientLabels, type Ingredient } from '../config/balance';
-import { grill } from '../config/equipment';
+import { equipmentTypes, flowerGrill } from '../config/equipment';
 import { discounted, discountRates, items, policy } from '../config/items';
 import { canExtend, offer, quotePrice, shortages, type AdResult, type Purchase } from '../engine/items';
 import { expansionPreview } from '../engine/economy';
@@ -56,6 +57,7 @@ export function useCheckout(save: Save) {
   };
   const cost = pending?.cost;
   const expansion = pending?.order.target === 'expansion' ? pending.order : undefined;
+  const flower = pending?.order.target === 'equipment' && pending.order.quote.type === flowerGrill.type;
   const stallPurchase = !!expansion || pending?.order.target === 'equipment';
   const preview = expansion && pending && expansionPreview(pending.expected);
   const balanceAfter = pending ? pending.expected.cash - (cost ?? pending.price) : 0;
@@ -69,18 +71,20 @@ export function useCheckout(save: Save) {
     <Note>결제되지 않았습니다. 다시 구매할 때 할인 여부를 선택할 수 있어요.</Note>
     <Button onPress={() => setFailed(false)}>확인</Button>
   </Dialog> : !pending ? null : pending.watching ? <TestAd done={finish} /> :
-    <Panel title={expansion ? '가게 확장' : pending.order.target === 'equipment' ? grill.name + ' 구매' : '특별 할인 기회!'}
+    <Panel title={expansion ? '가게 확장' : pending.order.target === 'equipment' ? equipmentTypes[pending.order.quote.type].name + ' 구매' : '특별 할인 기회!'}
       width={546} height={expansion ? 408 : cost === undefined ? 268 : 352} dismiss={() => void finish('declined')}>
       {s => <View style={{ marginTop: 9*s }}>
         {expansion && <View style={{ height: 24*s, alignItems: 'center' }}>
           <Label size={18}>Lv.{expansion.from} → Lv.{expansion.to}</Label>
         </View>}
         {cost === undefined ? <Card height={96}>
+          {flower && <Image source={flowerGrillArt} resizeMode="contain" style={{ width: 120*s, height: 80*s }} />}
           <View style={{ flex: 1 }}><Label size={18}>정상 가격</Label></View>
           <Label size={30}>{won(pending.price)}</Label>
         </Card> : <Card height={132}>
           <View style={{ width: 165*s, alignItems: 'center', borderRightWidth: 1, borderColor: '#c9a06d' }}>
-            {stallPurchase && <Label size={16} color={muted}>광고 시청 완료 시</Label>}
+            {flower ? <Image source={flowerGrillArt} resizeMode="contain" style={{ width: 100*s, height: 55*s }} />
+              : stallPurchase && <Label size={16} color={muted}>광고 시청 완료 시</Label>}
             <Label size={stallPurchase ? 42 : 50} color={red}>{discountRates[pending.order.target]}%</Label>
             <Label size={17} color={red}>{stallPurchase ? '할인 적용' : '할인'}</Label>
           </View>

@@ -1,3 +1,4 @@
+import { recipes } from '../config/progression';
 import { balance } from '../config/balance';
 import { h1, staffEnabled, staffPeriod } from '../config/staff';
 import { stallAt } from '../config/stalls';
@@ -45,7 +46,7 @@ export function validShiftHours(e: Employee) {
 export function assignStaff(save: Save, team: Employee[]): Save {
   if (!staffEnabled || save.phase !== 'prep' || team.length > staffLimit(save) ||
       new Set(team.map(e => e.equipmentId)).size !== team.length ||
-      team.some(e => !validShiftHours(e) || !save.equipment.some(item => item.id === e.equipmentId) ||
+      team.some(e => !validShiftHours(e) || !save.equipment.some(item => item.id === e.equipmentId && item.foodId === recipes[e.menu]?.product) ||
         (!recipeState(save).active.includes(e.menu) &&
           !save.employees?.some(old => old.menu === e.menu && old.equipmentId === e.equipmentId)))) return save;
   return { ...save, employees: team.map(e => fitShift(save.schedule, e)) };
@@ -59,7 +60,7 @@ export function openStaff(save: Save): Worker[] {
     const offset = (close: number) => shiftDuration({ open: save.schedule.open, close });
     const startMs = offset(e.shiftOpen!);
     return { ...e, pay: wage(save, e), startMs, endMs: offset(e.shiftClose!),
-      launch: startMs + Math.round(index * staffPeriod / team.length),
+      launch: startMs + Math.round(index * (recipes[e.menu].product === "fish" ? staffPeriod : balance.flower.staffPeriod) / team.length),
       status: '제조 대기', events: [], made: 0, failed: 0 };
   });
 }

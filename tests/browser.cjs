@@ -204,7 +204,7 @@ async function run() {
     }
     await button('체력 증가').click();
     await button('상품 선택').click();
-    assert.ok(await button('타코야끼 개발 예정').isDisabled());
+    assert.ok(await button('타코야끼 · 미해금 · 제조 실력 20 달성').isDisabled());
     await button('붕어빵').click();
     await button('붕어빵 장사 시작하기').click();
     await heading('영업 준비').waitFor();

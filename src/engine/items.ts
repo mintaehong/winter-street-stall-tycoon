@@ -1,6 +1,6 @@
 import { fameEnabled } from '../config/fame';
 import { balance, ingredientKeys, type Ingredient, type Flavor } from '../config/balance';
-import { grill } from '../config/equipment';
+import { flowerGrill, equipmentTypes } from '../config/equipment';
 import { attendanceRewards, discounted, discountRates, itemIds, items, policy, type Item, type Target } from '../config/items';
 import { recipes } from '../config/progression';
 import { stalls, type StallLevel } from '../config/stalls';
@@ -8,7 +8,7 @@ import type { IngredientLots, IngredientOrder, Save, Shift } from '../types/game
 import { operatingYear, totalOperatingDays } from './calendar';
 import { dailyExpenses, equipmentQuote, expandStall, installGrill } from './economy';
 import { buyIngredientOrder, ingredientOrderCost, settle, stockLots, storage } from './game';
-import { purchaseRecipe, recipeState } from './progression';
+import { materialsFor, purchaseRecipe, recipeState } from './progression';
 
 type Bag = Partial<Record<Item, number>>;
 type Reward = Item | 'grant' | number;
@@ -124,14 +124,14 @@ export function offer(save: Save, target: Target, price: number) {
   const cost = discounted(price, target);
   if (!(save.phase === 'prep' && price > 0 && cost <= save.cash)) return;
   const rolls = save.support?.offers;
-  if (target === 'expansion' || save.cash - price < dailyExpenses(save).total ||
+  if (target === 'expansion' || (target === 'equipment' && price === flowerGrill.price) || save.cash - price < dailyExpenses(save).total ||
       (rolls?.day === save.day && rolls.flags[target])) return cost;
 }
 
 export function quotePrice(save: Save, p: Purchase) {
   switch (p.target) {
     case 'ingredients': return ingredientOrderCost(save, p.order);
-    case 'equipment': return grill.price;
+    case 'equipment': return equipmentTypes[p.quote.type]?.price ?? 0;
     case 'expansion': return stalls.at(save.stallLevel)?.cost ?? 0;
     case 'recipe': {
       const rule = recipes[p.id].unlock;
@@ -162,7 +162,7 @@ function available(save: Save, action: Crisis | 'waiver') {
 export function shortages(save: Save, shift?: Shift): Ingredient[] {
   if (!available(save, 'supply')) return [];
   const ingredients = shift?.ingredients ?? save.ingredients;
-  const keys: Ingredient[] = ['batter', ...recipeState(save).active];
+  const keys: Ingredient[] = materialsFor(recipeState(save).active);
   return keys.filter(id => (ingredients[id] ?? 0) < balance.fish.orderUnit &&
     storage({ ...save, ingredients }, { [id]: policy.supplyPacks }).remaining >= 0);
 }

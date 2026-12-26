@@ -6,11 +6,16 @@ import { Button, Note, Screen } from '../src/components/ui';
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
 import { Settlement } from '../src/features/Settlement';
+import { FoodUnlockNotice } from '../src/features/FoodUnlockNotice';
 import { TitleAwards } from '../src/features/TitleAwards';
 import { useShiftClock } from '../src/hooks/useShiftClock';
 import { useGame } from '../src/stores/game';
 
 export default function Game() {
+  return <><GameContent /><FoodUnlockNotice /></>;
+}
+
+function GameContent() {
   const router = useRouter();
   const params = useLocalSearchParams<{ result?: string }>();
   const [page, setPage] = useState<{ day: number; view: 'daily' | 'annual' | 'final' }>();

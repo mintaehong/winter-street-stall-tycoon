@@ -10,6 +10,8 @@ import { assignStaff } from '../engine/staff';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { equipmentQuote, installGrill, expandStall } from '../engine/economy';
+import { defaultFood, type FoodId } from '../config/foods';
+import { carryFoodProgress, checkFoodProgress } from '../engine/foods';
 import { starter } from '../config/equipment';
 import { operatingYear } from '../engine/calendar';
 import { defaultStats } from '../config/balance';
@@ -48,7 +50,7 @@ type State = {
   expand(from: StallLevel, to: StallLevel): Promise<boolean>;
   save: Save | null; shift: Shift | null; loaded: boolean; busy: boolean; paused: boolean; error: string | null;
   titles: TitleCollection; newTitles: TitleId[];
-  load(): Promise<void>; create(character: Character): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
+  load(): Promise<void>; create(character: Character, food?: FoodId): Promise<boolean>; dismissFoodUnlocks(): Promise<void>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
   rest(): void; start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
   serve(id: number): void; pause(): void; suspend(): void;
@@ -118,7 +120,8 @@ export const useGame = create<State>((set, get) => {
     if (!save || !shift || busy || paused || shift.energy?.rest) return false;
     const next = operation(save, shift);
     if (next === shift) return false;
-    set({ shift: next });
+    const nextSave = next.stats.buyers !== shift.stats.buyers ? checkFoodProgress(save, next) : save;
+    set({ save: nextSave, shift: next });
     if (next.energy?.remaining === 0) { checkpoint(); void get().close(); }
     return true;
   }
@@ -195,11 +198,28 @@ export const useGame = create<State>((set, get) => {
       const restored = get().shift;
       if (restored?.energy?.rest || restored?.energy?.remaining === 0) await get().close();
     },
-    create(character) {
-      const save = newGame(character, get().save?.initialLimits);
-      const attendance = get().save?.attendance;
+    create(character, food = defaultFood) {
+      const { save: previous, shift } = get();
+      const progress = previous ? carryFoodProgress(previous, shift) : undefined;
+      const save = newGame(character, previous?.initialLimits, food, progress);
+      const attendance = previous?.attendance;
       if (save && attendance) save.attendance = attendance;
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
+    },
+    async dismissFoodUnlocks() {
+      const { save, shift, busy, titles } = get();
+      const progress = save?.foodProgress;
+      if (busy || !save || !progress?.pending.length) return;
+      const next = { ...save, foodProgress: { ...progress, pending: [] } };
+      set({ busy: true, error: null });
+      try {
+        await write(encodeGame(next, titles, shift ?? undefined));
+        set({ save: next });
+      } catch {
+        set({ error: '음식 해금 알림을 저장하지 못했습니다.' });
+      } finally {
+        set({ busy: false });
+      }
     },
     develop: (expected, stat) => update(save => save === expected ? develop(save, stat) : save),
     buyItem: id => update(save => buyItem(save, id)),

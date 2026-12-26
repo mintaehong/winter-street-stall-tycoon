@@ -1,8 +1,9 @@
 import { energyRules as rule } from '../config/balance';
 import { discounted } from '../config/items';
 import { fameEnabled } from '../config/fame';
+import { fishSales, runFishSales } from './foods';
 import { balance, ingredientKeys, type Flavor, type Ingredient } from '../config/balance';
-import { basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
+import { batterFor, fillingFor, basicRecipes, productRecipes, progression, recipeIds, recipes, titles, titleTargets, type TitleId } from '../config/progression';
 import type { Career, FlavorMap, RecipeMetrics, RecipeProgress, Save, Shift, TitleCollection } from '../types/game';
 
 export const recipeState = (save: Save): RecipeProgress => save.recipes ?? {
@@ -25,7 +26,7 @@ export function menuIssue(save: Save, ids: readonly Flavor[] = recipeState(save)
   if (ids.length > limit) return `제조 실력 ${save.currentStats.cooking}에서는 ${limit}종까지 판매할 수 있어요. ${ids.length - limit}종을 빼 주세요.`;
   if (new Set(ids).size !== ids.length) return '같은 메뉴를 두 번 선택할 수 없어요.';
   const { unlocked } = recipeState(save);
-  if (ids.some(id => !unlocked.includes(id) || !recipeIds.includes(id))) return '보유한 레시피만 판매할 수 있어요.';
+  if (ids.some(id => !unlocked.includes(id) || !recipeIds.includes(id) || !save.equipment.some(e => e.foodId === recipes[id].product))) return '보유한 레시피만 판매할 수 있어요.';
   return null;
 }
 
@@ -38,10 +39,14 @@ export function editMenuSlot(save: Save, draft: Flavor[], index: number, id: Fla
   next[index] = id;
   return menuIssue(save, next) ? draft : next;
 }
-export const ingredientAllowed = (save: Save, ingredient: Ingredient) => ingredient === 'batter' || recipeState(save).unlocked.includes(ingredient);
+export function materialsFor(ids: Flavor[]): Ingredient[] {
+  return [...new Set<Ingredient>([...ids.map(batterFor), ...ids.map(fillingFor)])];
+}
+export const ingredientAllowed = (save: Save, ingredient: Ingredient) => materialsFor(recipeState(save).unlocked).includes(ingredient);
 export const recipeName = (items: FlavorMap<number>, singleUnit = false) => {
   const ordered = recipeIds.filter(id => (items[id] ?? 0) > 0);
-  return ordered.map(id => recipes[id].short + ' ' + items[id] + (ordered.length === 1 && singleUnit ? '개' : '')).join(' + ');
+  const showFood = ordered.some(id => recipes[id].product === 'gukhwappang');
+  return ordered.map(id => (showFood ? recipes[id].name : recipes[id].short) + ' ' + items[id] + (ordered.length === 1 && singleUnit ? '개' : '')).join(' + ');
 };
 export const pieceCount = (items: FlavorMap<number>) => recipeIds.reduce((sum, id) => sum + (items[id] ?? 0), 0);
 export const recipeCounts = <T>(ids: readonly Flavor[], value: (id: Flavor) => T, zero: T): FlavorMap<T> => ({
@@ -54,30 +59,44 @@ export function recordRecipe(metrics: RecipeProgress['metrics'] | undefined, id:
   return { ...metrics, [id]: next };
 }
 
-export function masteryProgress(save: Save, metric: 'sold' | 'best' | 'made', shift?: Shift) {
+export function masteryProgress(save: Save, metric: 'sold' | 'best' | 'made' | 'owner' | 'hidden', shift?: Shift, product = 'fish') {
+  if (metric === 'owner') return save.history.reduce((sum, day) => sum + (day.flowerMade ?? 0), 0) + (shift?.stats.flowerMade ?? 0);
+  if (metric === 'hidden') return 0;
+  if (product === 'gukhwappang') {
+    const count = (metrics: Shift['recipeMetrics']) => productRecipes(product).reduce((sum, id) => sum + (metrics?.[id]?.sold ?? 0), 0);
+    return count(recipeState(save).metrics) + count(shift?.recipeMetrics);
+  }
   if (metric === 'made') {
     const made = (metrics: Shift['recipeMetrics']) =>
-      Object.values(metrics ?? {}).reduce((sum, row) => sum + row.made, 0);
+      productRecipes('fish').reduce((sum, id) => sum + (metrics?.[id]?.made ?? 0), 0);
     return made(recipeState(save).metrics) + made(shift?.recipeMetrics);
   }
-  if (metric === 'sold') return save.totalSold + (shift?.stats.sold ?? 0);
-  return careerState(save).bestMade + Object.values(shift?.recipeMetrics ?? {}).reduce((sum, row) => sum + row.best, 0);
+  if (metric === 'sold') return runFishSales(save) + (shift ? fishSales(shift.stats) : 0);
+  return careerState(save).bestMade + productRecipes('fish').reduce((sum, id) => sum + (shift?.recipeMetrics?.[id]?.best ?? 0), 0);
 }
 
 export function pendingMastery(save: Save, shift?: Shift) {
   const state = recipeState(save);
-  return productRecipes(save.productId ?? 'fish').filter(id => {
+  const pending = recipeIds.filter(id => {
     const rule = recipes[id].unlock;
-    return rule.kind === 'mastery' && !state.unlocked.includes(id) && (
-      masteryProgress(save, rule.metric, shift) >= rule.count ||
-      ('alternativeMade' in rule && masteryProgress(save, 'made', shift) >= rule.alternativeMade));
+    return save.equipment.some(e => e.foodId === recipes[id].product) && rule.kind === 'mastery' &&
+      rule.metric !== 'hidden' && !state.unlocked.includes(id) && (
+        masteryProgress(save, rule.metric, shift, recipes[id].product) >= rule.count ||
+        ('alternativeMade' in rule && masteryProgress(save, 'made', shift) >= rule.alternativeMade));
   });
+  const today = shift?.stats ?? save.history.at(-1);
+  const made = today?.flowerMade ?? 0;
+  const failed = today?.flowerFailed ?? 0;
+  if (!state.unlocked.includes('yakgwa') && made >= recipes.yakgwa.unlock.count && failed <= (made + failed) * balance.flower.hiddenFailureLimit &&
+      productRecipes('gukhwappang').every(id => id === 'yakgwa' || state.unlocked.includes(id) || pending.includes(id)))
+    pending.push('yakgwa');
+  return pending;
 }
 
 export function purchaseRecipe(save: Save, id: Flavor, ad = false): Save {
   const state = recipeState(save);
   const rule = recipes[id].unlock;
-  if (save.phase !== 'prep' || recipes[id].product !== (save.productId ?? 'fish') || rule.kind !== 'purchase') return save;
+  if (save.phase !== 'prep' || !save.equipment.some(e => e.foodId === recipes[id].product) || rule.kind !== 'purchase') return save;
   const cost = ad ? discounted(rule.cost, 'recipe') : rule.cost;
   if (state.unlocked.includes(id) || save.cash < cost) return save;
   return { ...save, cash: save.cash - cost,
@@ -90,9 +109,9 @@ export type RecipeEvent = { id: 'grandmotherRecipe'; affinity: number } | { id: 
 // Future event producers call this only after the corresponding event completes.
 export function completeRecipeEvent(save: Save, event: RecipeEvent): Save {
   const state = recipeState(save);
-  if (state.events.includes(event.id) ||
+  if (!save.equipment.some(e => e.foodId === 'fish') || state.events.includes(event.id) ||
     (event.id === 'grandmotherRecipe' ? !(event.affinity >= progression.grandmotherAffinity) : !event.qualified)) return save;
-  const unlocked = productRecipes(save.productId ?? 'fish').filter(id => {
+  const unlocked = productRecipes('fish').filter(id => {
     const rule = recipes[id].unlock;
     return rule.kind === 'event' && rule.event === event.id && !state.unlocked.includes(id);
   });
@@ -139,7 +158,7 @@ export function earnedTitles(save: Save): TitleId[] {
   if (career.initialStats.looks === 10 && save.event?.kind === 'boom') unlocked.push('marketing');
   if ((save.positiveStreak ?? 0) >= titleTargets.positiveEvents) unlocked.push('goodLuck');
   if (fameEnabled && !save.hasRelocated && save.fame.peak >= titleTargets.recognition) unlocked.push('wordOfMouth');
-  if (save.totalSold >= 1) unlocked.push('firstSale');
+  if (masteryProgress(save, 'sold') >= 1) unlocked.push('firstSale');
   const closingCooking = save.phase !== 'prep' && last?.day === save.day
     ? last.naturalGrowth?.find(roll => roll.stat === 'cooking')?.before : undefined;
   if (career.initialStats.cooking === 1 && (closingCooking ?? save.currentStats.cooking) >= 10) unlocked.push('goldenHands');

@@ -50,7 +50,7 @@ function ForecastDiagnostics({ save }: { save: Save }) {
   const growth = influx(save);
   return <View style={{ gap: 4 }}>
     <Note>현재 회차 예상 영업 · 수요 / 판매</Note>
-    {active.map(id => <Note key={id}>{recipes[id].short} · {f.demandByFlavor[id] ?? 0} / {f.soldByFlavor[id] ?? 0}개</Note>)}
+    {active.map(id => <Note key={id}>{(recipes[id].product === "fish" ? recipes[id].short : recipes[id].name)} · {f.demandByFlavor[id] ?? 0} / {f.soldByFlavor[id] ?? 0}개</Note>)}
     <Note>묶음 {Math.round(f.bundleChance * 100)}% · 개별 {Math.round(f.individualChance * 100)}% · 예상 할인 {won(f.discount)}</Note>
     <Note>영업 {durationLabel(shiftDuration(save.schedule))} · 기구 {save.equipment.length}대 · 동시 {slots}개 · 필요 {Math.ceil(demand / slots)}회</Note>
     <Note>대기 {limits.maxQueueSize}명 · 보관 {limits.storageMultiplier * baseStorageKg}kg</Note>

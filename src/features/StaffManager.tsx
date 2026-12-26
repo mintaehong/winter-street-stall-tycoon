@@ -104,8 +104,8 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
   }, [hired]);
 
   async function hire() {
-    const equipment = free.at(-1);
-    const menu = menus[0];
+    const equipment = free.findLast(item => menus.some(id => recipes[id].product === item.foodId));
+    const menu = menus.find(id => recipes[id].product === equipment?.foodId);
     if (!canHire || !equipment || !menu) return;
     setHired(undefined);
     if (await staff([...team, { equipmentId: equipment.id, menu }])) setHired(team.length + 1);
@@ -162,7 +162,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                 </View>
                 <View style={[s.fields, { paddingVertical: small ? 1 : 3 }]}>
                   <Action title={worker.off ? '당일 미근무' : (worker.shiftOpen ?? save.schedule.open) + '시~' + (worker.shiftClose ?? save.schedule.close) + '시 · ' + ((worker.shiftClose ?? save.schedule.close) - (worker.shiftOpen ?? save.schedule.open)) + '시간'} disabled={managerBusy} onPress={() => pick({ index, field: 'shift' })} />
-                  <Action label="담당 조리기구" title={'붕어빵 틀 ' + position} size={font} height={fieldHeight}
+                  <Action label="담당 조리기구" title={(recipes[worker.menu].product === 'fish' ? '붕어빵 틀 ' : '국화빵 틀 ') + position} size={font} height={fieldHeight}
                     disabled={managerBusy} onPress={() => pick({ index, field: 'equipment' })} />
                   <Action label={inactive ? '판매 제외 · 제조 중단(급여 지급)' : '담당 메뉴'} danger={inactive}
                     title={recipes[worker.menu].short} icon={food(worker.menu)} size={font} height={fieldHeight}
@@ -211,7 +211,7 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
               <CloseButton onPress={dismiss} />
             </View>
             <ScrollView style={{ flexShrink: 1 }}>
-              {picker.field === 'menu' ? menus.map(menu =>
+              {picker.field === 'menu' ? menus.filter(id => recipes[id].product === recipes[selected.menu].product).map(menu =>
                 <Action key={menu} title={recipes[menu].name} icon={food(menu)} selected={selected.menu === menu}
                   disabled={busy} onPress={() => {
                     void staff(team.map(w => w === selected ? { ...w, menu } : w));
@@ -219,9 +219,12 @@ export function StaffManager({ save, close }: { save: Save; close: () => void })
                   }} />) : save.equipment.map(item => {
                 const current = item.id === selected.equipmentId;
                 const taken = !current && !free.includes(item);
-                return <Action key={item.id} title={'붕어빵 틀 ' + item.position + (taken ? ' · 다른 직원 담당 중' : '')}
-                  selected={current} disabled={busy || taken} onPress={() => {
-                    void staff(team.map(w => w === selected ? { ...w, equipmentId: item.id } : w));
+                const menu = recipes[selected.menu].product === item.foodId ? selected.menu
+                  : menus.find(id => recipes[id].product === item.foodId);
+                return <Action key={item.id} title={(item.foodId === 'fish' ? '붕어빵 틀 ' : '국화빵 틀 ') + item.position + (taken ? ' · 다른 직원 담당 중' : '')}
+                  selected={current} disabled={busy || taken || !menu} onPress={() => {
+                    if (!menu) return;
+                    void staff(team.map(w => w === selected ? { ...w, menu, equipmentId: item.id } : w));
                     pick(undefined);
                   }} />;
               })}

@@ -4,7 +4,7 @@ import type { News } from '../engine/news';
 
 export function newsText({ event: e, effect, result }: News) {
   const title = events[e.kind].name;
-  const item = 'ingredient' in e ? e.ingredient === 'batter' ? '반죽' : recipes[e.ingredient].ingredient : '';
+  const item = 'ingredient' in e ? e.ingredient === 'flowerBatter' ? '국화빵 반죽' : e.ingredient === 'batter' ? '반죽' : recipes[e.ingredient].ingredient : '';
   const description = {
     boom: 'SNS에서 붕어빵이 화제가 됐어요!',
     trend: e.kind === 'trend' ? recipes[e.flavor].name + '의 인기가 높아졌어요. 판매 메뉴에 편성하면 주문에 반영돼요.' : '',

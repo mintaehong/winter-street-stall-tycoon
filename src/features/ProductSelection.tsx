@@ -1,25 +1,30 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
-import { balance, products } from '../config/balance';
-import { defaultRecipes, recipes } from '../config/progression';
+import { flowerGrill, grill } from '../config/equipment';
+import { foodIds, foods, type FoodId } from '../config/foods';
+import { canSelectFood, isFoodUnlocked, type FoodProgress } from '../engine/foods';
+import { basicRecipes, recipes } from '../config/progression';
 
-const food = {
-  붕어빵: art.product_bungeoppang, 타코야끼: art.product_takoyaki, 국화빵: art.product_gukhwappang,
-  오뎅: art.product_eomuk, 호떡: art.product_hotteok, 군고구마: art.product_roasted_sweet_potato,
+const foodArt: Record<FoodId, number> = {
+  fish: art.product_bungeoppang, takoyaki: art.product_takoyaki, gukhwappang: art.product_gukhwappang,
+  eomuk: art.product_eomuk, hotteok: art.product_hotteok, roastedSweetPotato: art.product_roasted_sweet_potato,
 };
-const details = [
-  ['기본 조리기구', '붕어빵 틀 1대'],
-  ['기본 메뉴', defaultRecipes.map(id => recipes[id].short).join(', ')],
-  ['동시 제조', balance.fish.slotCount + '개'],
-];
+function details(id: FoodId) {
+  return [
+    ['기본 조리기구', foods[id].name + ' 틀 1대'],
+    ['기본 메뉴', basicRecipes(id).map(id => recipes[id].short).join(', ')],
+    ['동시 제조', (id === 'fish' ? grill.slots : flowerGrill.slots) + '개'],
+  ];
+}
 
 type Props = {
-  selected: boolean;
+  selected?: FoodId;
+  progress?: FoodProgress;
   busy: boolean;
   error: string | null;
   onBack: () => void;
-  onSelect: () => void;
+  onSelect: (id: FoodId) => void;
   onStart: () => void;
 };
 
@@ -29,7 +34,7 @@ function Frame({ source }: { source: number }) {
   </View>;
 }
 
-export function ProductSelection({ selected, busy, error, onBack, onSelect, onStart }: Props) {
+export function ProductSelection({ selected, progress, busy, error, onBack, onSelect, onStart }: Props) {
   const screen = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const margin = Math.max(inset.left, inset.right, screen.width >= 800 ? 26 : 12);
@@ -40,27 +45,33 @@ export function ProductSelection({ selected, busy, error, onBack, onSelect, onSt
   const side = Math.max(202, Math.round(width * 0.395));
   const grid = width - side - 13;
   const tiny = grid < 295;
-  const disabled = busy || !selected;
-  const label = selected ? '붕어빵 장사 시작하기' : '상품을 선택해 주세요';
+  const disabled = busy || !selected || !canSelectFood(selected, progress);
+  const label = selected ? foods[selected].name + ' 장사 시작하기' : '상품을 선택해 주세요';
 
-  function card(product: typeof products[number]) {
-    const planned = product !== '붕어빵';
-    const checked = !planned && selected;
-    return <Pressable key={product} accessibilityRole="button" accessibilityState={{ selected: checked }}
-      accessibilityLabel={product + (planned ? ' 개발 예정' : '')} disabled={planned || busy}
-      onPress={onSelect} style={s.card}>
+  function card(id: FoodId) {
+    const food = foods[id];
+    const available = canSelectFood(id, progress);
+    const unlocked = isFoodUnlocked(id, progress);
+    const checked = available && selected === id;
+    const status = unlocked ? '해금 · 개발 예정' : '미해금';
+    return <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: checked }}
+      accessibilityLabel={[food.name, !available && status, !unlocked && food.unlock?.description].filter(Boolean).join(' · ')}
+      disabled={!available || busy} onPress={() => onSelect(id)} style={s.card}>
       {({ pressed }) => <>
-        <Frame source={planned ? art.product_card_unavailable : pressed ? art.product_card_pressed :
+        <Frame source={!available ? art.product_card_unavailable : pressed ? art.product_card_pressed :
           checked ? art.product_card_selected : art.product_card_default} />
-        <Image source={food[product]} resizeMode="contain"
-          style={{ flex: 1, height: 0, width: '100%', marginTop: planned ? 18 : 9 }} />
+        <Image source={foodArt[id]} resizeMode="contain"
+          style={{ flex: 1, height: 0, width: '100%', marginTop: !available ? 18 : 9 }} />
         <View style={[s.center, { height: compact ? 24 : 26 }]}>
           <Frame source={art.product_name_plate} />
-          <Text style={[s.bold, { fontSize: compact ? 13 : 17 }]}>{product}</Text>
+          <Text style={[s.bold, { fontSize: compact ? 13 : 17 }]}>{food.name}</Text>
         </View>
-        {planned && <View style={[s.center, s.tag, { width: compact ? 66 : 78 }]}>
+        {!unlocked && <Text numberOfLines={2} adjustsFontSizeToFit style={[s.body, { textAlign: 'center', fontSize: 10 }]}>
+          {food.unlock?.description}
+        </Text>}
+        {!available && <View style={[s.center, s.tag, { width: unlocked ? 86 : 56 }]}>
           <Frame source={art.product_unavailable_tag} />
-          <Text style={[s.white, { fontSize: compact ? 10 : 11 }]}>개발 예정</Text>
+          <Text style={[s.white, { fontSize: compact ? 10 : 11 }]}>{status}</Text>
         </View>}
         {checked && <Image source={art.product_selected} style={s.check} />}
       </>}
@@ -85,7 +96,7 @@ export function ProductSelection({ selected, busy, error, onBack, onSelect, onSt
         <ScrollView horizontal scrollEnabled={tiny} style={{ width: grid, marginBottom: compact ? 2 : 10 }}
           contentContainerStyle={{ width: Math.max(295, grid), flexDirection: 'column', gap }}>
           {[0, 3].map(start => <View key={start} style={{ flex: 1, flexDirection: 'row', gap }}>
-            {products.slice(start, start + 3).map(card)}
+            {foodIds.slice(start, start + 3).map(card)}
           </View>)}
         </ScrollView>
         <View style={{ width: side, gap: compact ? 7 : 20 }}>
@@ -93,18 +104,18 @@ export function ProductSelection({ selected, busy, error, onBack, onSelect, onSt
             <Frame source={art.product_detail_frame} />
             {!selected ? <View style={[s.center, { flex: 1, gap: 10 }]}>
               <Text style={[s.bold, { fontSize: compact ? 13 : 19 }]}>주력 상품을 선택해 주세요</Text>
-              <Text style={[s.body, { fontSize: compact ? 11 : 14 }]}>현재 붕어빵을 선택할 수 있어요.</Text>
+              <Text style={[s.body, { fontSize: compact ? 11 : 14 }]}>해금된 음식을 선택할 수 있어요.</Text>
             </View> : <>
               <View style={[s.row, { flex: 1, gap: 5 }]}>
-                <Image source={food.붕어빵} resizeMode="contain" style={{ width: '42%', height: '100%' }} />
+                <Image source={foodArt[selected]} resizeMode="contain" style={{ width: '42%', height: '100%' }} />
                 <View style={{ flex: 1, gap: 5 }}>
-                  <Text style={[s.bold, { fontSize: compact ? 17 : 23 }]}>붕어빵</Text>
+                  <Text style={[s.bold, { fontSize: compact ? 17 : 23 }]}>{foods[selected].name}</Text>
                   <Text style={[s.body, { fontSize: compact ? 11 : 14 }]}>
                     {compact ? '겨울 골목의 따뜻한 대표 간식!' : '겨울 골목의 대표 간식!\n노릇한 빵과 달콤한 속.'}
                   </Text>
                 </View>
               </View>
-              {details.map(([title, value]) => <View key={title} style={[s.row, s.detail, { height: compact ? 26 : 32 }]}>
+              {details(selected).map(([title, value]) => <View key={title} style={[s.row, s.detail, { height: compact ? 26 : 32 }]}>
                 <Text style={[s.bold, { fontSize: compact ? 11 : 14 }]}>{title}</Text>
                 <Text style={[s.bold, { fontSize: compact ? 11 : 14 }]}>{value}</Text>
               </View>)}

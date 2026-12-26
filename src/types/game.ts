@@ -3,10 +3,10 @@ import type { TitleId, Unlock } from '../config/progression';
 
 export type Character = { owner: string; shop: string; stats: Stats };
 export type FlavorMap<T> = { beans: T; cream: T } & Partial<Record<Flavor, T>>;
-export type Ingredients = { batter: number; beans: number } & Partial<Record<Flavor, number>>;
+export type Ingredients = { batter: number; flowerBatter?: number; beans: number } & Partial<Record<Flavor, number>>;
 export type IngredientOrder = Partial<Record<Ingredient, number>>;
 export type IngredientLot = { quantity: number; value: number; usableThrough: number };
-export type IngredientLots = { batter: IngredientLot[] } & FlavorMap<IngredientLot[]>;
+export type IngredientLots = { batter: IngredientLot[]; flowerBatter?: IngredientLot[] } & FlavorMap<IngredientLot[]>;
 export type ExpiredIngredients = { quantities: Ingredients; cost: number };
 export type Bundle = FlavorMap<number> & { pricePercent: number };
 export type Schedule = {
@@ -20,7 +20,7 @@ export type Traffic = {
   peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
 };
 export type DayStats = {
-  ownerMade?: number; ownerFailed?: number;
+  flowerMade?: number; flowerFailed?: number; ownerMade?: number; ownerFailed?: number;
   qualityCount?: number; qualitySum?: number;
   traffic?: Traffic;
   revenue: number; sold: number; ingredientCost: number; waste: number;
@@ -84,6 +84,7 @@ export type Worker = Employee & { startMs?: number; endMs?: number; pay?: number
   events: { index: number; at: number }[];
 };
 export type Save = {
+  foodProgress?: import('../engine/foods').FoodProgress;
   energy?: { remaining: number; anchor: number };
   support?: import('../engine/items').Support;
   attendance?: import('../engine/items').Attendance;
@@ -98,8 +99,8 @@ export type Save = {
   initialLimits?: Stats;
   initialLimitAwards?: Partial<Record<Stat, number>>;
   growthLimits?: Stats; growthCounts?: Stats;
-  version: 1; character: Character; currentStats: Stats; product: '붕어빵';
-  productId?: string;
+  version: 1; character: Character; currentStats: Stats; product: '붕어빵' | '국화빵';
+  productId?: import('../config/foods').FoodId;
   day: number; year: number; cash: number; ingredients: Ingredients; schedule: Schedule;
   totalRevenue: number; totalSold: number; history: Result[]; phase: 'prep' | 'settlement' | 'yearComplete' | 'runComplete';
   endReason?: 'survived' | 'bankrupt';
@@ -129,7 +130,7 @@ export type Slot = (
   | { phase: 'empty' | 'batter' | 'burnt' }
   | { phase: 'filled'; flavor: Flavor }
   | { phase: 'cook' | 'flipped'; flavor: Flavor; since: number; quality: number }
-) & { ownerOnly?: boolean; equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
+) & { flower?: boolean; ownerOnly?: boolean; equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
 export type Customer = {
   influencer?: boolean;
   id: number; type: CustomerType; quantity: number; items: FlavorMap<number>;
@@ -147,6 +148,7 @@ export type Shift = {
   ingredientLots: IngredientLots;
   food: FlavorMap<number[]>;
   foodCosts?: FlavorMap<number[]>;
+  flowerOrders?: boolean;
   soldIngredientCost?: number; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
   completed?: (Customer & { paid: number; referenceTotal?: number; bundleDiscount?: number; at: number; outcome: 'sold' | 'timeout' })[];

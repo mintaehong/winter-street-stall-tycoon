@@ -1,18 +1,23 @@
+import { defaultFood, type FoodId } from './foods';
 import { balance } from './balance';
 
 export const grill = {
-  type: 'bungeoppang_grill', name: '붕어빵 틀', price: 50_000, category: 'fish',
+  type: 'bungeoppang_grill', foodId: defaultFood, name: '붕어빵 틀', price: 50_000, category: 'fish',
   slots: balance.fish.slotCount, rule: 'twoSides', space: 1, asset: 'griddle',
 } as const;
 
-export const equipmentTypes = { [grill.type]: grill };
+export const flowerGrill = {
+  ...grill, type: 'gukhwappang_grill', foodId: 'gukhwappang', name: '국화빵 틀', price: 70_000, slots: 10,
+  category: 'gukhwappang',
+} as const;
+export const equipmentTypes = { [grill.type]: grill, [flowerGrill.type]: flowerGrill };
 export type Equipment = {
-  id: string; type: keyof typeof equipmentTypes; position: number; day: number; price: number;
+  id: string; type: keyof typeof equipmentTypes; foodId: FoodId; position: number; day: number; price: number;
   transaction?: string; upgrade?: number; employeeId?: string;
 };
 
-export const starter = (): Equipment => ({
-  id: 'starter', type: grill.type, position: 1, day: 1, price: balance.finance.machine,
+export const starter = (device: typeof grill | typeof flowerGrill = grill): Equipment => ({
+  id: 'starter', type: device.type, foodId: device.foodId, position: 1, day: 1, price: device.price,
 });
 
 export const usedSpace = (items: Equipment[]) =>
@@ -20,5 +25,5 @@ export const usedSpace = (items: Equipment[]) =>
 
 export const slotLayout = (items: Equipment[]) => items.flatMap(item =>
   Array.from({ length: equipmentTypes[item.type].slots }, (_, i) => ({
-    equipmentId: item.id, slotId: item.id + '/' + (i + 1),
+    equipmentId: item.id, ...(item.foodId === 'gukhwappang' ? { flower: true } : {}), slotId: item.id + '/' + (i + 1),
   })));

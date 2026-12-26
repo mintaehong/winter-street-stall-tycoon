@@ -4,7 +4,7 @@ import { beginEnergy, rates } from '../engine/energy';
 import { growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
 import { awardInitialLimits, normalizeInitialLimits } from '../engine/character';
 import { restoreNews } from '../engine/news';
-import { recipeIds } from '../config/progression';
+import { recipes, recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
 import { recipeState, pendingMastery } from '../engine/progression';
 import { stages } from '../config/fame';
@@ -12,7 +12,9 @@ import { initialFame } from '../engine/fame';
 import { completedDays, operatingYear, settlementPhase, totalOperatingDays } from '../engine/calendar';
 import type { Save, Shift, TitleCollection } from '../types/game';
 
-import { starter, slotLayout } from '../config/equipment';
+import { defaultFood } from '../config/foods';
+import { checkFoodProgress } from '../engine/foods';
+import { equipmentTypes, starter, slotLayout, usedSpace } from '../config/equipment';
 import { legacyStalls, stallAt } from '../config/stalls';
 
 type StoredGame = { schema: 3; save: Save | null; titles: TitleCollection; shift?: Shift };
@@ -79,15 +81,18 @@ export function decodeGame(raw: string | null): StoredGame {
       !Number.isInteger(shift.nextArrivalIndex) || shift.nextArrivalIndex < 0 || shift.nextArrivalIndex > shift.arrivals.length)) {
     throw new Error('Invalid shift checkpoint');
   }
-  const equipment = save.equipment ?? [starter()];
-  if (!Array.isArray(equipment) || !equipment.length || equipment.length > stallAt(save.stallLevel ?? 1).maxCookingEquipment ||
-      equipment.some((item, i) => item.position !== i + 1 || !item.id) ||
-      new Set(equipment.map(item => item.id)).size !== equipment.length) throw new Error('Invalid installation');
+  const storedEquipment = save.equipment ?? [starter()];
+  if (!Array.isArray(storedEquipment) || !storedEquipment.length || storedEquipment.some((item, i) =>
+    item.position !== i + 1 || !item.id || !Object.prototype.hasOwnProperty.call(equipmentTypes, item.type) ||
+    (item.foodId !== undefined && item.foodId !== equipmentTypes[item.type].foodId)) ||
+    new Set(storedEquipment.map(item => item.id)).size !== storedEquipment.length ||
+    usedSpace(storedEquipment) > stallAt(save.stallLevel ?? 1).maxCookingEquipment) throw new Error('Invalid installation');
+  const equipment = storedEquipment.map(item => ({ ...item, foodId: equipmentTypes[item.type].foodId }));
   const team = save.employees ?? [];
   if (!Array.isArray(team) || team.length >= equipment.length ||
       team.length > stallAt(save.stallLevel ?? 1).maxEmployees ||
       new Set(team.map(e => e.equipmentId)).size !== team.length ||
-      team.some(e => !validShiftHours(e) || !equipment.some(item => item.id === e.equipmentId) || !recipeIds.includes(e.menu)))
+      team.some(e => !validShiftHours(e) || !equipment.some(item => item.id === e.equipmentId && item.foodId === recipes[e.menu]?.product) || !recipeIds.includes(e.menu)))
     throw new Error('Invalid staff assignment');
   if (shift) {
     shift.energy ??= beginEnergy(save);
@@ -136,17 +141,17 @@ export function decodeGame(raw: string | null): StoredGame {
     });
   }
   // Grant the new alternative from completed production, never replay a past settlement.
-  if (!ended && pendingMastery(save).includes('creamCheese')) {
+  if (!ended && pendingMastery({ ...save, equipment }).includes('creamCheese')) {
     const recipes = recipeState(save);
     save.recipes = { ...recipes, unlocked: [...recipes.unlocked, 'creamCheese'] };
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: syncDevelopment(restoreNews({ ...save, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
+    save: checkFoodProgress(syncDevelopment(restoreNews({ ...save, productId: save.productId ?? defaultFood, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),
-      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) })),
+      ...(bankrupt ? { bankruptcyDay: save.bankruptcyDay ?? day } : {}) })), shift),
     ...(shift ? { shift } : {}),
   };
 }

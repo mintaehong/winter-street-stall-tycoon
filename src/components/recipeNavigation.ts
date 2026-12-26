@@ -1,4 +1,5 @@
-export const recipeIcons = {
+import { flowerProducts } from './flowerArt';
+const icons = {
   beans: require('../../assets/pocha/recipes/navigation/bungeoppang_red_bean_cut_trimmed.png'),
   cream: require('../../assets/pocha/recipes/navigation/bungeoppang_custard_cut_trimmed.png'),
   chocolate: require('../../assets/pocha/recipes/navigation/bungeoppang_chocolate_cut_trimmed.png'),
@@ -14,6 +15,10 @@ export const recipeIcons = {
   sparkles: require('../../assets/pocha/recipes/navigation/recipe_sparkles_trimmed.png'),
   alert: require('../../assets/pocha/recipes/navigation/recipe_warning_icon_trimmed.png'),
   section: require('../../assets/pocha/recipes/navigation/recipe_section_title_168x30.png'),
+};
+
+export const recipeIcons = {
+  ...icons, ...flowerProducts,
 };
 
 export const wideRecipeUI = {

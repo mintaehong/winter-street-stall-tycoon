@@ -6,4 +6,4 @@ export const packages = {
   beans: require('../../assets/pocha/ingredients/red_bean_3kg.png'),
   cream: require('../../assets/pocha/ingredients/custard_1kg.png'),
 };
-export const packageImage = (id: Ingredient) => id === 'batter' || id === 'beans' || id === 'cream' ? packages[id] : recipeArt(id)?.pack;
+export const packageImage = (id: Ingredient) => id === 'flowerBatter' ? packages.batter : id === 'batter' || id === 'beans' || id === 'cream' ? packages[id] : recipeArt(id)?.pack;

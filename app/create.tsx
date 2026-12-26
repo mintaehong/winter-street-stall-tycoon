@@ -6,6 +6,7 @@ import { landscapeArt as art } from '../src/components/landscapeArt';
 import { time, won } from '../src/components/ui';
 import { balance, defaultInitialLimits, defaultStats, statKeys, statLabels, type Stat } from '../src/config/balance';
 import { hours, startingCapital, randomStats, remaining, validCharacter } from '../src/engine/character';
+import type { FoodId } from '../src/config/foods';
 import { ProductSelection } from '../src/features/ProductSelection';
 import { useGame } from '../src/stores/game';
 
@@ -20,7 +21,7 @@ export default function Create() {
   const [shop, setShop] = useState('');
   const [stats, setStats] = useState(defaultStats);
   const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState(false);
+  const [selected, setSelected] = useState<FoodId>();
   const { create, busy, error, save } = useGame();
   const limits = save?.initialLimits ?? defaultInitialLimits;
   const left = remaining(stats);
@@ -35,7 +36,7 @@ export default function Create() {
     });
   }
   async function finish() {
-    if (selected && await create(character)) router.dismissTo('/game');
+    if (selected && await create(character, selected)) router.dismissTo('/game');
   }
 
   const inset = useSafeAreaInsets();
@@ -53,8 +54,8 @@ export default function Create() {
   const schedule = time(available.open * 60) + '~' + time(available.close * 60);
   const valid = validCharacter(character, limits);
 
-  if (selecting) return <ProductSelection selected={selected} busy={busy} error={error}
-    onBack={() => setSelecting(false)} onSelect={() => setSelected(true)} onStart={finish} />;
+  if (selecting) return <ProductSelection selected={selected} progress={save?.foodProgress} busy={busy} error={error}
+    onBack={() => setSelecting(false)} onSelect={setSelected} onStart={finish} />;
 
   function nameField(label: string, value: string, change: (name: string) => void) {
     const truncate = editing !== label && !!value;

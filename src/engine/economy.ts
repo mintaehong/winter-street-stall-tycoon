@@ -1,30 +1,38 @@
+import { basicRecipes } from '../config/progression';
 import { discounted } from '../config/items';
 import { wage } from './staff';
 import { staffEnabled } from '../config/staff';
-import { grill, usedSpace } from '../config/equipment';
+import { isFoodUnlocked } from './foods';
+import { grill, equipmentTypes, usedSpace } from '../config/equipment';
 import { recentBusiness } from './report';
 import { balance } from '../config/balance';
 import type { DailyMandatoryExpenses, ExpensePayment, Save } from '../types/game';
 import { operatingYear, winterDay, totalOperatingDays } from './calendar';
 import { stalls, stallAt, type StallLevel } from '../config/stalls';
-import { titleEffect } from './progression';
+import { recipeState, titleEffect } from './progression';
 
-export function equipmentQuote(save: Save) {
+export function equipmentQuote(save: Save, type: keyof typeof equipmentTypes = grill.type) {
+  const device = equipmentTypes[type];
   const position = usedSpace(save.equipment) + 1;
-  return { position, transaction: [save.runId, save.day, grill.type, position, grill.price].join('/') };
+  return { type, position, transaction: [save.runId, save.day, type, position, device.price].join('/') };
 }
 
 export function installGrill(save: Save, request: ReturnType<typeof equipmentQuote>, ad = false): Save {
+  const grill = equipmentTypes[request.type ?? "bungeoppang_grill"];
+  if (!grill) return save;
   const price = ad ? discounted(grill.price, 'equipment') : grill.price;
-  const { position, transaction } = equipmentQuote(save);
+  const { position, transaction } = equipmentQuote(save, grill.type);
   if (save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays ||
-      save.history.some(row => row.day === save.day) || !(save.cash >= price) ||
+      save.history.some(row => row.day === save.day) || !isFoodUnlocked(grill.foodId, save.foodProgress) || !(save.cash >= price) ||
       position + grill.space - 1 > stallAt(save.stallLevel).maxCookingEquipment ||
       position !== request.position || transaction !== request.transaction ||
       save.equipment.some(item => item.position === position || item.transaction === transaction)) return save;
   const spending = save.prepSpending;
-  const item = { id: 'grill-' + position, type: grill.type, position, transaction, day: save.day, price };
-  return { ...save, cash: save.cash - item.price, equipment: [...save.equipment, item],
+  const item = { id: 'grill-' + position, type: grill.type, foodId: grill.foodId, position, transaction, day: save.day, price };
+  const state = recipeState(save);
+  const recipes = save.equipment.some(e => e.foodId === grill.foodId) ? save.recipes
+    : { ...state, unlocked: [...state.unlocked, ...basicRecipes(grill.foodId)] };
+  return { ...save, recipes, cash: save.cash - item.price, equipment: [...save.equipment, item],
     prepSpending: { ...spending, investment: (spending?.investment ?? 0) + item.price,
       equipment: (spending?.equipment ?? 0) + item.price } };
 }

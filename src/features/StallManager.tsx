@@ -7,12 +7,13 @@ import { recentBusiness } from '../engine/report';
 import { fameEnabled, stages } from '../config/fame';
 import { stageAt, influx } from '../engine/fame';
 import { Image, Modal, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { won } from '../components/ui';
 import { baseStorageKg, stallAt, stalls, type StallLevel } from '../config/stalls';
-import { equipmentTypes, grill, slotLayout, usedSpace } from '../config/equipment';
+import { equipmentTypes, flowerGrill, grill as fishGrill, slotLayout, usedSpace } from '../config/equipment';
 import { equipmentQuote, dailyExpenses } from '../engine/economy';
 import { useGame } from '../stores/game';
+import { flowerGrillArt } from '../components/flowerArt';
 import { ServiceArt } from '../components/ServiceArt';
 import { Art } from '../components/ScaledArt';
 import { staffEnabled } from '../config/staff';
@@ -23,9 +24,11 @@ const salesIcon = require('../../assets/pocha/preparation/popups/popup_icon_bask
 const completionIcon = require('../../assets/pocha/market/ui/check.png');
 const tabs = ['가게 현황', '확장 및 장비', '경영 기록'] as const;
 const stallArt: Partial<Record<StallLevel, number>> = { 1: art.prep_stall_lv1 };
-const equipmentArt: Record<(typeof equipmentTypes)[keyof typeof equipmentTypes]['asset'], ComponentProps<typeof ServiceArt>['part']> = {
-  griddle: 'grill',
-};
+function EquipmentArt({ type }: { type: keyof typeof equipmentTypes }) {
+  return type === flowerGrill.type
+    ? <Image source={flowerGrillArt} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+    : <ServiceArt part="grill" />;
+}
 const ink = '#573720';
 const muted = '#754e32';
 const red = '#974632';
@@ -72,6 +75,8 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
   const { busy, error } = useGame();
   const [message, setMessage] = useState('');
   const slots = slotLayout(save.equipment).length;
+  const [grill, setGrill] = useState<typeof fishGrill | typeof flowerGrill>(
+    save.productId === 'gukhwappang' ? flowerGrill : fishGrill);
   const remaining = save.cash - grill.price;
   const current = stallAt(save.stallLevel);
   const free = current.maxCookingEquipment - usedSpace(save.equipment);
@@ -85,12 +90,12 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
     ...save.expansions.map(e => ({ key: 'expansion-' + e.id, day: e.day,
       label: 'Lv.' + e.from + ' → Lv.' + e.to + ' 확장', cost: e.cost, part: undefined })),
     ...save.equipment.filter(e => e.transaction).map(e => ({ key: 'equipment-' + e.id, day: e.day,
-      label: equipmentTypes[e.type].name + ' ' + e.position + ' 설치', cost: e.price, part: equipmentArt[equipmentTypes[e.type].asset] })),
+      label: equipmentTypes[e.type].name + ' ' + e.position + ' 설치', cost: e.price, part: e.type })),
   ].sort((a, b) => b.day - a.day);
   const stage = stageAt(save.fame.score);
   const reviewEquipment = async () => {
     if (useGame.getState().save !== save) return;
-    const quote = equipmentQuote(save);
+    const quote = equipmentQuote(save, grill.type);
     setMessage('');
     if (await buy({ target: 'equipment', quote })) {
       setMessage(quote.position + '번 ' + grill.name + ' 설치 완료');
@@ -265,7 +270,7 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
                       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center',
                         padding: 6 * scale, gap: 8 * scale }}>
                         <PanelFace scale={scale} />
-                        <View style={{ width: '50%', height: '100%' }}><ServiceArt part={equipmentArt[type.asset]} /></View>
+                        <View style={{ width: '50%', height: '100%' }}><EquipmentArt type={item.type} /></View>
                         <View style={{ flex: 1, gap: 4 * scale }}>
                           {text(type.name + ' ' + item.position, 16, true)}
                           {text('제조 칸 ' + type.slots + '개', 13, false, muted)}
@@ -278,6 +283,12 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
               {valueRow('빈 설치 공간', free + '대')}
               {valueRow('총 제조 칸 수', slots + '개', 18)}
               {rule}
+              {save.foodProgress?.unlocked.includes('gukhwappang') && <View style={{ flexDirection: 'row', gap: 6 }}>
+                {[fishGrill, flowerGrill].map(device => <Pressable key={device.type} style={{ flex: 1, alignItems: 'center' }}
+                  accessibilityRole="button" accessibilityState={{ selected: grill === device }} onPress={() => setGrill(device)}>
+                  {text(device.name, 14, true, grill === device ? '#a52a16' : muted)}
+                </Pressable>)}
+              </View>}
               {valueRow('추가 장비 비용', won(grill.price), 17)}
               {action(free < grill.space ? '설치 공간 부족' : remaining < 0 && equipmentAd === undefined
                 ? '구매 자금 부족' : grill.name + ' 구매 검토', reviewEquipment,
@@ -320,7 +331,7 @@ export function StallManager({ save, close }: { save: Save; close: () => void })
                 {history.map(entry => <View key={entry.key} style={[recordTile, row, { minHeight: 33 * scale,
                   gap: 9 * scale, paddingHorizontal: 8 * scale }]}>
                   <View style={{ width: 66 * scale, height: 24 * scale, alignItems: 'center', justifyContent: 'center' }}>
-                    {entry.part ? <ServiceArt part={entry.part} /> : icon(art.prep_icon_stall, 24)}
+                    {entry.part ? <EquipmentArt type={entry.part} /> : icon(art.prep_icon_stall, 24)}
                   </View>
                   <View style={{ width: 54 * scale }}>{text(entry.day + '일차', 14, false, muted)}</View>
                   <View style={{ flex: 1 }}>{text(entry.label, 16, true)}</View>

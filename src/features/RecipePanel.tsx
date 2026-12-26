@@ -59,8 +59,9 @@ function requirement(save: Save, id: RecipeId) {
   if (rule.kind === 'event') return rule.requirement;
   if (rule.kind === 'purchase') return '구매 해금 · ' + won(rule.cost);
   if (rule.kind === 'basic') return unlockLabels.basic;
-  const progress = Math.min(rule.count, masteryProgress(save, rule.metric));
-  const first = (rule.metric === 'sold' ? '누적 판매 ' : '최고 품질 제조 ') + progress + ' / ' + rule.count + '개';
+  if (rule.metric === 'hidden') return '히든 레시피';
+  const progress = Math.min(rule.count, masteryProgress(save, rule.metric, undefined, recipes[id].product));
+  const first = (rule.metric === 'owner' ? '직접 제조 성공 ' : rule.metric === 'sold' ? '누적 판매 ' : '최고 품질 제조 ') + progress + ' / ' + rule.count + '개';
   return 'alternativeMade' in rule ? first + ' 또는 정상 이상 제조 ' +
     Math.min(rule.alternativeMade, masteryProgress(save, 'made')) + ' / ' + rule.alternativeMade + '개' : first;
 }
@@ -175,6 +176,8 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
   const adPrice = offer(save, 'recipe', price);
   const disabled = busy || (save.cash < price && adPrice === undefined);
   const visible = recipeIds.filter(id => {
+    if (!save.equipment.some(e => e.foodId === recipes[id].product)) return false;
+    if (id === 'yakgwa' && !state.unlocked.includes(id)) return false;
     const owned = state.unlocked.includes(id);
     return filter === '전체' || (filter === '보유' && owned) || (filter === '미해금' && !owned);
   });
@@ -241,7 +244,7 @@ export function RecipePanel({ save, close }: { save: Save; close: () => void }) 
                 const badge = owned ? art.badge_green : locked ? enough || hasOffer ? art.badge_yellow : art.badge_red : art.badge_neutral;
                 const inspect = () => setScreen({ type: locked ? 'confirm' : 'detail', id });
                 const progress = unlock.kind === 'mastery' && !owned ? Math.min(1, Math.max(
-                  masteryProgress(save, unlock.metric) / unlock.count,
+                  masteryProgress(save, unlock.metric, undefined, recipe.product) / unlock.count,
                   'alternativeMade' in unlock ? masteryProgress(save, 'made') / unlock.alternativeMade : 0)) : null;
                 return <View key={id} testID={'recipe-' + id} style={[styles.card, { height: rowHeight }]}>
                   <Frame source={ui.row} />

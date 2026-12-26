@@ -7,12 +7,12 @@ export const statLabels = {
 export type Stat = keyof typeof statLabels;
 export type Stats = Record<Stat, number>;
 export const statKeys = Object.keys(statLabels) as Stat[];
-export const products = ['붕어빵', '타코야끼', '국화빵', '오뎅', '호떡', '군고구마'] as const;
-import { recipeIds, recipes, type RecipeId } from './progression';
+import { batterFor, recipeIds, recipes, type RecipeId } from './progression';
 
 const recipeRecord = <T>(value: (id: RecipeId) => T) =>
   Object.fromEntries(recipeIds.map(id => [id, value(id)])) as Record<RecipeId, T>;
 const batterCost = 100;
+const flowerBatterCost = 40;
 
 export const balance = {
   character: { points: 30, min: 1, initialMax: 10, initialLimitMax: 20, effectMax: 20, base: 5, nameLimit: 16 },
@@ -27,8 +27,10 @@ export const balance = {
   run: { years: 5, daysPerYear: 60, autosaveMs: 10_000 },
   clock: { defaultOpen: 10, defaultClose: 21, gameMinutes: 660, realMs: 330_000 },
   fish: {
-    ingredients: { batter: batterCost, ...recipeRecord(id => recipes[id].cost - batterCost) }, slotCount: 6, initialStock: 24, purchaseLot: 50,
-    shelfLifeDays: { batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
+    ingredients: { batter: batterCost, flowerBatter: flowerBatterCost,
+      ...recipeRecord(id => recipes[id].cost - (batterFor(id) === 'batter' ? batterCost : flowerBatterCost)) },
+    slotCount: 6, initialStock: 24, purchaseLot: 50,
+    shelfLifeDays: { flowerBatter: 3, batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
     flavors: recipeRecord(id => recipes[id].short), creamOrderChance: 0.4,
     mixedBundle: {
       baseChance: 0.35, maxDiscount: 30, discountSensitivity: 4, minPieces: 3, maxPieces: 6,
@@ -49,6 +51,12 @@ export const balance = {
     graceMs: 1_700, gracePerStat: 225, burnAfterGraceMs: 4_000,
     initialQuality: 85, qualityPerStat: 1, maximumQuality: 100, delayPenaltyPerSecond: 12,
     earlyTapQualityPenalty: 8, minimumSaleQuality: 80, feedbackMs: 900,
+  },
+  flower: { batterKg: 2.5, sideMs: 2800, minimumSideMs: 1000, speedPerStat: 100, graceMs: 1200, gracePerStat: 150, burnAfterGraceMs: 3000, staffPeriod: 8433, failure: 0.08, hiddenFailureLimit: 0.05 },
+  flowerOrders: {
+    student: { quantities: [3, 4, 5], chances: [0.3, 0.5, 0.2], flowerShare: 0.6 },
+    resident: { quantities: [4, 5, 6], chances: [0.2, 0.5, 0.3], flowerShare: 0.5 },
+    office: { quantities: [5, 6, 8], chances: [0.3, 0.5, 0.2], flowerShare: 0.4 },
   },
   customer: {
     forecastPeakRatio: 1.5,
@@ -75,10 +83,10 @@ export const balance = {
 } as const;
 
 export type Flavor = RecipeId;
-export type Ingredient = 'batter' | Flavor;
-export const ingredientKeys: readonly Ingredient[] = ['batter', ...recipeIds];
-export const ingredientLabels = { batter: '반죽', ...recipeRecord(id => ['beans', 'cream'].includes(id) ? recipes[id].short : recipes[id].ingredient) };
-export const recipeCost = (flavor: Flavor) => balance.fish.ingredients.batter + balance.fish.ingredients[flavor];
+export type Ingredient = 'flowerBatter' | 'batter' | Flavor;
+export const ingredientKeys: readonly Ingredient[] = ['batter', 'flowerBatter', ...recipeIds.filter(id => id !== 'flowerBeans' && id !== 'flowerCream')];
+export const ingredientLabels = { batter: '반죽', flowerBatter: '국화빵 반죽', ...recipeRecord(id => ['beans', 'cream'].includes(id) ? recipes[id].short : recipes[id].ingredient) };
+export const recipeCost = (flavor: Flavor) => recipes[flavor].cost;
 export const unitCost = recipeCost('beans');
 export type Weather = keyof typeof balance.weather;
 export const defaultStats = Object.fromEntries(statKeys.map(key => [key, balance.character.base])) as Stats;

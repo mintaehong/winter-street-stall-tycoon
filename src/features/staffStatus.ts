@@ -1,3 +1,4 @@
+import { batterFor, fillingFor } from '../config/progression';
 import { attendance } from '../engine/staff';
 import type { Flavor } from '../config/balance';
 import type { Shift, Worker } from '../types/game';
@@ -18,6 +19,6 @@ export function staffStatus(worker: Worker, shift: Shift, active: readonly Flavo
   if (!orders) return '주문 대기 중';
   const cooking = shift.slots.filter(slot => 'flavor' in slot && slot.flavor === menu).length;
   if (orders > cooking + (shift.food[menu]?.length ?? 0) &&
-      (!shift.ingredients.batter || !shift.ingredients[menu])) return '재료 부족';
+      (!shift.ingredients[batterFor(menu)] || !shift.ingredients[fillingFor(menu)])) return '재료 부족';
   return '제조 대기 중';
 }

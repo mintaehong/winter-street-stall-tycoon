@@ -57,7 +57,8 @@ const art = {
   bundle: prep.prep_icon_bundle,
 };
 const fish = balance.fish;
-const foodArt = (id: RecipeId) => id === 'beans' ? art.food_red_bean : id === 'cream' ? art.food_custard : recipeArt(id)?.cut;
+const foodArt = (id: RecipeId) => id === 'beans' ? art.food_red_bean
+  : id === 'cream' ? art.food_custard : recipeArt(id)?.cut ?? prep.prep_icon_recipe;
 const hour = (value: number) => time(value * 60);
 
 type Editor = 'hours' | 'prices' | 'bundle';
@@ -712,8 +713,8 @@ function BundleEditor({ save, close }: { save: Save; close: () => void }) {
                     const enabled = active.includes(id);
                     return <View key={id} style={[priceUI.line, { flex: 1, borderTopWidth: i ? 1 : 0, borderColor: '#d5a15e77' }]}>
                       <Icon source={foodArt(id)} size={small ? 21 : 32} />
-                      <View style={{ flex: 1 }}><Label size={small ? 12 : 15} color={enabled ? ink : red}>{recipes[id].short}</Label></View>
-                      {controls(recipes[id].short + ' 수량', <Label size={small ? 14 : 17}>{quantity}</Label>,
+                      <View style={{ flex: 1 }}><Label size={small ? 12 : 15} color={enabled ? ink : red}>{(recipes[id].product === "fish" ? recipes[id].short : recipes[id].name)}</Label></View>
+                      {controls((recipes[id].product === "fish" ? recipes[id].short : recipes[id].name) + ' 수량', <Label size={small ? 14 : 17}>{quantity}</Label>,
                         quantity > 0, enabled && count < fish.mixedBundle.maxPieces,
                         step => setItems(prev => ({ ...prev, [id]: (prev[id] ?? 0) + step })))}
                     </View>;

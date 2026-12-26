@@ -1,3 +1,4 @@
+import { flowerRecipes } from './flowerArt';
 import type { RecipeId } from '../config/progression';
 
 type RecipeArtwork = { finished: number; cut: number; filling: number; pack: number };
@@ -12,9 +13,11 @@ export const filledArt = {
   creamCheese: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_cream_cheese.png'),
   injeolmi: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_injeolmi.png'),
   dubai: require('../../assets/pocha/food/bungeoppang/bungeoppang_filled_dubai_chocolate.png'),
-} satisfies Record<RecipeId, number>;
+} satisfies Partial<Record<RecipeId, number>>;
 
-const art = {
+const art: Partial<Record<RecipeId, RecipeArtwork>> = {
+  ...Object.fromEntries(Object.entries(flowerRecipes).map(([id, { product, filling }]) =>
+    [id, { finished: product, cut: product, filling, pack: filling }])),
   chocolate: {
     finished: require('../../assets/pocha/food/bungeoppang/bungeoppang_chocolate.png'),
     cut: require('../../assets/pocha/food/bungeoppang/bungeoppang_chocolate_cut.png'),
@@ -57,10 +60,10 @@ const art = {
     filling: require('../../assets/pocha/food/fillings/filling_dubai_chocolate.png'),
     pack: require('../../assets/pocha/food/packs/ingredient_dubai_chocolate_pack.png'),
   },
-} satisfies Record<Exclude<RecipeId, 'beans' | 'cream'>, RecipeArtwork>;
+};
 
 export const recipeArt = (id: RecipeId): RecipeArtwork | undefined =>
-  id === 'beans' || id === 'cream' ? undefined : art[id];
+  art[id];
 
 export const recipePackAssets = Object.values(art).map(variant => variant.pack);
 export const recipeCutAssets = Object.values(art).map(variant => variant.cut);

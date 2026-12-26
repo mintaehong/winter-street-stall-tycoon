@@ -173,7 +173,7 @@ export function SellingMenu({ save, close }: { save: Save; close: () => void }) 
                 <View pointerEvents="none" style={s.shine} />
                 {icon(art[id], Math.min(cardHeight - 3, cardWidth * 0.41))}
                 <View style={[s.center, { flex: 1, gap: compact ? 2 : 5 }]}>
-                  {label(cardWidth < 146 ? recipes[id].short : recipes[id].name, cardWidth < 146 ? 11 : 13 * scale)}
+                  {label(cardWidth < 146 && recipes[id].product === "fish" ? recipes[id].short : recipes[id].name, cardWidth < 146 ? 11 : 13 * scale)}
                   <View style={[s.badge, selling && s.green, { height: Math.min(26, cardHeight * 0.4) }]}>
                     {label(selling ? '✓ 판매 중' : status, cardWidth < 146 ? 10 : 12 * scale, selling ? '#fffbd4' : '#592306')}
                   </View>

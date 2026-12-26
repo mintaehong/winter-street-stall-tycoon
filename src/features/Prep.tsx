@@ -1,3 +1,5 @@
+import { Asset } from 'expo-asset';
+import { flowerGrillArt, flowerProduct, flowerStages } from '../components/flowerArt';
 import { Phone } from './Phone';
 import { preloadForecast } from './TodayForecast';
 import { YesterdayBusiness, preloadYesterday } from './YesterdayBusiness';
@@ -14,6 +16,10 @@ import { SellingMenu, preloadSellingMenu } from './SellingMenu';
 export function Prep({ save, onTitle }: { save: Save; onTitle: () => void }) {
   const [panel, setPanel] = useState<PrepPanel | null>(null);
   const forecast = forecastShift(save);
+  const hasFlower = save.foodProgress?.unlocked.includes('gukhwappang');
+  useEffect(() => {
+    if (hasFlower) void Asset.loadAsync([flowerGrillArt, flowerProduct, ...Object.values(flowerStages)]).catch(() => {});
+  }, [hasFlower]);
 
   useEffect(() => {
     void preloadForecast().catch(() => {});

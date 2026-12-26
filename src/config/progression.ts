@@ -3,7 +3,7 @@ import { fameEnabled } from './fame';
 export type Unlock =
   | { kind: 'basic' }
   | { kind: 'purchase'; cost: number }
-  | { kind: 'mastery'; metric: 'sold' | 'best'; count: number; alternativeMade?: number }
+  | { kind: 'mastery'; metric: 'sold' | 'best' | 'owner' | 'hidden'; count: number; alternativeMade?: number }
   | { kind: 'event'; event: 'grandmotherRecipe' | 'chocolateTrend'; requirement: string };
 
 export type Recipe = {
@@ -33,6 +33,22 @@ export const recipes = {
   dubai: { product: 'fish', name: '두바이 초콜릿 붕어빵', short: '두바이 초콜릿', ingredient: '두바이 초콜릿 속재료', image: 'dubai',
     unlock: { kind: 'event', event: 'chocolateTrend', requirement: '초콜릿 SNS 유행 이벤트 완료' },
     cost: 1500, price: 4500, demand: 30, sns: 2.5, shelfLife: 7 },
+  flowerBeans: { product: 'gukhwappang', name: '팥 국화빵', short: '팥', ingredient: '팥앙금', image: 'flowerBeans',
+    unlock: { kind: 'basic' }, cost: 140, price: 500, demand: 55, sns: 1, shelfLife: 7 },
+  flowerCream: { product: 'gukhwappang', name: '슈크림 국화빵', short: '슈크림', ingredient: '슈크림', image: 'flowerCream',
+    unlock: { kind: 'basic' }, cost: 160, price: 600, demand: 45, sns: 1, shelfLife: 4 },
+  chestnut: { product: 'gukhwappang', name: '밤 국화빵', short: '밤', ingredient: '밤 앙금', image: 'chestnut',
+    unlock: { kind: 'purchase', cost: 35000 }, cost: 260, price: 900, demand: 20, sns: 1, shelfLife: 7 },
+  mugwort: { product: 'gukhwappang', name: '쑥 국화빵', short: '쑥', ingredient: '쑥 앙금', image: 'mugwort',
+    unlock: { kind: 'purchase', cost: 25000 }, cost: 200, price: 800, demand: 20, sns: 1, shelfLife: 5 },
+  sesame: { product: 'gukhwappang', name: '흑임자 국화빵', short: '흑임자', ingredient: '흑임자 앙금', image: 'sesame',
+    unlock: { kind: 'mastery', metric: 'sold', count: 500 }, cost: 350, price: 1200, demand: 15, sns: 1, shelfLife: 7 },
+  matcha: { product: 'gukhwappang', name: '말차 국화빵', short: '말차', ingredient: '말차 크림', image: 'matcha',
+    unlock: { kind: 'mastery', metric: 'owner', count: 1000 }, cost: 420, price: 1400, demand: 12, sns: 1, shelfLife: 4 },
+  corn: { product: 'gukhwappang', name: '초당옥수수 국화빵', short: '초당옥수수', ingredient: '초당옥수수 크림', image: 'corn',
+    unlock: { kind: 'mastery', metric: 'sold', count: 2000 }, cost: 450, price: 1500, demand: 10, sns: 1, shelfLife: 4 },
+  yakgwa: { product: 'gukhwappang', name: '약과인절미 국화빵', short: '약과인절미', ingredient: '약과인절미 소', image: 'yakgwa',
+    unlock: { kind: 'mastery', metric: 'hidden', count: 100 }, cost: 850, price: 2500, demand: 5, sns: 1, shelfLife: 5 },
 } as const satisfies Record<string, Recipe>;
 
 export type RecipeId = keyof typeof recipes;
@@ -40,7 +56,10 @@ export const recipeIds = Object.keys(recipes) as RecipeId[];
 export const productRecipes = (product: string) => recipeIds.filter(id => recipes[id].product === product);
 export const basicRecipes = (product: string) => productRecipes(product).filter(id => recipes[id].unlock.kind === 'basic');
 export const defaultRecipes = basicRecipes('fish');
-export const recipeMaterials = (id: RecipeId) => ({ batter: 1, [id]: 1 });
+export const batterFor = (id: RecipeId): "batter" | "flowerBatter" => recipes[id].product === 'fish' ? 'batter' : 'flowerBatter';
+export const fillingFor = (id: RecipeId): RecipeId => id === 'flowerBeans' ? 'beans' : id === 'flowerCream' ? 'cream' : id;
+export const recipeMaterials = (id: RecipeId): Partial<Record<RecipeId | 'batter' | 'flowerBatter', number>> =>
+  ({ [batterFor(id)]: 1, [fillingFor(id)]: 1 });
 export const recipeDefinition = (id: RecipeId): Recipe => recipes[id];
 export const progression = { menuLimitsByCooking: [2, 2, 2, 3, 3, 4, 4, 6, 6, 8], grandmotherAffinity: 80, bestQuality: 90 } as const;
 

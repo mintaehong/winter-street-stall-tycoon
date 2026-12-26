@@ -590,3 +590,17 @@
 | `preparation/self_development/icon_self_development_luck.png` | `icon_self_development_luck.png` |
 | `preparation/self_development/icon_self_development_exercise.png` | `icon_self_development_exercise.png` |
 | `food/bungeoppang/fish_cooked.png` | `fish_cooked.png` |
+
+## 국화빵 제조 및 판매
+
+원본은 `Downloads/DEV-020_gukhwappang_assets/assets/`의 PNG 24종이다. `asset_manifest.json`의 크기를 확인하고 파일명을 유지했다. 아래 경로는 `assets/pocha/` 기준이다.
+
+| 원본 | 적용 경로 | 용도 |
+|---|---|---|
+| `grill_gukhwappang_base.png` | `service/equipment/` | 영업 철판, 조리기구 관리, 구매 창, 투자 이력 |
+| `gukhwappang_slot_{empty,batter,covered,flipped,cooked,burnt}.png` | `food/gukhwappang/` | 제조 단계. 일반 영업의 빈 홈은 철판에 포함되어 있어 빈 슬롯 이미지는 별도 보관한다. |
+| `gukhwappang_filling_{맛}.png` | `food/gukhwappang/` | 반죽 위 앙금, 제조 재료, 전용 속재료 발주 및 보유 재고 |
+| `gukhwappang_product_{맛}.png` | `food/gukhwappang/` | 주문, 완성 재고, 도감, 판매 메뉴, 가격, 직원, 실적 |
+| `gukhwappang_product_plain.png` | `food/gukhwappang/` | 조리기구 탭 |
+
+맛 키는 `red_bean`, `custard`, `chestnut`, `mugwort`, `black_sesame`, `matcha`, `sweet_corn`, `yakgwa_injeolmi` 순서다. `src/components/flowerArt.ts`에 게임 키와 `layout_spec.json`의 홈 좌표를 연결했다. 시작 음식 선택은 `new_game/product_gukhwappang.png`를 사용한다.

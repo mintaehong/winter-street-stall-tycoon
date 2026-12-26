@@ -1,3 +1,5 @@
+import { bundleMaterials } from '../engine/game';
+import { ingredientKeys, ingredientLabels } from '../config/balance';
 import { PrepHeaderButton } from '../components/PrepHeaderButton';
 import { SelfDevelopment } from './SelfDevelopment';
 import { preview } from '../engine/energy';
@@ -26,7 +28,6 @@ import { currentWeather, type forecastShift } from '../engine/game';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
 import { menuIssue, recipeState } from '../engine/progression';
-import { recipes } from '../config/progression';
 
 const titles = {
   yesterday: '어제의 장사', prices: '판매 가격', bundle: '묶음 판매',
@@ -67,10 +68,9 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const demand = active.reduce((sum, id) => sum + (forecast.demandByFlavor[id] ?? 0), 0);
   const growth = influx(save);
   const next = stages.find(s => s.min > growth.score);
-  const missing = [
-    demand > save.ingredients.batter ? '반죽' : '',
-    ...active.map(id => (forecast.demandByFlavor[id] ?? 0) > (save.ingredients[id] ?? 0) ? recipes[id].ingredient : ''),
-  ].filter(Boolean);
+  const needs = bundleMaterials(forecast.demandByFlavor);
+  const missing = ingredientKeys.filter(id => (needs[id] ?? 0) > (save.ingredients[id] ?? 0))
+    .map(id => ingredientLabels[id]);
   const shortage = missing.length > 0 || forecast.sold < demand;
   const screen = useWindowDimensions();
   const [area, setArea] = useState({ width: screen.width, height: screen.height });
@@ -198,12 +198,14 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: 11 }]}>체력 {Math.floor(power.current)}/{power.max}</Text>
                   <Gauge ratio={power.current / power.max} />
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: fontSize + 1 }]}>{save.schedule.restToday ? '휴무 · 0시간' : opening + ' ~ ' + closing}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.text, { fontSize: fontSize + 1 }]}>
+                    {save.schedule.restToday ? '휴무 · 0시간' : `영업시간 ${opening} ~ ${closing}`}
+                  </Text>
                 </View>
               </Pressable>
             </View>
           </View>
-          <ManagementMenu width={menuWidth} height={height} busy={busy} timeAdjustment={!save.schedule.restToday && power.blocked} start={save.schedule.restToday ? start : power.blocked ? () => select('hours') : menuIssue(save) ? () => select('selling') : start}
+          <ManagementMenu width={menuWidth} height={height} busy={busy} startLabel={save.schedule.restToday ? '휴무' : power.blocked ? '시간 조정' : '영업 시작'} start={save.schedule.restToday ? start : power.blocked ? () => select('hours') : menuIssue(save) ? () => select('selling') : start}
             select={select} compact={compact} />
         </View>
       </View>
@@ -308,8 +310,8 @@ function PrepNotification({ width, status, missing, error, select }: {
   </View>;
 }
 
-function ManagementMenu({ width, height, compact, busy, timeAdjustment, start, select }: {
-  width: number; height: number; compact: boolean; busy: boolean; timeAdjustment: boolean;
+function ManagementMenu({ width, height, compact, busy, startLabel, start, select }: {
+  width: number; height: number; compact: boolean; busy: boolean; startLabel: string;
   start: () => void; select: (key: PrepPanel) => void;
 }) {
   const [tab, setTab] = useState(0);
@@ -351,7 +353,7 @@ function ManagementMenu({ width, height, compact, busy, timeAdjustment, start, s
     <Pressable accessibilityRole="button" disabled={busy} onPress={start} style={[ui.center, { height: startHeight, marginTop: 3 }]}>
       {({ pressed }) => <>
         <Frame source={busy ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button} />
-        <Text style={[ui.light, { fontSize: compact ? 14 : 18 }]}>{timeAdjustment ? '시간 조정' : '영업 시작'}</Text>
+        <Text style={[ui.light, { fontSize: compact ? 14 : 18 }]}>{startLabel}</Text>
       </>}
     </Pressable>
   </View>;
