@@ -2,6 +2,7 @@ import { balance, defaultInitialLimits, growthCaps, statKeys, type Stats } from 
 import type { Character, Save } from '../types/game';
 
 const { character, customer, fish } = balance;
+export const defaultOwner = '사장님';
 
 export function startingCapital(capital: number) {
   return balance.finance.baseCash + (capital - 1) * balance.finance.capitalStep;

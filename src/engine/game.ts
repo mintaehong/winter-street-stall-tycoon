@@ -14,12 +14,12 @@ import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromo
 import { initialFame, influx, scoreDay, qualityCredit } from './fame';
 import { fameEnabled } from '../config/fame';
 import { stallAt, baseStorageKg } from '../config/stalls';
-import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, unitCost, type Flavor, type Ingredient, type Stats } from '../config/balance';
+import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, type Flavor, type Ingredient, type Stats } from '../config/balance';
 import { basicRecipes, batterFor, fillingFor, productRecipes, recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
 import { careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
   recipeState, recordRecipe, titleEffect } from './progression';
 import { awardInitialLimits, hours, initialQuality, newVisitorMultiplier, normalizeInitialLimits, returnChance,
-  satisfactionBonus, sideTime, startingCapital, validCharacter } from './character';
+  satisfactionBonus, sideTime, validCharacter } from './character';
 import { operatingYear, settlementPhase, totalOperatingDays } from './calendar';
 import type { Bundle, Character, CustomerType, FlavorMap, IngredientLots, IngredientOrder, Save, Schedule, Shift, Slot } from '../types/game';
 import { dailyExpenses, payExpenses, profitAndLoss } from './economy';
@@ -27,8 +27,8 @@ import { dailyExpenses, payExpenses, profitAndLoss } from './economy';
 export { dailyExpenses } from './economy';
 
 import { defaultFood, foods, type FoodId } from '../config/foods';
-import { canSelectFood, checkFoodProgress, initialFoodProgress, recordFoodSettlement, type FoodProgress } from './foods';
-import { flowerGrill, starter, slotLayout } from '../config/equipment';
+import { canSelectFood, checkFoodProgress, initialFoodProgress, recordFoodSettlement, startingBudget, type FoodProgress } from './foods';
+import { slotLayout } from '../config/equipment';
 
 const { fish, clock, customer, weather } = balance;
 const createRunId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -39,19 +39,19 @@ export function newGame(character: Character, storedLimits?: Stats, productId: F
   if (!canSelectFood(productId, foodProgress) || !validCharacter(character, initialLimits)) return null;
   const { initialStock } = fish;
   const flower = productId === 'gukhwappang';
-  const equipment = starter(flower ? flowerGrill : undefined);
+  const { equipment, cash } = startingBudget(productId, character.stats.capital);
   const basic = basicRecipes(productId);
   const { owner, shop, stats } = character;
   return checkFoodProgress({
     foodProgress,
     energy: { remaining: rates(stats.stamina).max, anchor: 0 },
     employees: [], runId: createRunId(), fame: initialFame(1), equipment: [equipment], stallLevel: 1, expansions: [],
-    version: 1, character: { owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
+    version: 1, character: { ...character, owner: owner.trim(), shop: shop.trim(), stats: { ...stats } },
     development: { granted: 0, available: 0, used: 0, lastDay: 0, records: [] },
     initialLimits, initialLimitAwards: {},
     growthLimits: { ...growthCaps }, growthCounts: { ...zeroGrowthCounts },
     currentStats: { ...stats }, product: foods[productId].name, productId, day: 1, year: 1, phase: 'prep', weather: 'clear',
-    cash: startingCapital(stats.capital) - equipment.price - initialStock * (flower ? recipes.flowerBeans.cost : unitCost),
+    cash,
     ingredients: { batter: flower ? 0 : initialStock, ...(flower ? { flowerBatter: initialStock } : {}), beans: initialStock, cream: 0 },
     schedule: { ...hours(stats.stamina), unitPrices: { beans: fish.unitPrices.beans, cream: fish.unitPrices.cream } },
     totalRevenue: 0, totalSold: 0, history: [], survivedDays: 0, runTitles: [], growth: { since: 1, recipes: {}, titles: {} },

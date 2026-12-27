@@ -18,7 +18,7 @@ import { Settings } from './Settings';
 import { StatDetails } from './StatDetails';
 import { completedDays, totalOperatingDays, operatingYear, winterDate } from '../engine/calendar';
 import { useState, type ReactNode } from 'react';
-import { landscapeArt as art } from '../components/landscapeArt';
+import { femaleCharacterFit, landscapeArt as art } from '../components/landscapeArt';
 import { balance } from '../config/balance';
 import { useFonts } from 'expo-font';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -128,7 +128,9 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
                 <Pressable accessibilityRole="button" accessibilityLabel="능력치 상세"
                   onPress={() => select('attributes')} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.8 : 1 })}>
                   <Image source={art.prep_stall_lv1} resizeMode="stretch" style={ui.stall} />
-                  <Image source={art.prep_owner_default} resizeMode="contain" style={[ui.owner, compact && { height: undefined, aspectRatio: 0.82 }]} />
+                  <Image source={save.character.gender ? art[`setup_character_${save.character.gender}`] : art.prep_owner_default}
+                    resizeMode="contain" style={[ui.owner, compact && { height: undefined, aspectRatio: 0.82 },
+                      save.character.gender === 'female' && femaleCharacterFit]} />
                   <View style={[ui.row, ui.sign, { height: compact ? 27 : 35, paddingHorizontal: compact ? 6 : 10 }]}>
                     <Frame source={art.prep_stall_signboard} />
                     <View style={[ui.center, { width: compact ? 33 : 43, height: compact ? 17 : 22 }]}>

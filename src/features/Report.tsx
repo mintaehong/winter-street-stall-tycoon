@@ -11,6 +11,7 @@ import { titleArt } from '../components/titleArt';
 import { recipeArt } from '../components/recipeArt';
 import { Action, Fold, Label, Label as Note, Paper, Picture, Plate, cream, ink, line, muted, red, spread, tone } from '../components/Ledger';
 import { winterDay } from '../engine/calendar';
+import { defaultOwner } from '../engine/character';
 import { balance } from '../config/balance';
 import { statKeys, statLabels } from '../config/balance';
 import { recipes, titles } from '../config/progression';
@@ -239,6 +240,7 @@ function History({ save, year, r }: { save: Save; year: number; r: Summary }) {
 
 function Ending({ save, r, history }: { save: Save; r: Summary; history: () => void }) {
   const [detail, setDetail] = useState(-1);
+  const owner = save.character.owner === defaultOwner ? defaultOwner : save.character.owner + ' 사장님';
   const icons = [
     ...(r.titles ?? []).slice(0, 3).map(id => titleArt[id]),
     ...(r.recipes ?? []).slice(0, 3).map(id => recipeArt(id)?.finished ?? (id === 'beans' ? art.food_red_bean : art.food_custard)),
@@ -268,14 +270,14 @@ function Ending({ save, r, history }: { save: Save; r: Summary; history: () => v
         <View style={spread}>{icons.map((source, i) => <Picture key={i} source={source} size={28} />)}</View>
       </Paper>
     </Pressable>
-    <Fold title="상세 경영 기록" icon={art.receipt_icon} hint={save.character.owner + ' 사장님 · 완료 ' + r.days + '일'}
+    <Fold title="상세 경영 기록" icon={art.receipt_icon} hint={owner + ' · 완료 ' + r.days + '일'}
       expanded={detail >= 0} toggle={() => setDetail(detail < 0 ? 0 : -1)}>
       <Details key={detail} save={save} r={r} initialSection={detail} />
       <Pressable accessibilityRole="button" onPress={history} style={{ paddingVertical: 14 }}>
         <Label center>연차별 경영 기록 보기 ›</Label>
       </Pressable>
     </Fold>
-    <Label center size={13}>{save.character.shop} · {save.character.owner} 사장님</Label>
+    <Label center size={13}>{save.character.shop} · {owner}</Label>
     <Label center color={red}>다섯 번의 겨울, 정말 수고하셨습니다.</Label>
   </>;
 }

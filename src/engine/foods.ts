@@ -1,5 +1,7 @@
-import { productRecipes } from '../config/progression';
+import { productRecipes, recipes } from '../config/progression';
 import { balance } from '../config/balance';
+import { flowerGrill, starter } from '../config/equipment';
+import { startingCapital } from './character';
 import { defaultFood, foodIds, foods, type FoodAchievements, type FoodId } from '../config/foods';
 import type { Result, Save, Shift } from '../types/game';
 
@@ -27,8 +29,18 @@ export function canSelectFood(id: FoodId, progress?: FoodProgress): id is Playab
   return foods[id]?.implemented === true && isFoodUnlocked(id, progress);
 }
 
+export function startingBudget(id: PlayableFoodId, capital: number) {
+  const flower = id === 'gukhwappang';
+  const equipment = starter(flower ? flowerGrill : undefined);
+  const ingredientCost = balance.fish.initialStock * (flower ? recipes.flowerBeans.cost : recipes.beans.cost);
+  return { equipment, ingredientCost, cash: startingCapital(capital) - equipment.price - ingredientCost };
+}
+
 function collectFoods(progress: FoodProgress, record = progress.achievements): FoodProgress {
-  const found = foodIds.filter(id => !isFoodUnlocked(id, progress) && foods[id].unlock?.reached(record));
+  const found = foodIds.filter(id => {
+    const unlock = foods[id].unlock;
+    return unlock && !isFoodUnlocked(id, progress) && unlock.value(record) >= unlock.target;
+  });
   return found.length
     ? { ...progress, unlocked: [...progress.unlocked, ...found], pending: [...progress.pending, ...found] }
     : progress;

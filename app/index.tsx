@@ -25,39 +25,51 @@ export default function Title() {
 
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
-  const w = Math.min(width - inset.left - inset.right, (height - inset.top - inset.bottom) * 844 / 390);
-  const resume = (save?.phase === 'runComplete' ? '결과 확인' : '이어하기') + (save ? ' · ' + winterDate(save.day) : '');
-  const scale = w / 844;
-  function control(label: string, source: number, press: () => void, disabled = false, small = false) {
-    const light = source === art.menu_primary || disabled;
-    return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
-      accessibilityState={{ disabled }} onPress={press}
-      style={({ pressed }) => [title.key, { height: Math.max(44, (small ? 48 : 52) * scale) },
-        small && { flex: 1 }, pressed && title.pressed]}>
+  const scale = Math.min((width - inset.left - inset.right) / 844, (height - inset.top - inset.bottom) / 390);
+  const resume = save?.phase === 'runComplete' ? '결과 확인' : '이어하기';
+  const menuWidth = Math.max(200, 308 * scale);
+  const largeHeight = Math.max(44, 64 * scale);
+  const smallHeight = Math.max(44, 56 * scale);
+  const menuHeight = 2 * largeHeight + smallHeight + 14 * scale;
+
+  function control(label: string, source: number, icon: number, press: () => void, disabled = false) {
+    const small = source === art.title_button_small;
+    const light = source === art.title_button_primary || source === art.title_button_disabled;
+    const iconSize = Math.max(20, (small ? 27 : 31) * scale);
+    return <Pressable accessibilityRole="button"
+      accessibilityLabel={save && label === resume ? label + ' · ' + winterDate(save.day) : label}
+      disabled={disabled} accessibilityState={{ disabled }} onPress={press}
+      style={({ pressed }) => [title.key, {
+        height: small ? smallHeight : largeHeight,
+        gap: 7 * scale,
+        flex: small ? 1 : undefined,
+      }, pressed && title.pressed]}>
       <Image style={title.frame} source={source} resizeMode="stretch" />
-      <Text adjustsFontSizeToFit numberOfLines={2} style={{ fontFamily: 'MarketBold', color: light ? '#fff0d0' : '#4c271a',
-        fontSize: Math.max(14, (small ? 17 : save && label === resume ? 16 : 22) * scale), textAlign: 'center' }}>
-        {label.replace(' · ', '\n')}
-      </Text>
+      <Image source={icon} style={{ width: iconSize, height: iconSize }} resizeMode="contain" />
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[title.label, {
+        fontSize: Math.max(13, (small ? 18 : 23) * scale),
+        color: light ? '#fff7e6' : '#482014',
+      }, light && title.shadow]}>{label}</Text>
     </Pressable>;
   }
-  return <ImageBackground imageStyle={{ width: '100%', height: '100%' }} source={art.title_alley} style={{ flex: 1 }}>
+
+  return <ImageBackground source={art.title_background} resizeMode="cover" style={{ flex: 1 }} imageStyle={title.frame}>
     <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-    <View style={{ width: w, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      paddingLeft: 50 * scale, paddingRight: 74 * scale }}>
-      <View accessibilityRole="header" accessible accessibilityLabel="겨울 살아남기 타이쿤"
-        style={{ width: 350 * scale, height: 154 * scale, justifyContent: 'center', alignItems: 'center', marginBottom: 30 * scale }}>
-        <Image source={art.title_logo} style={title.frame} resizeMode="stretch" />
-        <Image source={art.title_accent} style={{ position: 'absolute', right: -10, top: -6, width: 28 * scale, height: 28 * scale }} />
-        <Text style={[title.logo, { fontSize: 37 * scale }]}>겨울 살아남기</Text>
-        <Text style={[title.logo, { fontSize: 48 * scale, color: '#ffd064' }]}>타이쿤</Text>
-      </View>
-      <View style={{ width: 250 * scale, gap: 7 * scale }}>
-        {control('새로운 게임', art.menu_primary, () => save ? setPanel('confirm') : router.push('/create'), !loaded || busy)}
-        {control(resume, save ? art.menu_secondary : art.menu_disabled, () => router.push(save?.phase === 'runComplete' ? '/game?result=final' : '/game'), !save || busy)}
-        <View style={{ flexDirection: 'row', gap: 8 * scale }}>
-          {control('칭호 도감', art.menu_small, () => setPanel('collection'), false, true)}
-          {control('설정', art.menu_small, () => setPanel('settings'), false, true)}
+    <View style={{ width: 844 * scale, height: 390 * scale }}>
+      <Image accessible accessibilityRole="header" accessibilityLabel="모락모락 길거리 장사 타이쿤"
+        source={art.title_logo} resizeMode="contain"
+        style={{ position: 'absolute', left: 99 * scale, width: 366 * scale, height: 160 * scale }} />
+      <View style={{ position: 'absolute', right: 44 * scale, width: menuWidth,
+        top: 185 * scale - menuHeight / 2 }}>
+        {control('새로운 게임', art.title_button_primary, art.icon_play,
+          () => save ? setPanel('confirm') : router.push('/create'), !loaded || busy)}
+        <View style={{ marginTop: 8 * scale }}>
+          {control(resume, save ? art.title_button_secondary : art.title_button_disabled, art.icon_continue,
+            () => router.push(save?.phase === 'runComplete' ? '/game?result=final' : '/game'), !save || busy)}
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: 6 * scale, gap: 8 * scale }}>
+          {control('칭호 도감', art.title_button_small, art.icon_title_collection, () => setPanel('collection'))}
+          {control('설정', art.title_button_small, art.icon_settings, () => setPanel('settings'))}
         </View>
       </View>
     </View>
@@ -79,10 +91,11 @@ export default function Title() {
 }
 
 const title = StyleSheet.create({
-  key: { justifyContent: 'center', paddingHorizontal: 5 },
+  key: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   frame: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  logo: { fontFamily: 'MarketBold', color: '#fff0d0', textShadowColor: '#4a1909', textShadowOffset: { width: 1, height: 3 }, textShadowRadius: 3 },
-  pressed: { backgroundColor: '#fff2af77', transform: [{ scale: 0.97 }] },
+  label: { fontFamily: 'MarketBold', textAlign: 'center', flexShrink: 1, includeFontPadding: false },
+  shadow: { textShadowColor: '#602110', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1c0d1baa' },
   dialog: { backgroundColor: '#47221c', padding: 18, gap: 12, borderRadius: 14, maxWidth: 420, borderWidth: 2, borderColor: '#dfa15d' },
 });

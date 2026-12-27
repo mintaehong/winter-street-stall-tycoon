@@ -466,12 +466,22 @@
 | `service/stall/stall_structure_asset_sheet.png` | UI-006 | `ui006/stall_structure_asset_sheet.png` |
 | `title/accent.png` | UI-006 | `ui006/title_accent.png` |
 | `title/alley.png` | UI-006 | `ui006/title_alley.png` |
+| `title/icon_continue.png` | ART-002.1 | `ART-002.1_title_assets/icon_continue.png` |
+| `title/icon_play.png` | ART-002.1 | `ART-002.1_title_assets/icon_play.png` |
+| `title/icon_settings.png` | ART-002.1 | `ART-002.1_title_assets/icon_settings.png` |
+| `title/icon_title_collection.png` | ART-002.1 | `ART-002.1_title_assets/icon_title_collection.png` |
 | `title/logo.png` | UI-006 | `ui006/title_logo.png` |
 | `title/menu_disabled.png` | UI-006 | `ui006/menu_disabled.png` |
 | `title/menu_primary.png` | UI-006 | `ui006/menu_primary.png` |
 | `title/menu_secondary.png` | UI-006 | `ui006/menu_secondary.png` |
 | `title/menu_small.png` | UI-006 | `ui006/menu_small.png` |
 | `title/title.png` | UI-006 | `ui006/title.png` |
+| `title/title_background.png` | ART-002.1 | `ART-002.1_title_assets/title_background.png` |
+| `title/title_button_disabled.png` | ART-002.1 | `ART-002.1_title_assets/title_button_disabled.png` |
+| `title/title_button_primary.png` | ART-002.1 | `ART-002.1_title_assets/title_button_primary.png` |
+| `title/title_button_secondary.png` | ART-002.1 | `ART-002.1_title_assets/title_button_secondary.png` |
+| `title/title_button_small.png` | ART-002.1 | `ART-002.1_title_assets/title_button_small.png` |
+| `title/title_logo.png` | ART-002.1 | `ART-002.1_title_assets/title_logo.png` |
 
 ### UI-007-7 판매 메뉴 관리
 
@@ -604,3 +614,54 @@
 | `gukhwappang_product_plain.png` | `food/gukhwappang/` | 조리기구 탭 |
 
 맛 키는 `red_bean`, `custard`, `chestnut`, `mugwort`, `black_sesame`, `matcha`, `sweet_corn`, `yakgwa_injeolmi` 순서다. `src/components/flowerArt.ts`에 게임 키와 `layout_spec.json`의 홈 좌표를 연결했다. 시작 음식 선택은 `new_game/product_gukhwappang.png`를 사용한다.
+
+## 새 가게 만들기
+
+원본은 `Downloads/ART-002.2_setup_assets.zip`의 PNG 24종이다. 적용 경로는 `assets/pocha/new_game/`이며 파일명을 유지했다. 화살표는 `title/`의 ART-002.1 리소스, 자금과 시계는 `preparation/dashboard/`의 아이콘을 재사용한다. 패널·입력창·버튼·능력치 행과 게이지는 앱에서 단일 외곽선과 그라데이션으로 그리며 해당 원본 PNG는 보관한다.
+
+| 원본 | 적용 경로 |
+|---|---|
+| `button_stat_minus.png` | `new_game/button_stat_minus.png` |
+| `button_stat_plus.png` | `new_game/button_stat_plus.png` |
+| `icon_character_female.png` | `new_game/icon_character_female.png` |
+| `icon_character_male.png` | `new_game/icon_character_male.png` |
+| `icon_stat_appearance.png` | `new_game/icon_stat_appearance.png` |
+| `icon_stat_capital.png` | `new_game/icon_stat_capital.png` |
+| `icon_stat_luck.png` | `new_game/icon_stat_luck.png` |
+| `icon_stat_manufacturing.png` | `new_game/icon_stat_manufacturing.png` |
+| `icon_stat_personality.png` | `new_game/icon_stat_personality.png` |
+| `icon_stat_random.png` | `new_game/icon_stat_random.png` |
+| `icon_stat_reset.png` | `new_game/icon_stat_reset.png` |
+| `icon_stat_stamina.png` | `new_game/icon_stat_stamina.png` |
+| `setup_background.png` | `new_game/setup_background.png` |
+| `setup_character_female.png` | `new_game/setup_character_female.png` |
+| `setup_character_male.png` | `new_game/setup_character_male.png` |
+| `setup_character_stage.png` | `new_game/setup_character_stage.png` |
+| `setup_gender_default.png` | `new_game/setup_gender_default.png` |
+| `setup_gender_selected.png` | `new_game/setup_gender_selected.png` |
+| `setup_header_frame.png` | `new_game/setup_header_frame.png` |
+| `setup_input_frame.png` | `new_game/setup_input_frame.png` |
+| `setup_panel_frame.png` | `new_game/setup_panel_frame.png` |
+| `stat_row_frame.png` | `new_game/stat_row_frame.png` |
+| `stat_segment_active.png` | `new_game/stat_segment_active.png` |
+| `stat_segment_empty.png` | `new_game/stat_segment_empty.png` |
+
+## ART-002.3 시작 음식 선택
+
+원본은 `Downloads/ART-002.3_food_select_final/`의 PNG 11종이다. 적용 경로는 `assets/pocha/food_select/`이며 원본 파일명을 유지했다.
+
+| 원본 파일 | 적용 경로 |
+| --- | --- |
+| `food_select_card_default.png` | `food_select/food_select_card_default.png` |
+| `food_select_card_locked.png` | `food_select/food_select_card_locked.png` |
+| `food_select_card_selected.png` | `food_select/food_select_card_selected.png` |
+| `food_select_check.png` | `food_select/food_select_check.png` |
+| `food_select_detail_panel.png` | `food_select/food_select_detail_panel.png` |
+| `food_select_name_frame.png` | `food_select/food_select_name_frame.png` |
+| `food_select_status_badge.png` | `food_select/food_select_status_badge.png` |
+| `icon_equipment.png` | `food_select/icon_equipment.png` |
+| `icon_food_balance.png` | `food_select/icon_food_balance.png` |
+| `icon_food_lock.png` | `food_select/icon_food_lock.png` |
+| `icon_ingredient_cost.png` | `food_select/icon_ingredient_cost.png` |
+
+카드와 상세는 `new_game/product_*.png`의 음식 그림 6종을 공유한다. 배경과 제목은 `new_game/`의 `setup_background.png`와 `setup_header_frame.png`을 사용한다. 상세 패널에는 비용 구분선과 시작 버튼을 받치는 목재 영역이 포함된다. 시작과 뒤로 버튼은 `title/`의 버튼과 재생 아이콘을 사용한다. 조건과 비용 아이콘은 `new_game/`의 능력치와 `preparation/dashboard/`의 준비 화면 아이콘을 재사용한다.

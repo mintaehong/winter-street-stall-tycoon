@@ -1,7 +1,7 @@
 import type { balance, Flavor, Ingredient, Stat, Stats, Weather } from '../config/balance';
 import type { TitleId, Unlock } from '../config/progression';
 
-export type Character = { owner: string; shop: string; stats: Stats };
+export type Character = { owner: string; shop: string; stats: Stats; gender?: 'male' | 'female' };
 export type FlavorMap<T> = { beans: T; cream: T } & Partial<Record<Flavor, T>>;
 export type Ingredients = { batter: number; flowerBatter?: number; beans: number } & Partial<Record<Flavor, number>>;
 export type IngredientOrder = Partial<Record<Ingredient, number>>;
