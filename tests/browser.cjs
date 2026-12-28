@@ -23,7 +23,7 @@ async function run() {
   await new Promise((ready, reject) => server.listen(0, '127.0.0.1', ready).once('error', reject));
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH, headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: process.env.ITEMS ? 3 : 1 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
@@ -33,6 +33,141 @@ async function run() {
       await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: resolve(process.env.SCREENSHOT_DIR, name + '.png'), fullPage: true });
     };
+    if (process.env.ITEMS) {
+      const { defaultStats } = require('../.test-build/src/config/balance');
+      const { newGame, ingredientOrderCost } = require('../.test-build/src/engine/game');
+      const { discounted } = require('../.test-build/src/config/items');
+      const { encodeGame } = require('../.test-build/src/stores/checkpoint');
+      const save = newGame({ owner: '겨울', shop: '눈꽃', stats: defaultStats });
+      save.weather = 'lightSnow';
+      save.day = 4;
+      save.cash = 24200;
+      save.support = { purchased: { sns: 2, fame: 1 }, until: { fame: 5 },
+        shop: { start: 1, refresh: 31, goods: ['preserve','sns'] }, offers: { day: 4, flags: { ingredients: true } } };
+      save.attendance = { date: '2020-01-02', step: 2, reward: 1000, grants: 1, bag: {} };
+      const url = 'http://127.0.0.1:' + server.address().port;
+      page.setDefaultTimeout(5000);
+      page.on('pageerror',console.error);
+      await page.goto(url);
+      async function load(overrides = {}) {
+        await page.evaluate(data => localStorage.setItem('winter-stall.save', data), encodeGame({...save,...overrides,eventDay:overrides.day ?? save.day},{}));
+        await page.goto(url+'/game');
+        await button('영업 시작').waitFor();
+      }
+      const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')).save);
+      async function items() {
+        await page.getByRole('tab',{name:'가게 운영'}).click();
+        await button('아이템').click();
+        await button('보관함').waitFor();
+      }
+      const shot = async id => {
+        await page.waitForTimeout(350);
+        await snapshot('ART-002.12'+id);
+      };
+      await load();
+      await items();
+      await shot('A');
+      await button('SNS 광고 이용권 사용').click();
+      await button('사용하기').waitFor();
+      await shot('D-2');
+      await button('취소').click();
+      assert.equal((await read()).support.purchased.sns,2);
+      await button('SNS 광고 이용권 사용').click();
+      await button('사용하기').click();
+      await page.getByText('적용 중 · 3일 남음').waitFor();
+      assert.equal((await read()).support.purchased.sns,1);
+      await button('아이템 상점').click();
+      await shot('B');
+      await button('재료 보존권 3,000원 구매').click();
+      await page.getByText('구매 완료').waitFor();
+      await button('출석 보상').click();
+      await shot('C');
+      await button('오늘의 선물 받기').click();
+      await button('확인').waitFor();
+      await shot('D-1');
+      const claimed = await read();
+      assert.equal(claimed.attendance.step,3);
+      assert.equal(claimed.attendance.bag[claimed.attendance.reward],1);
+      await button('확인').click();
+      assert.ok(await button('오늘 보상 수령 완료').isDisabled());
+      await page.reload();
+      await items();
+      await button('출석 보상').click();
+      assert.ok(await button('오늘 보상 수령 완료').isDisabled());
+      assert.deepEqual((await read()).attendance,claimed.attendance);
+      await page.setViewportSize({width:568,height:320});
+      await load({day:60, cash:2000, support:{ purchased:{sns:1,preserve:1},
+        shop:{start:31,refresh:61,goods:['sns','preserve']},offers:{day:60,flags:{}} }});
+      await items();
+      await button('SNS 광고 이용권 사용').click();
+      await page.getByText('1년 차 겨울 60일차 ~ 2년 차 겨울 2일차 (3일간)').waitFor();
+      await button('취소').click();
+      await button('재료 보존권 사용').click();
+      await page.getByText('연장 대상 2종').waitFor();
+      await page.getByText('붕어빵 반죽 · 팥앙금').waitFor();
+      await button('사용하기').click();
+      await button('사용하기').waitFor({state:'hidden'});
+      assert.equal((await read()).support.purchased.preserve,0);
+      await button('아이템 상점').click();
+      assert.ok(await button('재료 보존권 1,000원 부족').isDisabled());
+      await page.setViewportSize({width:1024,height:768});
+      await load({ingredients:{batter:0,beans:0,cream:0},support:{...save.support,purchased:{preserve:1}}});
+      await items();
+      assert.ok(await button('재료 보존권 사용').isDisabled());
+      await page.getByText('연장 대상 없음').waitFor();
+      assert.equal((await read()).support.purchased.preserve,1);
+      await page.setViewportSize({width:844,height:390});
+      const price = ingredientOrderCost(save,{batter:1,beans:1});
+      const cost = discounted(price,'ingredients');
+      async function order(cash) {
+        await load({cash});
+        await button('재료 주문 · 보유 재고').click();
+        await button('반죽 주문 수량 늘리기').click();
+        await button('팥 주문 수량 늘리기').click();
+      }
+      await order(95200);
+      await button('광고 할인 · 주문하기').click();
+      await button('바로 주문').waitFor();
+      await shot('E-1');
+      await button('바로 주문').click();
+      await page.getByText(/결제 완료/).waitFor();
+      assert.equal((await read()).cash,95200-price);
+      await order(95200);
+      await button('슈크림 주문 수량 늘리기').click();
+      await button('광고 할인 · 주문하기').click();
+      const fixed = await button('바로 주문').boundingBox();
+      await page.mouse.move(230,250);
+      await page.mouse.wheel(0,300);
+      await page.waitForTimeout(300);
+      assert.ok(await page.evaluate(() => Array.from(document.querySelectorAll('div')).some(el =>
+        el.scrollTop > 0 && el.textContent.includes('붕어빵 반죽') && !el.textContent.includes('바로 주문'))));
+      assert.deepEqual(await button('바로 주문').boundingBox(),fixed);
+      await button('주문 확인 닫기').click();
+      await order(cost-1);
+      assert.ok(await button('주문하기').isDisabled());
+      await order(cost);
+      await button('광고 할인 · 주문하기').click();
+      assert.ok(await button('바로 주문').isDisabled());
+      const before = await read();
+      for (const action of ['그만두기','시청 실패']) {
+        await button('광고 보고 주문').click();
+        await button(action).click();
+        await button('광고 보고 주문').waitFor();
+        assert.deepEqual(await read(),before);
+        assert.ok(await button('광고 보고 주문').isEnabled());
+      }
+      await button('광고 보고 주문').click();
+      await button('시청 완료').evaluate(el => { el.click(); el.click(); });
+      await page.getByText(/결제 완료/).waitFor();
+      const paid = await read();
+      assert.equal(paid.cash,0);
+      assert.equal(paid.ingredients.batter,before.ingredients.batter+50);
+      assert.equal(paid.ingredients.beans,before.ingredients.beans+50);
+      assert.equal(paid.support.log.filter(e => e.action==='ingredients').length,1);
+      assert.deepEqual(errors,[]);
+      console.log('Item, attendance and material checkout smoke passed');
+      return;
+    }
     if (process.env.SELLING_MENU || process.env.SALES_PRICE) {
       const { defaultStats } = require('../.test-build/src/config/balance');
       const { newGame } = require('../.test-build/src/engine/game');
@@ -187,6 +322,127 @@ async function run() {
       console.log('DEV-006 web OK');
       return;
     }
+    if (process.env.SHOP_MANAGEMENT) {
+      const { defaultStats } = require('../.test-build/src/config/balance');
+      const { newGame, settle, restShift } = require('../.test-build/src/engine/game');
+      const { encodeGame } = require('../.test-build/src/stores/checkpoint');
+      const save = newGame({ owner: '겨울', gender: 'female', shop: '모락모락 포차', stats: defaultStats });
+      save.foodProgress.unlocked.push('gukhwappang');
+      save.cash = 200000;
+      save.fame = { ...save.fame, score: 35, peak: 42 };
+      const result = settle(save, restShift(save)).history[0];
+      save.history = [8000,12000,-4000,0,16000,18000,22000].map((profit,i) =>
+        ({ ...result, day: i+1, profit, visits: 24, buyers: 21, sold: 42, energy: i === 3 ? result.energy : undefined }));
+      save.day = 8;
+      const url = 'http://127.0.0.1:' + server.address().port;
+      await page.goto(url + '/metadata.json');
+      const load = async state => {
+        await page.evaluate(data => localStorage.setItem('winter-stall.save',data), encodeGame(state, {}));
+        await page.goto(url + '/game');
+        await tab('가게 운영');
+        await page.waitForTimeout(200);
+        await snapshot('shop-prep-' + state.stallLevel);
+        await button('가게 관리').click();
+      };
+      const tab = name => page.getByRole('tab', { name, exact: true }).click();
+      const capture = async name => { await page.waitForTimeout(300); await snapshot('shop-' + name); };
+      const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')).save);
+      page.setDefaultTimeout(6000);
+      const losses = [-10000,-10000,-10000,-13400].map((profit,i) => ({
+        ...result, day: i+1, profit, energy: i === 1 || i === 2 ? result.energy : undefined,
+      }));
+      for (const length of [1,3,4]) {
+        await load({ ...save, history: losses.slice(0,length), day: length+1, cash: 74200 });
+        await tab('경영 기록');
+        const bars = page.getByRole('button', { name: /겨울 .*일.*순이익/ });
+        await bars.last().waitFor();
+        assert.equal(await bars.count(),length);
+        await page.getByText(losses[length-1].profit.toLocaleString('ko-KR')+'원',{exact:true}).last().waitFor();
+        await page.getByText('이곳에 기록돼요.').waitFor();
+        for (let i=0; i<length; i++) {
+          const box = await bars.nth(i).boundingBox();
+          assert.ok(Math.abs(box.x+box.width/2-(79+(i+0.5)*374/length))<1);
+        }
+        if (length === 4) {
+          await page.getByText('-10,850원',{ exact:true }).waitFor();
+          await button('1년 차 · 겨울 2일 휴무 순이익 -10,000원').click();
+          await page.getByText('-10,000원',{ exact:true }).waitFor();
+        }
+        await capture('loss-' + length);
+      }
+      await tab('확장 및 장비');
+      await button('가게 확장').click();
+      await page.getByText('75,800원 부족',{exact:true}).waitFor();
+      await page.getByText('60,800원 부족',{exact:true}).waitFor();
+      assert.equal(await page.getByText(/잔액 -/).count(),0);
+      await capture('short');
+      const menu = ['beans','cream','chocolate','cheese','creamCheese','dubai','injeolmi','pizza'];
+      await load({ ...save, currentStats: { ...save.currentStats, cooking: 10 },
+        recipes: { ...save.recipes, active: menu, unlocked: menu } });
+      await capture('display-eight');
+      await load(save);
+      await capture('A');
+      await tab('확장 및 장비');
+      await capture('B');
+      await button('가게 확장').click();
+      await capture('C');
+      await button('광고 보고 확장').click();
+      await button('시청 실패').click();
+      await page.getByText(/광고 시청 실패/).waitFor();
+      assert.equal((await stored()).cash,200000);
+      await button('광고 보고 확장').click();
+      await button('시청 완료').click();
+      await page.getByText('Lv.2 확장 완료').waitFor();
+      assert.equal((await stored()).cash,65000);
+      await button('조리기구 구매').click();
+      await button('국화빵 틀').click();
+      await page.getByText('5,000원 부족',{exact:true}).waitFor();
+      await capture('D');
+      assert.ok(await button('일반 구매').isDisabled());
+      await button('광고 보고 구매').click();
+      await button('시청 완료').click();
+      await page.getByText(/국화빵 틀 설치 완료/).waitFor();
+      assert.equal((await stored()).cash,9000);
+      await tab('경영 기록');
+      await page.getByText('191,000원', { exact: true }).waitFor();
+      await capture('E');
+      await button('1년 차 · 겨울 3일 순이익 -4,000원').click();
+      await page.getByText('-4,000원', { exact: true }).waitFor();
+      for (const [width,height] of [[568,320],[1024,768]]) {
+        await page.setViewportSize({ width,height });
+        await page.waitForFunction(w => {
+          const tabs = document.querySelectorAll('[role=tab]');
+          const last = tabs[tabs.length - 1]?.getBoundingClientRect();
+          return last && last.right <= w && last.right > 0.9*w;
+        }, width);
+        await capture('history-' + width);
+        await tab('확장 및 장비');
+        await button('가게 확장').click();
+        assert.ok(await button('일반 확장').isDisabled());
+        assert.ok(await button('광고 보고 확장').isDisabled());
+        await capture('disabled-' + width);
+        await button('확장 취소').click();
+        await tab('경영 기록');
+      }
+      const equipment = Array.from({length:6},(_,i) => ({ ...save.equipment[0], position:i+1, id:'item-'+i }));
+      for (const stallLevel of [1,5]) {
+        await load({ ...save, stallLevel, equipment: equipment.slice(0,stallLevel === 1 ? 4 : 6) });
+        await tab('확장 및 장비');
+        if (stallLevel === 5) assert.equal(await button('가게 확장').count(),0);
+        await button('조리기구 구매').click();
+        await page.getByText('설치 공간이 부족해요').waitFor();
+        assert.ok(await button('일반 구매').isDisabled());
+        assert.ok(await button('광고 보고 구매').isDisabled());
+        await capture('full-' + stallLevel);
+        if (stallLevel === 5) assert.equal(await button('가게 확장').count(),0);
+        else {
+          await button('가게 확장').click();
+          await button('확장 취소').click();
+        }
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.DEV_005) {
       const { defaultStats } = require('../.test-build/src/config/balance');
       const { newGame } = require('../.test-build/src/engine/game');
@@ -219,52 +475,51 @@ async function run() {
         assert.equal(end.history[0].fame,undefined);
         assert.equal(end.history[0].qualityCount,undefined);
       } else {
+        const tab = name => page.getByRole('tab', { name }).click();
+        const capture = async name => {
+          await page.waitForTimeout(250);
+          await snapshot('shop-' + name);
+        };
         await page.getByRole('dialog').getByRole('button', { name: '가게 관리', exact: true }).click();
-        await page.getByRole('tab', { name: '확장 및 장비' }).click();
+        await capture('overview');
+        await tab('확장 및 장비');
+        await capture('expansion');
         for (const level of [2, 3]) {
-          await button('확장 검토').click();
-          await button('정상가 확장').click();
-          await page.getByText(/확장 완료/).waitFor();
+          await button('가게 확장').click();
+          await capture('confirm-' + level);
+          await button('일반 확장').click();
+          await page.getByText('Lv.' + level + ' 확장 완료').waitFor();
         }
         if (process.env.DEV_005 === 'equipment') {
-          await button('붕어빵 틀 구매 검토').click();
-          const dialog = page.getByRole('dialog').last();
-          await dialog.getByText('붕어빵 틀 구매', { exact: true }).waitFor();
-          await dialog.getByText('40,000원', { exact: true }).waitFor();
-          await dialog.getByText('광고 시청 완료 시', { exact: true }).waitFor();
-          await dialog.getByText('구매 후 잔액 10,000원', { exact: true }).waitFor();
-          await dialog.getByRole('button', { name: '▶ 광고 보고 구매하기' }).waitFor();
-          await dialog.getByRole('button', { name: '취소', exact: true }).click();
-          await button('붕어빵 틀 구매 검토').click();
-          await dialog.getByRole('button', { name: '정상가 구매', exact: true }).click();
+          await button('조리기구 구매').click();
+          await capture('equipment');
+          await page.getByText('구매 후 잔액 10,000원', { exact: true }).waitFor();
+          await button('광고 보고 구매').click();
+          await button('그만두기').click();
+          await button('일반 구매').click();
           await page.getByText(/2번 붕어빵 틀 설치 완료/).waitFor();
         }
         await page.reload();
-        await page.getByRole('tab', { name: '가게 운영' }).click();
-        await button('설정').click();
-        await page.getByRole('dialog').getByRole('button', { name: '가게 관리', exact: true }).click();
-        await page.getByRole('dialog').getByText('보유 자금', { exact: true }).locator('../..')
-          .getByText('0원', { exact: true }).waitFor();
+        await tab('가게 운영');
+        await button('가게 관리').click();
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('winter-stall.save')).save.cash), 0);
         await page.getByText('하루 필수 지출', { exact: true }).locator('..')
           .getByText('14,000원', { exact: true }).waitFor();
         if (process.env.DEV_005 === 'equipment') {
-          await page.getByRole('tab', { name: '확장 및 장비' }).click();
+          await tab('확장 및 장비');
           const total = page.getByText('총 제조 칸 수').locator('..').getByText('12개', { exact: true });
           await total.waitFor();
           const list = page.getByTestId('stall-equipment-list');
-          const second = list.getByText('붕어빵 틀 2', { exact: true });
+          const second = list.getByText('붕어빵 틀 2호', { exact: true });
           const viewport = await list.boundingBox();
           const fixed = await total.boundingBox();
-          assert.ok(viewport && (await second.boundingBox()).y >= viewport.y + viewport.height - 1);
-          await snapshot('equipment-first-card');
-          await list.evaluate(el => el.scrollTo(0, el.clientHeight));
-          await second.scrollIntoViewIfNeeded();
+          await list.evaluate(el => el.scrollTo(0, 95));
           assert.ok((await second.boundingBox()).y < viewport.y + viewport.height);
           assert.deepEqual(await total.boundingBox(), fixed);
-          await snapshot('equipment-second-card');
-          await page.getByRole('tab', { name: '경영 기록' }).click();
-          await page.getByText('붕어빵 틀 2 설치', { exact: true }).waitFor();
-          await snapshot('equipment-investment-history');
+          await tab('경영 기록');
+          await page.getByText('붕어빵 틀 구매', { exact: true }).waitFor();
+          await page.getByText('450,000원', { exact: true }).waitFor();
+          await capture('history');
         }
       }
       assert.deepEqual(errors, []);
@@ -316,7 +571,7 @@ async function run() {
     await page.getByLabel('오늘 날씨 · 맑음', { exact: true }).waitFor();
     if (process.env.DEV015) {
       await button('영업시간').click();
-      await page.getByText(/예정 필요/).waitFor();
+      await page.getByTestId('hours-editor').getByText('내일 개점 체력').waitFor();
       assert.equal(await page.getByTestId('hours-editor').getByRole('button', { name: '휴무' }).count(), 0);
       await snapshot('hours');
       await button('취소').click();
@@ -355,20 +610,51 @@ async function run() {
     await page.setViewportSize({ width: 844, height: 390 });
     await button('영업시간').click();
     await heading('영업시간 설정').waitFor();
-    await page.getByText(/예상 소모/).waitFor();
+    const hours = page.getByTestId('hours-editor');
+    await hours.getByText('13시간', { exact: true }).waitFor();
+    assert.ok(await button('영업시간 적용').isDisabled());
+    await page.setViewportSize({ width: 568, height: 320 });
+    const track = hours.getByLabel(/선택 시간/);
+    await page.waitForFunction(() => {
+      const box = document.querySelector('[data-testid="hours-editor"]')?.getBoundingClientRect();
+      return box && box.height < 320;
+    });
+    const target = await track.boundingBox();
+    assert.ok(target && target.height >= 44);
+    const dragHour = async (from, to, dx = 0, dy = 0) => {
+      const box = await hours.boundingBox();
+      const x = at => box.x + (64.67 + (at - 8) * 24) * box.width / 844 + dx;
+      const y = box.y + 279 * box.height / 390 + dy;
+      await page.mouse.move(x(from), y);
+      await page.mouse.down();
+      await page.mouse.move(x(to), y, { steps: 8 });
+      await page.mouse.up();
+    };
+    await dragHour(10, 8, 20, -20);
+    await dragHour(21, 24, -20, 20);
+    await hours.getByText('16시간 / 최대 16시간').waitFor();
+    assert.ok(await button('개점 낮추기').isDisabled());
+    assert.ok(await button('마감 높이기').isDisabled());
+    await dragHour(8, 24);
+    await hours.getByText('1시간 / 최대 16시간', { exact: true }).waitFor();
+    assert.ok(await button('마감 낮추기').isDisabled());
+    await button('취소').click();
+    await button('영업시간').click();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await hours.getByText('11시간 / 최대 16시간').waitFor();
     const hourControl = await button('마감 낮추기').boundingBox();
     assert.ok(hourControl && hourControl.width >= 44);
     await button('마감 낮추기').click();
-    await button('적용하기').click();
+    await button('영업시간 적용').click();
     await button('영업시간').click();
     await button('마감 높이기').click();
-    await button('적용하기').click();
+    await button('영업시간 적용').click();
     await button('영업시간').click();
     await snapshot('09-prep-hours');
     await button('마감 낮추기').click();
     await button('취소').click();
     await button('영업시간').click();
-    assert.ok(await button('적용하기').isDisabled());
+    assert.ok(await button('영업시간 적용').isDisabled());
     await button('닫기').click();
     await page.getByText('16,800원', { exact: true }).waitFor();
     assert.equal(await button('주문하기').count(), 0);

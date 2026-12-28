@@ -6,7 +6,7 @@ import { items, discounted } from '../config/items';
 import { closeNews } from './news';
 import { events } from '../config/events';
 import { afterEvent, delayed, eventTraffic, visiting } from './events';
-import { shiftDuration, openStaff, fitShift, attendance, ownsSlot } from './staff';
+import { shiftDuration, openStaff, assignedMenus, staffDemand, storedShift, attendance, ownsSlot } from './staff';
 import { h1, staffPeriod, staffEnabled } from '../config/staff';
 import { baseRemark, currentRemark } from './ownerRemark';
 import type { Customer, Result, Traffic } from '../types/game';
@@ -173,7 +173,7 @@ export function setSchedule(save: Save, schedule: Schedule): Save {
     bundleKey(previous) === bundleKey(bundle) && previous.pricePercent === bundle.pricePercent)) || new Set(bundles.map(bundleKey)).size !== bundles.length) return save;
   const nextSchedule = { ...schedule };
   if (!nextSchedule.restToday) delete nextSchedule.restToday;
-  return { ...save, schedule: nextSchedule, employees: save.employees?.map(e => fitShift(schedule, fitShift(save.schedule, e))) };
+  return { ...save, schedule: nextSchedule, employees: save.employees?.map(e => storedShift(schedule, storedShift(save.schedule, e))) };
 }
 
 export function validBundle(bundle: Bundle) {
@@ -804,12 +804,13 @@ function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => n
       const { ready, burn } = timing(w.menu);
       w.launch += flower ? balance.flower.staffPeriod : staffPeriod;
       if (attendance(w, at) !== '근무 중') continue;
-      const f = w.menu;
+      const menus = assignedMenus(w).filter(id => active.includes(id));
       w.status = w.events.length ? '제조 중' : '제조 대기';
-      if (!active.includes(f)) { w.status = '판매 제외'; continue; }
-      const demand = current.customers.reduce((n, c) => n + (c.items[f] ?? 0), 0);
-      const cooking = current.slots.filter(s => 'flavor' in s && s.flavor === f).length;
-      if (at + burn >= shift.duration || demand <= cooking + (current.food[f]?.length ?? 0)) continue;
+      if (!menus.length) { w.status = '판매 제외'; continue; }
+      if (at + burn >= shift.duration) continue;
+      const { menu: f, missing } = staffDemand(current, menus);
+      if (missing) w.status = '재료 부족';
+      if (!f) continue;
       const index = current.slots.findIndex(s => s.equipmentId === w.equipmentId && s.phase === 'empty');
       if (index < 0) continue;
       // Commit the three inputs together so a missing filling never consumes batter.
@@ -1033,7 +1034,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const runId = save.runId ?? shift.runId ?? createRunId();
   const result: Result = {
     energy: energyRecord(save, shift), bundlePromotion: closePromotion(shift, runId, bankrupt || save.day === totalOperatingDays),
-    shifts: shift.workers?.map(w => ({ equipmentId: w.equipmentId, menu: w.menu, shiftOpen: w.shiftOpen ?? save.schedule.open,
+    shifts: shift.workers?.map(w => ({ equipmentId: w.equipmentId, menu: w.menu, secondMenu: w.secondMenu, shiftOpen: w.shiftOpen ?? save.schedule.open,
       shiftClose: w.shiftClose ?? save.schedule.close, off: w.off, pay: w.pay ?? (shift.openingWages ?? 0) / shift.workers!.length,
       hours: w.off ? 0 : Math.max(0, Math.min(shift.elapsed, w.endMs ?? shift.duration) - (w.startMs ?? 0)) / hourMs,
       made: w.made, failed: w.failed })),
@@ -1130,7 +1131,7 @@ function advanceDay(save: Save, random: () => number): Save {
   const schedule = { ...save.schedule, close: Math.min(rule.day, save.schedule.close) };
   delete schedule.restToday;
   const next: Save = {
-    ...save, employees: save.employees?.map(e => ({ ...e, off: false })), schedule, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
+    ...save, employees: save.employees?.map(e => storedShift(schedule, { ...e, off: false })), schedule, day, year: operatingYear(day), phase: 'prep', weather: nextWeather, ingredients, ingredientLots, ingredientValues: undefined,
     expiredIngredients: expiredIngredients.cost > 0 ? expiredIngredients : undefined,
   };
   if (ingredientWeek(day) === ingredientWeek(save.day)) return next;

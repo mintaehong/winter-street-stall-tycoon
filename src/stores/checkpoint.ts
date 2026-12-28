@@ -1,5 +1,5 @@
 import { syncDevelopment } from '../engine/selfDevelopment';
-import { fitShift, validShiftHours } from '../engine/staff';
+import { assignedMenus, storedShift, validShiftHours } from '../engine/staff';
 import { beginEnergy, rates } from '../engine/energy';
 import { growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
 import { awardInitialLimits, normalizeInitialLimits } from '../engine/character';
@@ -106,14 +106,14 @@ export function decodeGame(raw: string | null): StoredGame {
         (workers.length && (!Number.isSafeInteger(shift.openingWages) || shift.openingWages! < 0)) ||
         workers.some((w, i) => {
           if (!validShiftHours(w) || [w.startMs, w.endMs, w.pay].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 0)) ||
-              w.equipmentId !== team[i]?.equipmentId || w.menu !== team[i]?.menu ||
+              w.equipmentId !== team[i]?.equipmentId || w.menu !== team[i]?.menu || w.secondMenu !== team[i]?.secondMenu ||
               !Number.isSafeInteger(w.launch) || w.launch < shift.elapsed ||
               ![w.failed, w.made].every(n => Number.isSafeInteger(n) && n >= 0)) return true;
           return w.events.some(({ index, at }) => {
             const slot = shift.slots[index];
             if (!slot || scheduled.has(index) || !Number.isFinite(at) || at <= shift.elapsed ||
                 slot.equipmentId !== w.equipmentId || (slot.phase !== 'cook' && slot.phase !== 'flipped') ||
-                slot.flavor !== w.menu) return true;
+                !assignedMenus(w).includes(slot.flavor)) return true;
             scheduled.add(index);
             return false;
           });
@@ -147,7 +147,7 @@ export function decodeGame(raw: string | null): StoredGame {
   }
   return {
     schema: 3, titles: envelope.titles,
-    save: checkFoodProgress(syncDevelopment(restoreNews({ ...save, productId: save.productId ?? defaultFood, employees: team.map(e => fitShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
+    save: checkFoodProgress(syncDevelopment(restoreNews({ ...save, productId: save.productId ?? defaultFood, employees: team.map(e => storedShift(save.schedule, e)), fame, equipment, day, year: operatingYear(day), phase,
       stallLevel: save.stallLevel ?? 1, expansions: save.expansions ?? [],
       survivedDays: save.survivedDays ?? completedDays({ ...save, day, phase }) - Number(bankrupt),
       ...(phase === 'runComplete' ? { endReason: bankrupt ? 'bankrupt' : 'survived' } : {}),

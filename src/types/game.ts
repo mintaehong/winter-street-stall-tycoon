@@ -76,7 +76,10 @@ export type Result = DayStats & {
   production?: Partial<Record<Flavor, { made: number; failed: number; best: number; discarded: number }>>;
   bankrupt?: boolean;
 };
-export type Employee = { shiftOpen?: number; shiftClose?: number; off?: boolean; equipmentId: string; menu: Flavor };
+export type Employee = {
+  name?: string; equipmentId: string; menu: Flavor; secondMenu?: Flavor;
+  shiftOpen?: number; shiftClose?: number; off?: boolean; outsideHours?: boolean;
+};
 export type Worker = Employee & { startMs?: number; endMs?: number; pay?: number;
   collected?: { index: number; at: number };
   launch: number; made: number; failed: number;

@@ -1,8 +1,8 @@
-import { recipes } from '../config/progression';
+import { recipeIds, recipes, batterFor, fillingFor } from '../config/progression';
 import { balance } from '../config/balance';
 import { h1, staffEnabled, staffPeriod } from '../config/staff';
 import { stallAt } from '../config/stalls';
-import type { Employee, Save, Schedule, Worker } from '../types/game';
+import type { Employee, Shift, Save, Schedule, Worker } from '../types/game';
 import { recipeState } from './progression';
 
 export function shiftDuration({ open, close }: Schedule) {
@@ -35,11 +35,53 @@ export function wage(save: Save, employee?: Employee) {
 }
 
 export function staffLimit(save: Save) {
-  return staffEnabled ? Math.min(stallAt(save.stallLevel).maxEmployees, save.equipment.length - 1) : 0;
+  return staffEnabled ? Math.min(3, stallAt(save.stallLevel).maxEmployees, save.equipment.length - 1) : 0;
+}
+
+// Only opening snapshots use clipped hours. Keep the preferred range across edits and reloads.
+export function storedShift(schedule: Schedule, e: Employee): Employee {
+  const { outsideHours, ...preferred } = e;
+  const saved = { ...preferred, shiftOpen: e.shiftOpen ?? schedule.open, shiftClose: e.shiftClose ?? schedule.close };
+  // Re-evaluate automatic absences without cancelling a manually selected day off.
+  if (outsideHours) saved.off = false;
+  if (!saved.off && fitShift(schedule, saved).off) return { ...saved, off: true, outsideHours: true };
+  return saved;
+}
+
+export function assignedMenus(e: Employee) {
+  return e.secondMenu === undefined ? [e.menu] : [e.menu, e.secondMenu];
+}
+
+export function menuLabel(menus: Employee['menu'][]) {
+  const [first, second] = menus;
+  if (!first) return '미배정';
+  return second ? recipes[first].short + ' · ' + recipes[second].name : recipes[first].name;
+}
+
+export function availableMenus(save: Save, equipmentId: string) {
+  const { active, unlocked } = recipeState(save);
+  const food = save.equipment.find(item => item.id === equipmentId)?.foodId;
+  return active.filter(id => unlocked.includes(id) && recipes[id].product === food);
+}
+
+export function staffDemand(shift: Shift, menus: Employee['menu'][]) {
+  let orders = 0, missing = false;
+  for (const id of menus) {
+    const demand = shift.customers.reduce((n, c) => n + (c.items[id] ?? 0), 0);
+    orders += demand;
+    const cooking = shift.slots.filter(s => 'flavor' in s && s.flavor === id).length;
+    if (demand <= cooking + (shift.food[id]?.length ?? 0)) continue;
+    if (shift.ingredients[batterFor(id)] && shift.ingredients[fillingFor(id)]) return { menu: id, orders, missing: false };
+    missing = true;
+  }
+  return { orders, missing };
 }
 
 export function validShiftHours(e: Employee) {
-  return [e.shiftOpen, e.shiftClose].every(hour => hour === undefined || Number.isSafeInteger(hour)) &&
+  return (e.name === undefined || typeof e.name === 'string') &&
+    (e.secondMenu === undefined || (e.secondMenu !== e.menu && recipeIds.includes(e.secondMenu) && recipes[e.secondMenu].product === recipes[e.menu]?.product)) &&
+    (e.outsideHours === undefined || typeof e.outsideHours === 'boolean') &&
+    [e.shiftOpen, e.shiftClose].every(hour => hour === undefined || Number.isSafeInteger(hour)) &&
     (e.off === undefined || typeof e.off === 'boolean');
 }
 
@@ -47,9 +89,9 @@ export function assignStaff(save: Save, team: Employee[]): Save {
   if (!staffEnabled || save.phase !== 'prep' || team.length > staffLimit(save) ||
       new Set(team.map(e => e.equipmentId)).size !== team.length ||
       team.some(e => !validShiftHours(e) || !save.equipment.some(item => item.id === e.equipmentId && item.foodId === recipes[e.menu]?.product) ||
-        (!recipeState(save).active.includes(e.menu) &&
-          !save.employees?.some(old => old.menu === e.menu && old.equipmentId === e.equipmentId)))) return save;
-  return { ...save, employees: team.map(e => fitShift(save.schedule, e)) };
+        (!assignedMenus(e).every(id => availableMenus(save, e.equipmentId).includes(id)) &&
+          !save.employees?.some(old => old.menu === e.menu && old.secondMenu === e.secondMenu && old.equipmentId === e.equipmentId)))) return save;
+  return { ...save, employees: team.map(e => storedShift(save.schedule, e)) };
 }
 
 export function openStaff(save: Save): Worker[] {

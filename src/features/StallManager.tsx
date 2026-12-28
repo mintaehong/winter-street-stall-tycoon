@@ -1,348 +1,205 @@
-import { offer } from '../engine/items';
-import { useCheckout } from './Rewards';
-import { landscapeArt as art } from '../components/landscapeArt';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { forecastShift } from '../engine/game';
-import { recentBusiness } from '../engine/report';
-import { fameEnabled, stages } from '../config/fame';
-import { stageAt, influx } from '../engine/fame';
-import { Image, Modal, PixelRatio, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Box, Control, Label, MaterialScale, center, pale, row } from '../components/MaterialLayout';
+import { SalesWindow } from '../components/SalesWindow';
+import { Caption, Icon, ShopPanel, ShopScene, equipmentImage } from '../components/ShopScene';
+import { Art, rect } from '../components/ScaledArt';
+import { shopArt as a } from '../components/shopArt';
+import { materialArt as m } from '../components/materialArt';
+import { hoursArt as h } from '../components/hoursArt';
+import { overviewArt as o } from '../components/overviewArt';
+import { landscapeArt } from '../components/landscapeArt';
+import { priceArt } from '../components/priceArt';
 import { won } from '../components/ui';
-import { baseStorageKg, stallAt, stalls, type StallLevel } from '../config/stalls';
-import { equipmentTypes, flowerGrill, grill as fishGrill, slotLayout, usedSpace } from '../config/equipment';
-import { equipmentQuote, dailyExpenses } from '../engine/economy';
-import { useGame } from '../stores/game';
-import { flowerGrillArt } from '../components/flowerArt';
-import { ServiceArt } from '../components/ServiceArt';
-import { Art } from '../components/ScaledArt';
+import { equipmentTypes, slotLayout, usedSpace } from '../config/equipment';
+import { fameEnabled, stages } from '../config/fame';
 import { staffEnabled } from '../config/staff';
+import { baseStorageKg, stallAt, stalls } from '../config/stalls';
+import { dailyExpenses } from '../engine/economy';
+import { stageAt, influx } from '../engine/fame';
+import { forecastShift } from '../engine/game';
+import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
+import { ShopHistory } from './ShopHistory';
+import { Effects, EquipmentShop, ExpansionDialog } from './ShopPurchase';
 
-const orderIcon = require('../../assets/pocha/preparation/popups/popup_icon_box.png');
-const salesIcon = require('../../assets/pocha/preparation/popups/popup_icon_basket.png');
-const completionIcon = require('../../assets/pocha/market/ui/check.png');
 const tabs = ['가게 현황', '확장 및 장비', '경영 기록'] as const;
-const stallArt: Partial<Record<StallLevel, number>> = { 1: art.prep_stall_lv1 };
-function EquipmentArt({ type }: { type: keyof typeof equipmentTypes }) {
-  return type === flowerGrill.type
-    ? <Image source={flowerGrillArt} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
-    : <ServiceArt part="grill" />;
-}
-const ink = '#573720';
-const muted = '#754e32';
-const red = '#974632';
-const cream = '#fff0d7';
-const panelCaps: [number, number, number, number] = [492, 90, 44, 13];
-const frameCaps: [number, number, number, number] = [900, 396, 61, 20];
-const cover = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
-const row = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } as const;
+const red = '#B62818';
+type Props = { save: Save };
 
-function Face({ source }: { source: number }) {
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <Image accessible={false} source={source} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
-  </View>;
-}
-
-function PanelFace({ scale, outer = false }: { scale: number; outer?: boolean }) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
-    onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize({ width, height })}>
-    {size.width > 0 && size.height > 0 &&
-      <Art source={outer ? art.prep_forecast_ledger : art.prep_menu_button_default} scale={scale}
-        box={[0, 0, size.width / scale, size.height / scale]} caps={outer ? frameCaps : panelCaps} overlap={1 / PixelRatio.get()} />}
-  </View>;
-}
-
-function Gauge({ ratio, height, completion = false }: { ratio: number; height: number; completion?: boolean }) {
-  const [width, setWidth] = useState(0);
-  return <View style={{ height }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    <Face source={completion ? art.prep_survival_gauge_empty : art.prep_fame_gauge_empty} />
-    <View style={{ width: width * Math.max(0, Math.min(1, ratio)), overflow: 'hidden' }}>
-      <Image accessible={false} source={completion ? art.prep_survival_gauge_filled : art.prep_fame_gauge_filled} resizeMode="stretch" style={{ width, height }} />
-    </View>
-  </View>;
-}
-
-export function StallManager({ save, close }: { save: Save; close: () => void }) {
-  const [equipmentPageHeight, setEquipmentPageHeight] = useState(0);
-  const [tab, setTab] = useState<(typeof tabs)[number]>('가게 현황');
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const scale = Math.min((width - insets.left - insets.right) / 844,
-    (height - insets.top - insets.bottom) / 390);
-  const { buy, prompt } = useCheckout(save);
-  const { busy, error } = useGame();
-  const [message, setMessage] = useState('');
-  const slots = slotLayout(save.equipment).length;
-  const [grill, setGrill] = useState<typeof fishGrill | typeof flowerGrill>(
-    save.productId === 'gukhwappang' ? flowerGrill : fishGrill);
-  const remaining = save.cash - grill.price;
-  const current = stallAt(save.stallLevel);
-  const free = current.maxCookingEquipment - usedSpace(save.equipment);
-  const next = stalls.at(save.stallLevel);
-  const equipmentAd = offer(save, 'equipment', grill.price);
-  const now = dailyExpenses(save);
-  const recent = recentBusiness(save);
-  const upcoming = stages.find(s => s.min > save.fame.score);
-  const metric = (value: number | undefined, unit: string) => value === undefined ? '기록 없음' : value.toFixed(1) + unit;
-  const history = [
-    ...save.expansions.map(e => ({ key: 'expansion-' + e.id, day: e.day,
-      label: 'Lv.' + e.from + ' → Lv.' + e.to + ' 확장', cost: e.cost, part: undefined })),
-    ...save.equipment.filter(e => e.transaction).map(e => ({ key: 'equipment-' + e.id, day: e.day,
-      label: equipmentTypes[e.type].name + ' ' + e.position + ' 설치', cost: e.price, part: e.type })),
-  ].sort((a, b) => b.day - a.day);
-  const stage = stageAt(save.fame.score);
-  const reviewEquipment = async () => {
-    if (useGame.getState().save !== save) return;
-    const quote = equipmentQuote(save, grill.type);
-    setMessage('');
-    if (await buy({ target: 'equipment', quote })) {
-      setMessage(quote.position + '번 ' + grill.name + ' 설치 완료');
-    }
-  };
-  const forecast = forecastShift(save);
-  const text = (value: ReactNode, size = 14, bold = false, color = ink, fit = false) =>
-    <Text adjustsFontSizeToFit={fit} numberOfLines={1} style={{ flexShrink: 1, includeFontPadding: false,
-      fontFamily: bold ? 'MarketBold' : undefined, fontSize: size * scale, color }}>{value}</Text>;
-  const icon = (source: number, size = 22) =>
-    <Image accessible={false} source={source} resizeMode="contain" style={{ width: size * scale, height: size * scale }} />;
-  const label = (title: string, source?: number, size = 17) =>
-    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6 * scale }}>
-      {source && icon(source)}{text(title, size, true)}
-    </View>;
-  const valueRow = (title: string, value: string, size = 15, color = ink, source?: number) =>
-    <View style={[row, { gap: 5 * scale }]}>
-      {source ? label(title, source, 16) : text(title, 14, size > 16, muted)}
-      {text(value, size, true, color, true)}
-    </View>;
-  const rule = <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: '#b88b54' }} />;
-  const action = (title: string, press: () => void, disabled = false) =>
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={press}
-      style={{ height: 30 * scale, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 * scale }}>
-      {({ pressed }) => <>
-        <Face source={disabled ? art.prep_start_button_disabled :
-          pressed ? art.prep_start_button_pressed : art.prep_start_button} />
-        {text(title, 16, true, cream, true)}
+export function StallManager({ save, close }: Props & { close(): void }) {
+  const [tab,setTab] = useState<typeof tabs[number]>(tabs[0]);
+  const [screen,setScreen] = useState<'main'|'equipment'|'expansion'>('main');
+  const [message,setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 2200);
+    return () => clearTimeout(timer);
+  }, [message]);
+  const busy = useGame(state => state.busy);
+  const error = useGame(state => state.error);
+  const main = (notice = '') => { setScreen('main'); setMessage(notice); };
+  const expand = () => { setMessage(''); setScreen('expansion'); };
+  const shop = () => { setMessage(''); setScreen('equipment'); };
+  return <SalesWindow contentWidth={792} save={save} title={screen === 'equipment' ? '조리기구 상점' : '가게 관리'}
+    busy={busy} close={screen === 'main' ? close : () => main()}>
+    {s => <>
+      {screen === 'equipment' ? <EquipmentShop save={save} expand={expand} done={main} /> : <>
+        {tabs.map((name,i) => {
+          const selected = name === tab;
+          const width = [272,244,260][i]!;
+          return <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected }}
+            hitSlop={{ top: 4, bottom: 5 }} onPress={() => { setTab(name); setMessage(''); }}
+            style={[rect([[34,306,550][i]!,53,width,35],s),center]}>
+            <Art source={selected ? o.prep_tab_selected : o.prep_tab_default} scale={s}
+              box={[0,0,width,35]} caps={[306,114,43,11]} overlap={0.5} />
+            <Label size={17} color={selected ? pale : '#49230F'}>{name}</Label>
+          </Pressable>;
+        })}
+        {tab === tabs[0] ? <Overview save={save} /> : tab === tabs[1] ?
+          <Expansion save={save} shop={shop} expand={expand} /> : <ShopHistory save={save} />}
+        {screen === 'expansion' && <ExpansionDialog save={save} done={main} />}
       </>}
-    </Pressable>;
-  const recordTile = {
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#bd955f',
-    borderRadius: 7 * scale, backgroundColor: '#f7e5c0',
-  };
-  const recordMetric = (title: string, value: string, source: number, ratio?: number) =>
-    <View style={[recordTile, { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center',
-      paddingHorizontal: 8 * scale, gap: 7 * scale }]}>
-      {icon(source, 29)}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {text(title, 13, true, muted, true)}
-        <View style={[row, { gap: 5 * scale }]}>
-          {text(value, 19, true, ink, true)}
-          {ratio !== undefined && <View style={{ width: '51%', marginRight: 3 * scale }}>
-            <Gauge ratio={ratio} height={6 * scale} completion />
-          </View>}
+      {(error || message) && <Box at={[286,10,269,34]} source={m.status_panel} style={center}>
+        <Label accessibilityLiveRegion="polite" color={red}>{error || message}</Label>
+      </Box>}
+    </>}
+  </SalesWindow>;
+}
+
+function Overview({ save }: Props) {
+  const s = useContext(MaterialScale);
+  const current = stallAt(save.stallLevel);
+  const now = dailyExpenses(save);
+  const score = save.fame.score;
+  const upcoming = stages.find(stage => stage.min > score);
+  const gender = save.character.gender ?? 'male';
+  const ownerHeight = 163*540/(gender === 'female' ? 444 : 514);
+  const ownerWidth = ownerHeight*480/540;
+  const limit = staffEnabled ? current.maxEmployees : 0;
+  const capacity = [
+    [a.grill,'조리기구',save.equipment.length+' / '+current.maxCookingEquipment+'대'],
+    [a.staff,'직원',limit ? (save.employees?.length ?? 0)+' / '+limit+'명' : '고용 불가'],
+    [o.icon_prep_visitors,'최대 대기 인원',current.maxQueueSize+'명'],
+    [a.storage,'재료 보관 한도',baseStorageKg*current.storageMultiplier+'kg'],
+  ] as const;
+  return <>
+    <ShopScene save={save} showFullMenu at={[94,93,326,215]} />
+    <Icon source={landscapeArt[`setup_character_${gender}`]}
+      at={[107-ownerWidth/2,308-ownerHeight*(gender === 'female' ? 497 : 527)/540,ownerWidth,ownerHeight]} />
+    <Box source={o.prep_stall_sign} at={[145,100,234,61]} />
+    <Caption source={o.prep_stall_level_badge} at={[157,121,47,24]}>Lv.{current.level}</Caption>
+    <Caption at={[207,116,152,32]} size={20} color={pale}>{save.character.shop || current.name}</Caption>
+    <ShopPanel at={[32,312,418,75]} source={m.list_panel} />
+    {fameEnabled ? <>
+      <Icon source={o.icon_prep_fame} at={[46,316,31,26]} />
+      <Caption at={[80,317,66,24]} size={16}>유명세</Caption>
+      <Caption at={[152,318,103,22]} source={a.fame_badge}>{stageAt(score).name}</Caption>
+      <Caption at={[266,317,164,24]} size={16} align="right">{score} / {upcoming?.min ?? '최고 등급'}</Caption>
+      <Box at={[49,346,383,15]} source={a.fame_track}>
+        <View style={{ width: 383*s*(upcoming ? score/upcoming.min : 1), height: 15*s, overflow: 'hidden' }}>
+          <Box at={[0,0,383,15]} source={a.fame_fill} />
         </View>
-      </View>
-    </View>;
-  const card = (children: ReactNode, flex = 1) =>
-    <View style={{ flex, minWidth: 0, minHeight: 0, padding: 14 * scale, gap: 5 * scale }}>
-      <PanelFace scale={scale} />{children}
-    </View>;
-  return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']}
-    onRequestClose={() => { if (!busy) close(); }}>
-    <View style={{ flex: 1, backgroundColor: '#261b28' }}>
-      <Image source={art.service_alley} resizeMode="cover" style={cover} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#160f2877' }]} />
-      <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 750 * scale, height: 369 * scale, paddingHorizontal: 23 * scale,
-          paddingTop: 11 * scale, paddingBottom: 21 * scale }}>
-          <PanelFace scale={scale} outer />
-          <View style={{ height: 34 * scale, width: 288 * scale, alignSelf: 'center' }}>
-            <Face source={art.prep_header} />
-            <View style={{ flex: 1, flexDirection: 'row', gap: 12 * scale, justifyContent: 'center', alignItems: 'center' }}>
-              {icon(art.prep_icon_stall, 25)}{text('가게 관리', 23, true, cream)}
-            </View>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={close}
-            hitSlop={6} style={{ position: 'absolute', right: 17 * scale, top: 12 * scale, width: 29 * scale,
-              height: 27 * scale, alignItems: 'center', justifyContent: 'center' }}>
-            <Face source={busy ? art.prep_start_button_disabled : art.prep_start_button} />
-            {text('×', 23, true, cream)}
-          </Pressable>
-          <View style={{ flexDirection: 'row', gap: 6 * scale, marginTop: 11 * scale, marginBottom: 7 * scale }}>
-            {tabs.map(name => <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: name === tab }}
-              onPress={() => setTab(name)} style={{ flex: 1, height: 32 * scale, alignItems: 'center', justifyContent: 'center' }}>
-              <Face source={name === tab ? art.prep_stall_management_button : art.prep_menu_button_default} />
-              {text(name, 17, name === tab, name === tab ? ink : muted)}
-            </Pressable>)}
-          </View>
-          {(error || message) && <View accessibilityLiveRegion="polite" style={{ position: 'absolute',
-            zIndex: 1, bottom: 3 * scale, alignSelf: 'center', maxWidth: '88%', paddingHorizontal: 9 * scale,
-            backgroundColor: '#f8deaf', borderRadius: 6 * scale }}>
-            {text(error || message, 12, true, error ? red : ink)}
-          </View>}
-          {tab === '가게 현황' && <View style={{ flex: 1, flexDirection: 'row', gap: 8 * scale }}>
-            {card(<>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * scale }}>
-                <View style={{ width: 46 * scale, height: 22 * scale, alignItems: 'center', justifyContent: 'center' }}>
-                  <Face source={art.prep_level_tag} />{text('Lv.' + current.level, 14, true)}
-                </View>
-                {text(save.character.shop || current.name, 21, true)}
-              </View>
-              <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', borderRadius: 5 * scale, marginVertical: 3 * scale }}>
-                <Image source={art.service_alley} resizeMode="cover" style={cover} />
-                <Image source={stallArt[current.level] ?? art.prep_stall_lv1} resizeMode="contain"
-                  style={{ width: '100%', height: '100%' }} />
-              </View>
-              {fameEnabled && <>
-                {valueRow('현재 유명세', stage.name + ' · ' + save.fame.score + '점', 15, ink, art.prep_icon_fame)}
-                {valueRow('최고 유명세', stageAt(save.fame.peak).name + ' · ' + save.fame.peak + '점', 14)}
-                {rule}
-                {valueRow(upcoming ? '다음 단계 진행도' : '최고 단계 달성',
-                  upcoming ? (save.fame.score - stage.min) + ' / ' + (upcoming.min - stage.min) : stage.name, 13)}
-                <Gauge height={9 * scale} ratio={upcoming ?
-                  (save.fame.score - stage.min) / (upcoming.min - stage.min) : 1} />
-              </>}
-            </>, 346)}
-            {card(<View style={{ flex: 1, justifyContent: 'space-between' }}>
-              {valueRow('보유 자금', won(save.cash), 27, ink, art.prep_icon_cash)}
-              {rule}
-              {valueRow('하루 필수 지출', won(now.total), 22, red)}
-              {valueRow('생활비', won(now.living))}
-              {valueRow('가게 유지비', won(now.upkeep))}
-              {valueRow('예상 직원 급여', won(now.employeeWages))}
-              {rule}
-              {valueRow('예상 방문객', forecast.visitors + '명', 24, ink, art.prep_icon_visitors)}
-              {valueRow('수요 배율', influx(save).multiplier.toFixed(2) + '배', 20)}
-            </View>, 350)}
-          </View>}
-          {tab === '확장 및 장비' && <View style={{ flex: 1, flexDirection: 'row', gap: 8 * scale }}>
-            {card(<>
-              {label('가게 확장', art.prep_icon_stall)}
-              {next ? <>
-                <View style={[row, { justifyContent: 'space-around' }]}>
-                  {text('Lv.' + current.level, 23, true)}{text('→', 19, true, muted)}
-                  {text('Lv.' + next.level, 23, true, '#796027')}
-                </View>
-                {rule}
-                <View style={{ flex: 1, justifyContent: 'space-evenly' }}>
-                  {[
-                    ['조리기구 한도', current.maxCookingEquipment + '대', next.maxCookingEquipment + '대'],
-                    ['대기 인원', current.maxQueueSize + '명', next.maxQueueSize + '명'],
-                    ['재료 보관 용량', baseStorageKg * current.storageMultiplier + 'kg', baseStorageKg * next.storageMultiplier + 'kg'],
-                    ['유지비', won(now.upkeep), won(next.upkeep)],
-                    ['수요 배율', current.influx.toFixed(2) + '배', next.influx.toFixed(2) + '배'],
-                    ['직원 고용 한도', (staffEnabled ? current.maxEmployees : 0) + '명', (staffEnabled ? next.maxEmployees : 0) + '명'],
-                  ].map(([title, before, result]) => <View key={title} style={row}>
-                    <View style={{ flex: 1 }}>{text(title, 13, false, muted)}</View>
-                    <View style={{ flexDirection: 'row', width: '58%', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View style={{ width: '39%', alignItems: 'flex-end' }}>{text(before, 14)}</View>
-                      {text('→', 13, false, muted)}
-                      <View style={{ width: '42%', alignItems: 'flex-end' }}>{text(result, 14, true)}</View>
-                    </View>
-                  </View>)}
-                </View>
-                {rule}
-                {valueRow('확장 비용', won(next.cost), 20, red)}
-                {action('확장 검토', async () => {
-                  if (useGame.getState().save !== save) return;
-                  setMessage('');
-                  if (await buy({ target: 'expansion', from: current.level, to: next.level })) {
-                    setMessage('Lv.' + next.level + ' ' + next.name + ' 확장 완료');
-                  }
-                }, busy)}
-              </> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 9 * scale }}>
-                {text('Lv.' + current.level + ' ' + current.name, 22, true)}
-                {text('최대 규모에 도달했습니다.', 16)}
-              </View>}
-            </>, 346)}
-            {card(<>
-              <View style={row}>
-                {label('조리기구 관리')}
-                {text('설치 ' + save.equipment.length + ' / ' + current.maxCookingEquipment + '대', 14, true, muted)}
-              </View>
-              <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
-                onLayout={event => setEquipmentPageHeight(event.nativeEvent.layout.height)}>
-                <ScrollView testID="stall-equipment-list" pagingEnabled bounces={false} style={{ flex: 1 }}>
-                  {equipmentPageHeight > 0 && save.equipment.map(item => {
-                    const type = equipmentTypes[item.type];
-                    return <View key={item.id} style={{ height: equipmentPageHeight, paddingBottom: 4 * scale }}>
-                      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center',
-                        padding: 6 * scale, gap: 8 * scale }}>
-                        <PanelFace scale={scale} />
-                        <View style={{ width: '50%', height: '100%' }}><EquipmentArt type={item.type} /></View>
-                        <View style={{ flex: 1, gap: 4 * scale }}>
-                          {text(type.name + ' ' + item.position, 16, true)}
-                          {text('제조 칸 ' + type.slots + '개', 13, false, muted)}
-                        </View>
-                      </View>
-                    </View>;
-                  })}
-                </ScrollView>
-              </View>
-              {valueRow('빈 설치 공간', free + '대')}
-              {valueRow('총 제조 칸 수', slots + '개', 18)}
-              {rule}
-              {save.foodProgress?.unlocked.includes('gukhwappang') && <View style={{ flexDirection: 'row', gap: 6 }}>
-                {[fishGrill, flowerGrill].map(device => <Pressable key={device.type} style={{ flex: 1, alignItems: 'center' }}
-                  accessibilityRole="button" accessibilityState={{ selected: grill === device }} onPress={() => setGrill(device)}>
-                  {text(device.name, 14, true, grill === device ? '#a52a16' : muted)}
-                </Pressable>)}
-              </View>}
-              {valueRow('추가 장비 비용', won(grill.price), 17)}
-              {action(free < grill.space ? '설치 공간 부족' : remaining < 0 && equipmentAd === undefined
-                ? '구매 자금 부족' : grill.name + ' 구매 검토', reviewEquipment,
-              busy || free < grill.space || (remaining < 0 && equipmentAd === undefined))}
-            </>, 350)}
-          </View>}
-          {tab === '경영 기록' && <View style={{ flex: 1, gap: 8 * scale }}>
-            {card(<>
-              <View style={row}>
-                {label('최근 7일 경영 실적')}
-                {text(recent.days + '일 기록 기준', 14, false, muted)}
-              </View>
-              {recent.days ? <View style={{ flexDirection: 'row', flex: 1, gap: 10 * scale, marginTop: 2 * scale }}>
-                <View style={[recordTile, { flex: 0.91, justifyContent: 'space-evenly', paddingHorizontal: 14 * scale,
-                  backgroundColor: '#eed2a5' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * scale }}>
-                    {icon(recent.profit === undefined || recent.profit === 0 ? art.prep_icon_normal
-                      : recent.profit < 0 ? art.prep_icon_loss : art.prep_icon_profit, 25)}
-                    {text('평균 순이익', 15, true, muted)}
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    {text(recent.profit === undefined ? '기록 없음' : won(Math.round(recent.profit)),
-                      30, true, (recent.profit ?? 0) < 0 ? red : ink, true)}
-                  </View>
-                </View>
-                <View style={{ flex: 1, gap: 2 * scale }}>
-                  {recordMetric('평균 발주액', recent.spending === undefined ? '기록 없음' : won(Math.round(recent.spending)), orderIcon)}
-                  {recordMetric('평균 판매량', metric(recent.sold, '개'), salesIcon)}
-                </View>
-                <View style={{ flex: 1, gap: 2 * scale }}>
-                  {recordMetric('평균 방문객', metric(recent.visits, '명'), art.prep_icon_visitors)}
-                  {recordMetric('주문 완료율', metric(recent.completion, '%'), completionIcon,
-                    recent.completion === undefined ? undefined : recent.completion / 100)}
-                </View>
-              </View> : text('아직 영업 기록이 없습니다.', 15, false, muted)}
-            </>, 1.13)}
-            {card(<>
-              {label('투자 이력')}{rule}
-              {history.length ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 4 * scale }}>
-                {history.map(entry => <View key={entry.key} style={[recordTile, row, { minHeight: 33 * scale,
-                  gap: 9 * scale, paddingHorizontal: 8 * scale }]}>
-                  <View style={{ width: 66 * scale, height: 24 * scale, alignItems: 'center', justifyContent: 'center' }}>
-                    {entry.part ? <EquipmentArt type={entry.part} /> : icon(art.prep_icon_stall, 24)}
-                  </View>
-                  <View style={{ width: 54 * scale }}>{text(entry.day + '일차', 14, false, muted)}</View>
-                  <View style={{ flex: 1 }}>{text(entry.label, 16, true)}</View>
-                  {text(won(-entry.cost), 17, true, red)}
-                </View>)}
-              </ScrollView> : text('투자 이력이 없습니다.', 15, false, muted)}
-            </>, 1)}
-          </View>}
-        </View>
-      </SafeAreaView>
-    </View>
-    {prompt}
-  </Modal>;
+      </Box>
+      <Caption at={[55,363,373,18]} size={13}>최고 유명세　{stageAt(save.fame.peak).name} · {save.fame.peak}점</Caption>
+    </> : <Caption at={[50,320,380,56]} size={19}>Lv.{current.level}　{current.name}</Caption>}
+    <ShopPanel at={[455,93,357,294]} source={m.summary_panel} />
+    <Box at={[465,98,339,25]} source={h.hours_header} style={{ ...row, paddingHorizontal: 10*s }}>
+      <Icon source={priceArt.icon_coin_pouch} at={[5,-2,33,29]} />
+      <Label size={16} style={{ flex: 1, marginLeft: 32*s }}>하루 필수 지출</Label>
+      <Label size={19} color={red}>{won(now.total)}</Label>
+    </Box>
+    {([['생활비',now.living],['가게 유지비',now.upkeep],['예상 직원 급여',now.employeeWages]] as const)
+      .map(([title,value],i) => <Box key={title} at={[482,124+19*i,307,19]} style={{ ...row, justifyContent: 'space-between',
+        borderBottomWidth: i === 2 ? 0 : s, borderColor: '#ebc192' }}>
+        <Label>{title}</Label><Label size={14}>{won(value)}</Label>
+      </Box>)}
+    <Box at={[465,186,339,25]} source={h.hours_header} />
+    <Icon source={a.shop} at={[472,184,32,28]} />
+    <Caption at={[508,186,110,25]} align="left" size={16}>가게 규모</Caption>
+    {capacity.map(([source,title,value],i) => <Box key={title} at={[465+i%2*169,212+Math.floor(i/2)*42,169,42]}
+      style={{ borderColor: '#e6b381', borderLeftWidth: i%2*s, borderTopWidth: i>=2 ? s : 0 }}>
+      <Icon source={source} at={[5,3,71,36]} />
+      <Caption at={[81,2,86,17]} align="left" size={12}>{title}</Caption>
+      <Caption at={[81,19,86,20]} align="left" color={value === '고용 불가' ? '#826C59' : undefined}>{value}</Caption>
+    </Box>)}
+    <Box at={[465,300,339,77]} source={h.hours_summary} />
+    <Icon source={o.icon_prep_visitors} at={[472,301,30,24]} />
+    <Caption at={[506,301,100,24]} align="left" size={16}>예상 수요</Caption>
+    <Icon source={h.customers} at={[475,328,109,43]} />
+    {[['예상 방문객',forecastShift(save).visitors+'명'],['수요 배율',influx(save).multiplier.toFixed(2)+'배']]
+      .map(([title,value],i) => <Box key={title} at={[584+i*109,327,109,44]} style={{ borderLeftWidth: i*s, borderColor: '#e1a25c' }}>
+        <Caption at={[0,0,109,18]} size={13}>{title}</Caption>
+        <Caption at={[0,17,109,27]} size={22} color={red}>{value}</Caption>
+      </Box>)}
+  </>;
+}
+
+function Expansion({ save, shop, expand }: Props & { shop(): void; expand(): void }) {
+  const s = useContext(MaterialScale);
+  const current = stallAt(save.stallLevel);
+  const next = stalls.at(save.stallLevel);
+  const max = current.maxCookingEquipment;
+  const count = usedSpace(save.equipment);
+  const slots = stalls.at(-1)!.maxCookingEquipment;
+  return <>
+    <ShopPanel at={[32,93,423,294]} source={m.list_panel} />
+    <ShopPanel at={[459,93,351,294]} source={m.summary_panel} />
+    <Caption at={[next ? 79 : 193,99,95,22]} source={a.fame_badge}>현재 Lv.{current.level}</Caption>
+    <ShopScene save={save} at={next ? [54,122,136,95] : [141,122,200,95]} />
+    {next && <>
+      <Icon source={a.arrow} at={[191,150,35,35]} />
+      <Caption at={[277,99,105,22]} source={a.fame_badge}>확장 후 Lv.{next.level}</Caption>
+      <ShopScene save={save} level={next.level} at={[225,120,212,99]} />
+      <Icon source={a.sparkle} at={[222,107,18,18]} /><Icon source={a.sparkle} at={[406,106,21,21]} />
+    </>}
+    <Effects save={save} at={[49,219,385,122]} />
+    {next ? <>
+      <Box at={[47,344,126,35]} source={h.hours_summary} />
+      <Icon source={o.icon_prep_cash} at={[54,348,32,26]} />
+      <Caption at={[88,344,79,35]} size={16}>확장 비용</Caption>
+      <Caption at={[176,344,113,35]} size={18} color={red}>{won(next.cost)}</Caption>
+      <Control at={[293,344,149,35]} label="가게 확장" source={m.button_order} onPress={expand}>
+        <Label size={18} color={pale}>가게 확장</Label>
+      </Control>
+    </> : <Caption at={[50,344,385,35]} size={16}>최대 규모에 도달했습니다.</Caption>}
+    <Box at={[470,99,330,28]} source={h.hours_header} />
+    <Icon source={a.grill} at={[477,99,38,26]} />
+    <Caption at={[518,99,145,28]} size={16} align="left">조리기구 관리</Caption>
+    <Caption at={[660,99,131,28]} size={16} align="right">설치 {count}/{max}대</Caption>
+    <Box at={[470,132,330,144]}>
+      <ScrollView testID="stall-equipment-list" style={{ flex: 1 }} bounces={false}>
+        {Array.from({ length: slots },(_,i) => {
+          const item = save.equipment.find(e => e.position === i+1);
+          if (item) {
+            const device = equipmentTypes[item.type];
+            return <View key={i} style={{ height: 95*s }}>
+              <Art source={a.card} scale={s} box={[0,0,330,91]} caps={[573,453,36,12]} overlap={0.5} />
+              <Icon source={equipmentImage[item.type]} at={[5,2,207,87]} />
+              <Caption at={[212,15,115,30]} size={16}>{device.name} {item.position}호</Caption>
+              <Caption at={[217,48,105,26]} source={a.price}>제조 칸 {device.slots}개</Caption>
+            </View>;
+          }
+          const locked = i >= max;
+          const label = locked ? 'Lv.'+stalls.find(t => t.maxCookingEquipment > i)!.level+' 확장 시 설치 가능' : '빈 설치 공간';
+          return <View key={i} style={{ height: 48*s }}>
+            <Control at={[0,0,330,44]} disabled={locked} label={label} onPress={shop} source={locked ? a.locked : a.empty}>
+              <Icon source={locked ? a.lock : a.plus} at={[locked ? 65 : 88,8,28,28]} />
+              <Label style={{ marginLeft: 30*s }}>{label}</Label>
+            </Control>
+          </View>;
+        })}
+      </ScrollView>
+    </Box>
+    <Box at={[470,281,330,55]} source={h.hours_summary}>
+      {['총 제조 칸 수','빈 설치 공간'].map((title,i) => <Box key={title} at={[165*i,5,165,45]}
+        style={{ ...center, borderLeftWidth: i*s, borderColor: '#de9545' }}>
+        <Label size={14}>{title}</Label>
+        <Label size={23} color={red}>{i ? max-count+'대' : slotLayout(save.equipment).length+'개'}</Label>
+      </Box>)}
+    </Box>
+    <Control at={[470,342,330,38]} source={m.button_order} sliced={[774,171,56,17]} label="조리기구 구매" onPress={shop}>
+      <Label size={19} color={pale}>조리기구 구매</Label>
+    </Control>
+  </>;
 }

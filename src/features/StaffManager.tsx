@@ -1,343 +1,301 @@
-import { memo, useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { landscapeArt as art } from '../components/landscapeArt';
-import { salesArt } from '../components/salesArt';
-import { recipeArt } from '../components/recipeArt';
+import { useContext, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { Caption, Divider, ItemDialog, itemType } from '../components/ItemDialog';
+import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, green, pale, red, row } from '../components/MaterialLayout';
+import { SalesWindow } from '../components/SalesWindow';
+import { Art, rect, type Rect } from '../components/ScaledArt';
+import { bundleArt } from '../components/bundleArt';
+import { hoursArt } from '../components/hoursArt';
+import { itemArt } from '../components/itemArt';
+import { materialArt as a } from '../components/materialArt';
+import { overviewArt } from '../components/overviewArt';
+import { dishes } from '../components/sellingMenuArt';
+import { shopArt } from '../components/shopArt';
+import { portraits, staffArt as art } from '../components/staffArt';
 import { time, won } from '../components/ui';
+import type { Flavor } from '../config/balance';
+import { equipmentTypes, type Equipment } from '../config/equipment';
 import { recipes } from '../config/progression';
-import { stallAt } from '../config/stalls';
-import { operatingHours, recipeState } from '../engine/progression';
-import { fitShift, staffLimit, wage } from '../engine/staff';
+import { stalls, stallAt } from '../config/stalls';
+import { operatingHours } from '../engine/progression';
+import { assignedMenus, availableMenus, fitShift, menuLabel, staffLimit, wage } from '../engine/staff';
 import { useGame } from '../stores/game';
-import { Action as PopupAction, DemandChart, demandColors, Stepper, useDayDemand } from './PrepEditor';
 import type { Employee, Save } from '../types/game';
+import { Demand, TimeControl } from './HoursEditor';
 
-const portrait = require('../../assets/pocha/preparation/staff/staff_default_portrait.png');
-const ink = '#593820', muted = '#795232', red = '#9A4634', light = '#FFF1D9';
-const food = (menu: keyof typeof recipes) => menu === 'beans' ? art.fish_cut_redbean :
-  menu === 'cream' ? art.fish_cut_custard : recipeArt(menu)?.cut;
+const roles = '직원은 조리를, 사장님은 판매를 맡아요.';
+const promise = '영업을 일찍 마쳐도 약속한 급여는 지급돼요.';
+const staffName = (save: Save, index: number) => save.employees?.[index]?.name || '직원 '+(index+1);
+const hours = (open: number, close: number, sep = '~') => time(open*60)+sep+time(close*60);
+const grill = (item: Equipment) => item.foodId === 'fish' ? shopArt.grill_fish : shopArt.grill_flower;
+const deviceName = (item: Equipment) => equipmentTypes[item.type].name+' '+item.position+'호';
+const dish = (id: Flavor) => id === 'cheese' ? art.fish_cheese : dishes[id];
+const assigned = (save: Save, e: Employee) =>
+  assignedMenus(e).filter(id => availableMenus(save,e.equipmentId).includes(id));
 
-// React Native Web and Android ignore capInsets. Clip the same nine regions on every platform.
-const Frame = memo(function Frame({ edge = 14 }: { edge?: number }) {
-  const span = { width: edge };
-  const stretch = { flex: 1 };
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    {[{ height: edge }, stretch, { height: edge * 0.6 }].map((row, y) =>
-      <View key={y} style={[row, { flexDirection: 'row' }]}>
-        {[span, stretch, span].map((column, x) =>
-          <View key={x} style={[column, { overflow: 'hidden' }]}>
-            <Image accessible={false} fadeDuration={0} source={art.prep_forecast_ledger} resizeMode="stretch"
-              style={{ position: 'absolute', width: x === 1 ? '125%' : '1000%', height: y === 1 ? '125%' : '1000%',
-                left: x === 0 ? 0 : x === 1 ? '-12.5%' : '-900%', top: y === 0 ? 0 : y === 1 ? '-12.5%' : '-900%' }} />
-          </View>)}
-      </View>)}
-  </View>;
-});
-
-function CloseButton({ onPress }: { onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onPress}
-    style={({ pressed }) => [s.row, { width: 44, height: 44, opacity: pressed ? 0.7 : 1 }]}>
-    <Image source={salesArt.close_button} resizeMode="contain" style={{ position: 'absolute', width: 36, height: 36 }} />
-    <Image source={salesArt.close} resizeMode="contain" style={{ width: 21, height: 21 }} />
-  </Pressable>;
+function Photo({ at, source }: { at: Rect; source: number }) {
+  return <Box at={at} style={center}><Picture source={source} w={at[2]} h={at[3]} /></Box>;
 }
 
-function Action({ title, label, icon, disabled, hire, danger, selected, onPress, size = 15, height = 44 }:
-  { title: string; label?: string; icon?: number; disabled?: boolean; hire?: boolean; danger?: boolean;
-    selected?: boolean; onPress: () => void; size?: number; height?: number }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label ? label + ' ' + title : title}
-    accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
-    style={{ height, justifyContent: 'center' }}>
-    {({ pressed }) => <>
-      {label && <Text numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: danger ? 10 : 11, color: danger ? red : muted }]}>{label}</Text>}
-      <View style={[s.row, { height: hire ? height : label && height === 44 ? 27 : 32, paddingHorizontal: 6 }]}>
-        <Image style={s.fill} resizeMode="stretch" source={hire
-          ? disabled ? art.prep_start_button_disabled : pressed ? art.prep_start_button_pressed : art.prep_start_button
-          : disabled ? art.prep_menu_button_disabled : pressed ? art.prep_menu_button_pressed : art.prep_menu_button_default} />
-        {!!icon && <Image source={icon} resizeMode="contain" style={{ width: 24, height: 23 }} />}
-        <Text adjustsFontSizeToFit numberOfLines={1} style={[s.text, { fontSize: size,
-          color: hire ? light : disabled ? '#73695d' : danger ? red : ink }]}>{selected ? '✓ ' : ''}{title}</Text>
-        {label && <Text style={[s.text, { fontSize: 10 }]}>▼</Text>}
-      </View>
-    </>}
-  </Pressable>;
+function MenuPhotos({ menus, shift }: { menus: Flavor[]; shift?: boolean }) {
+  return <>{menus.map((id,i) => <Photo key={id} source={dish(id)} at={shift
+    ? menus.length === 1 ? [517,215,62,38] : [507+36*i,221,40,26]
+    : menus.length === 1 ? [18,2,60,36] : [12+28*i,8,36,24]} />)}</>;
 }
 
-export function StaffManager({ save, close }: { save: Save; close: () => void }) {
-  const { staff, busy, error } = useGame();
-  const [picker, pick] = useState<{ index: number; field: 'menu' | 'equipment' | 'shift' }>();
-  const { width, height } = useWindowDimensions();
-  const inset = useSafeAreaInsets();
-  const h = Math.min(480, height - inset.top - inset.bottom);
-  const small = h < 380 || width - inset.left - inset.right < 730;
-  const frameWidth = Math.min(1020, width - inset.left - inset.right - (small ? 12 : 40));
-  const team = save.employees ?? [];
-  const menus = recipeState(save).active;
-  const free = save.equipment.filter(item => !team.some(w => w.equipmentId === item.id));
-  const level = stallAt(save.stallLevel);
-  const canHire = team.length < staffLimit(save);
-  const pay = wage(save);
-  const font = small ? 13 : 16;
-  const guideSize = small ? 11 : 13;
-  const side = small ? 13 : 17;
-  const face = small ? 35 : Math.min(56, h - 335);
-  const fieldHeight = small ? 44 : h >= 420 ? 56 : 45;
-  const dismiss = () => {
-    if (picker?.field === 'shift' && busy) return;
-    if (picker) pick(undefined);
-    else close();
-  };
-  const selected = picker && team[picker.index];
-  const managerBusy = busy && picker?.field !== 'shift';
-  const margin = small ? 18 : 24;
-  const gap = small ? 6 : 12;
-  const capacity = level.maxEmployees;
-  const cardWidth = Math.min(310, (frameWidth - 2 * margin - gap * (capacity - 1)) / Math.max(capacity, 1));
-  const card = { width: cardWidth, paddingHorizontal: side, paddingTop: small ? 7 : 10, paddingBottom: small ? 7 : 9 };
-  const emptyCount = Math.max(0, capacity - team.length - 1);
-  const [hired, setHired] = useState<number>();
-  useEffect(() => {
-    if (!hired) return;
-    const timer = setTimeout(() => setHired(undefined), 2000);
-    return () => clearTimeout(timer);
-  }, [hired]);
+type Actions = { busy: boolean; close(): void; error?: string | null };
+type Editor = Actions & { save: Save; employee: Employee; index: number; apply(e: Employee): void };
 
-  async function hire() {
-    const equipment = free.findLast(item => menus.some(id => recipes[id].product === item.foodId));
-    const menu = menus.find(id => recipes[id].product === equipment?.foodId);
-    if (!canHire || !equipment || !menu) return;
-    setHired(undefined);
-    if (await staff([...team, { equipmentId: equipment.id, menu }])) setHired(team.length + 1);
+function Buttons({ cancel, confirm, label, disabled, submit, busy, close }: Actions & {
+  cancel: Rect; confirm: Rect; label: string; disabled?: boolean; submit(): void;
+}) {
+  const blocked = busy || disabled;
+  return <>
+    <Control at={cancel} label="취소" source={a.button_secondary} onPress={close} disabled={busy}>
+      <Label size={16} style={itemType.extra}>취소</Label>
+    </Control>
+    <Control at={confirm} label={label} source={blocked ? a.button_order_disabled : a.button_order} onPress={submit} disabled={blocked}>
+      <Label size={17.5} color={pale} style={itemType.extra}>{label}</Label>
+    </Control>
+  </>;
+}
+
+function ShiftEditor({ save, employee, index, apply, busy, close, error }: Editor) {
+  const s = useContext(MaterialScale);
+  const [draft,setDraft] = useState(employee);
+  const fitted = fitShift(save.schedule,draft);
+  const forced = !!fitShift(save.schedule,{ ...draft,off:false }).off;
+  const open = forced ? draft.shiftOpen! : fitted.shiftOpen!;
+  const end = forced ? draft.shiftClose! : fitted.shiftClose!;
+  const off = !!fitted.off;
+  const range = { open, close: end };
+  const limits = { open: { min: save.schedule.open, max: end-1 }, close: { min: open+1, max: save.schedule.close } };
+  const item = save.equipment.find(e => e.id === employee.equipmentId)!;
+  const menus = assigned(save,employee);
+  function change(key: 'open'|'close', value: number) {
+    const { min,max } = limits[key];
+    const next = Math.max(min,Math.min(value,max));
+    if (!off && next !== range[key]) setDraft({ ...draft, [key === 'open' ? 'shiftOpen' : 'shiftClose']: next });
   }
-
-  return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={dismiss}>
-    <View style={[s.overlay, { paddingLeft: inset.left, paddingRight: inset.right, paddingTop: inset.top, paddingBottom: inset.bottom }]}>
-      <View style={{ width: frameWidth, height: h, paddingTop: small ? 6 : 14, paddingBottom: small ? 4 : 9 }}>
-        <View accessibilityElementsHidden={!!picker} importantForAccessibility={picker ? 'no-hide-descendants' : 'auto'}
-          style={{ flex: 1, paddingHorizontal: margin }}>
-          <Frame edge={22} />
-          <View style={{ height: small ? 39 : 45, alignItems: 'flex-end' }}>
-            {!picker && <View style={{ top: small ? -2 : 0, right: 0 }}>
-              <CloseButton onPress={close} />
-            </View>}
-          </View>
-          <View pointerEvents="none" style={[s.row, { position: 'absolute', alignSelf: 'center',
-            width: small ? 166 : 236, height: small ? 38 : 46, top: small ? -5 : -10 }]}>
-            <Image source={art.prep_header} style={s.fill} resizeMode="stretch" />
-            <Image source={art.prep_icon_visitors} resizeMode="contain"
-              style={{ width: small ? 26 : 32, height: small ? 26 : 32, marginRight: 3 }} />
-            <Text style={[s.text, { color: light, fontSize: small ? 18 : 22 }]}>직원 관리</Text>
-          </View>
-          <View style={[s.row, s.summary, { height: small ? 28 : 36, marginBottom: gap }]}>
-            {([['고용 인원', team.length + ' / ' + capacity + '명', art.prep_icon_visitors],
-              ['예상 급여', won(team.reduce((sum, e) => sum + wage(save, e), 0)), art.prep_icon_cash]] as const).map(([title, value, icon], i) =>
-              <View key={title} style={[s.row, { flex: 1, gap: small ? 5 : 9 }, i === 1 && s.divider]}>
-                <Image source={icon} style={{ width: font + 6, height: font + 6 }} resizeMode="contain" />
-                <Text style={[s.text, { color: muted, fontSize: font - 2 }]}>{title}</Text>
-                <Text style={[s.text, { fontSize: font + 1 }]}>{value}</Text>
-              </View>)}
-          </View>
-          <View style={[s.row, { flex: 1, alignItems: 'stretch', justifyContent: capacity ? 'flex-start' : 'center', gap }]}>
-            {!level.maxEmployees && <Text style={[s.text, { alignSelf: 'center', fontSize: font + 2 }]}>Lv.3 작은 포장마차부터 직원을 고용할 수 있어요.</Text>}
-            {team.map((worker, index) => {
-              const inactive = !menus.includes(worker.menu);
-              const position = save.equipment.find(item => item.id === worker.equipmentId)?.position;
-              return <View key={index} style={card}>
-                <Frame />
-                <ScrollView>
-                <View style={[s.row, { gap: small ? 6 : 11, flex: 1, paddingBottom: small ? 3 : 6 }]}>
-                  <View style={{ backgroundColor: '#ebcf9f', borderRadius: 12 }}>
-                    <Image source={portrait} resizeMode="contain" style={{ width: face, height: face }} />
-                  </View>
-                  <View style={{ flex: 1, gap: small ? 2 : 5 }}>
-                    <Text accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit
-                      style={[s.text, { fontSize: font + 3 }, hired === index + 1 && {
-                        fontSize: small ? 11 : 14, color: '#325332', backgroundColor: '#dce3b3',
-                        paddingVertical: 2, borderRadius: 5, textAlign: 'center' }]}>
-                      {hired === index + 1 ? '직원 ' + hired + ' 고용 완료' : '직원 ' + (index + 1)}
-                    </Text>
-                    <Text numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: font - 1, color: muted }]}>일급 {won(wage(save, worker))}</Text>
-                  </View>
-                </View>
-                <View style={[s.fields, { paddingVertical: small ? 1 : 3 }]}>
-                  <Action title={worker.off ? '당일 미근무' : (worker.shiftOpen ?? save.schedule.open) + '시~' + (worker.shiftClose ?? save.schedule.close) + '시 · ' + ((worker.shiftClose ?? save.schedule.close) - (worker.shiftOpen ?? save.schedule.open)) + '시간'} disabled={managerBusy} onPress={() => pick({ index, field: 'shift' })} />
-                  <Action label="담당 조리기구" title={(recipes[worker.menu].product === 'fish' ? '붕어빵 틀 ' : '국화빵 틀 ') + position} size={font} height={fieldHeight}
-                    disabled={managerBusy} onPress={() => pick({ index, field: 'equipment' })} />
-                  <Action label={inactive ? '판매 제외 · 제조 중단(급여 지급)' : '담당 메뉴'} danger={inactive}
-                    title={recipes[worker.menu].short} icon={food(worker.menu)} size={font} height={fieldHeight}
-                    disabled={managerBusy} onPress={() => pick({ index, field: 'menu' })} />
-                </View>
-                <Action title="해고" danger size={font} disabled={managerBusy} onPress={() => {
-                  setHired(undefined);
-                  void staff(team.filter(w => w !== worker));
-                }} />
-                </ScrollView>
-              </View>;
-            })}
-            {team.length < level.maxEmployees && <View style={[card, { alignItems: 'center', justifyContent: 'center', gap: small ? 5 : 7 }]}>
-              <Frame />
-              <View style={[s.plus, { width: small ? 42 : 50, height: small ? 38 : 44 }]}>
-                <Text style={[s.text, { fontSize: small ? 32 : 44, color: muted }]}>+</Text>
-              </View>
-              <Text style={[s.text, { fontSize: font + 2 }]}>직원 추가 고용</Text>
-              <Text numberOfLines={2} adjustsFontSizeToFit style={[s.text, { color: canHire ? muted : red,
-                textAlign: 'center', fontSize: canHire ? font - 1 : font - 2 }]}>
-                {canHire ? '예상 일급 ' + won(pay) : '배정할 조리기구가 없어요.\n가게 관리에서 틀 추가'}
-              </Text>
-              <View style={{ width: '100%' }}>
-                <Action hire disabled={managerBusy || !canHire} title="고용하기" size={font + 3} height={small ? 44 : 52}
-                  onPress={hire} />
-              </View>
-            </View>}
-            {Array.from({ length: emptyCount }, (_, i) =>
-              <View key={'empty-' + i} style={[s.vacant, { width: cardWidth }]}>
-                <Image source={portrait} resizeMode="contain" style={{ width: face, height: face, tintColor: muted, opacity: 0.28 }} />
-                <Text style={[s.text, { fontSize: guideSize, color: muted, opacity: 0.8 }]}>빈 고용 자리</Text>
-              </View>)}
-          </View>
-          <View style={[s.row, s.footer, { height: small ? 38 : 46, marginTop: small ? 4 : 6 }]}>
-            {error ? <Text accessibilityLiveRegion="polite" style={[s.text, { color: red, fontSize: font }]}>{error}</Text>
-              : ['자동 제조 · 직접 판매', '급여는 개점 시 확정 (조기 마감 시에도 동일)'].map(note =>
-                <Text key={note} numberOfLines={1} adjustsFontSizeToFit style={[s.text, { fontSize: guideSize, color: muted }]}>{note}</Text>)}
-          </View>
-        </View>
-        {picker && picker.field !== 'shift' && selected && <View style={s.overlay}>
-          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="선택 취소" onPress={dismiss} />
-          <View style={{ width: Math.min(360, frameWidth - 20), maxHeight: '94%', padding: 19 }}>
-            <Frame />
-            <View style={[s.row, { justifyContent: 'space-between' }]}>
-              <Text style={[s.text, { fontSize: 17 }]}>직원 {picker.index + 1} · 담당 {picker.field === 'menu' ? '메뉴' : '조리기구'}</Text>
-              <CloseButton onPress={dismiss} />
-            </View>
-            <ScrollView style={{ flexShrink: 1 }}>
-              {picker.field === 'menu' ? menus.filter(id => recipes[id].product === recipes[selected.menu].product).map(menu =>
-                <Action key={menu} title={recipes[menu].name} icon={food(menu)} selected={selected.menu === menu}
-                  disabled={busy} onPress={() => {
-                    void staff(team.map(w => w === selected ? { ...w, menu } : w));
-                    pick(undefined);
-                  }} />) : save.equipment.map(item => {
-                const current = item.id === selected.equipmentId;
-                const taken = !current && !free.includes(item);
-                const menu = recipes[selected.menu].product === item.foodId ? selected.menu
-                  : menus.find(id => recipes[id].product === item.foodId);
-                return <Action key={item.id} title={(item.foodId === 'fish' ? '붕어빵 틀 ' : '국화빵 틀 ') + item.position + (taken ? ' · 다른 직원 담당 중' : '')}
-                  selected={current} disabled={busy || taken || !menu} onPress={() => {
-                    if (!menu) return;
-                    void staff(team.map(w => w === selected ? { ...w, menu, equipmentId: item.id } : w));
-                    pick(undefined);
-                  }} />;
-              })}
-            </ScrollView>
-          </View>
-        </View>}
-      </View>
-      {picker?.field === 'shift' && selected && <View style={[s.overlay, {
-        paddingLeft: inset.left, paddingRight: inset.right, paddingTop: inset.top, paddingBottom: inset.bottom,
-      }]}>
-        <ShiftPopup save={save} employee={selected} index={picker.index} close={dismiss} busy={busy}
-          width={Math.min(720, Math.max(420, (width - inset.left - inset.right) * 0.65),
-            width - inset.left - inset.right - 20)} height={Math.min(420, Math.max(278, h * 0.91), h - 12)}
-          error={error} update={patch => void staff(team.map(worker => worker === selected ? { ...worker, ...patch } : worker))} />
-      </View>}
-    </View>
-  </Modal>;
+  const unchanged = !!employee.off === !!draft.off && draft.shiftOpen === employee.shiftOpen && draft.shiftClose === employee.shiftClose;
+  const toggle = off ? '오늘 미근무' : '오늘 근무';
+  return <>
+    <Box at={[42,52,446,322]} source={a.list_panel} />
+    <Box at={[491,52,311,322]} source={a.summary_panel} />
+    <Divider at={[264,65,1,69]} />
+    {[140,174].map(y => <Divider key={y} at={[56,y,417,0.8]} />)}
+    <Box at={[0,0,490,140]} style={{ opacity: off ? 0.55 : 1 }}>
+      {(['open','close'] as const).map(name => <TimeControl key={name} staff name={name} range={range}
+        {...limits[name]} change={change} busy={busy || off} />)}
+    </Box>
+    <Demand staff save={save} allowed={operatingHours(save)} {...{ range, change, busy, off }} />
+    <Photo at={[513,63,81,100]} source={portraits[index]!} />
+    <Caption at={[611,70,65,34]} align="left" size={Math.min(21,64/staffName(save,index).length)}>{staffName(save,index)}</Caption>
+    <Pressable accessibilityRole="switch" accessibilityLabel={toggle} accessibilityState={{ checked: !off, disabled: busy || forced }}
+      disabled={busy || forced} style={[rect([676,65,111,44],s),row]} onPress={() => setDraft({ ...draft, off: !off })}>
+      <Caption at={[0,0,62,44]} align="right" size={off ? 11 : 12} color={off ? '#77675b' : green}>{toggle}</Caption>
+      <Box at={[70,13,36,18]} source={off ? art.shift_off : art.shift_on} />
+    </Pressable>
+    <Caption at={[615,107,166,20]} align="left" size={12}>가게 영업시간</Caption>
+    <Caption at={[615,127,166,26]} align="left" size={17}>{hours(save.schedule.open,save.schedule.close,' ~ ')}</Caption>
+    <Divider at={[505,163,282,0.8]} />
+    <Photo at={[509,171,78,35]} source={grill(item)} />
+    <MenuPhotos shift menus={menus} />
+    {['담당 조리기구','담당 메뉴'].map((label,i) => <Box key={label} at={[602,169+i*47,181,40]}>
+      <Caption at={[0,0,181,18]} align="left" size={11} color="#874124">{label}</Caption>
+      <Caption at={[0,16,181,22]} align="left" size={i && menuLabel(menus).length > 12 ? 11.5 : 15.5}>{i ? menuLabel(menus) : deviceName(item)}</Caption>
+    </Box>)}
+    <Box at={[502,259,289,40]} source={hoursArt.hours_summary} />
+    <Photo at={[511,266,26,26]} source={a.icon_prep_cash} />
+    <Caption at={[542,259,123,40]} size={13.4} align="left">오늘의 예상 급여</Caption>
+    <Caption at={[665,259,117,40]} size={21} color={red} align="right">{won(wage(save,draft))}</Caption>
+    <Box at={[512,300,269,24]} style={{ ...row,...center,gap: 5*s }}>
+      <Picture source={bundleArt.icon_info} w={14} />
+      <Label size={11.4} plain>{error || (forced ? '영업시간과 겹치는 근무시간이 1시간 미만이에요.' : off ? '오늘은 출근하지 않아요. 급여도 발생하지 않아요.' : promise)}</Label>
+    </Box>
+    <Buttons {...{ busy,close }} cancel={[502,325,90,39]} confirm={[597,324,194,41]} label="근무시간 적용"
+      disabled={unchanged} submit={() => apply(draft)} />
+  </>;
 }
 
-function ShiftPopup({ save, employee, index, close, busy, width, height, error, update }:
-  { save: Save; employee: Employee; index: number; close: () => void; busy: boolean; width: number; height: number;
-    error?: string | null; update: (patch: Partial<Employee>) => void }) {
-  const { shiftOpen = save.schedule.open, shiftClose = save.schedule.close, off } = fitShift(save.schedule, employee);
-  const { open: dayStart, close: dayEnd } = operatingHours(save);
-  const periods = useDayDemand(save, dayStart, dayEnd);
-  const busyDemand = Math.max(0, ...periods.map(period => period.perHour));
-  const compact = height < 330;
-  const labelSize = compact ? 11 : 13;
-  return <View accessibilityViewIsModal style={{ width, height,
-    gap: compact ? 8 : 11, paddingHorizontal: compact ? 17 : 22,
-    paddingTop: compact ? 12 : 16, paddingBottom: compact ? 32 : 38 }}>
-    <Frame edge={20} />
-    <View style={[s.row, s.spread]}>
-      <View style={s.row}>
-        <Image source={art.prep_icon_clock} resizeMode="contain" style={{ width: 22, height: 22 }} />
-        <Text accessibilityRole="header" style={[s.text, { fontSize: compact ? 16 : 18 }]}>직원 {index + 1} · 근무시간</Text>
-      </View>
-      <View style={{ width: 34 }}>
-        <PopupAction compact square label="×" accessibilityLabel="닫기" locked={busy} onPress={close} />
-      </View>
-    </View>
-    <View style={[s.row, { width: '40%' }]}>
-      {[false, true].map(rest => <PopupAction compact key={String(rest)} label={(!!off === rest ? '✓ ' : '') + (rest ? '휴무' : '출근')}
-        accessibilityLabel={rest ? '휴무' : '출근'} primary={!!off === rest} selected={!!off === rest}
-        locked={busy} onPress={() => { if (!!off !== rest) update({ off: rest }); }} />)}
-    </View>
-    <View style={[s.shiftGraphPanel, { paddingHorizontal: compact ? 8 : 12, paddingVertical: compact ? 5 : 8 }]}>
-      <View style={[s.row, s.spread]}>
-        <Text accessibilityRole="header" style={[s.text, { fontSize: labelSize }]}>시간대별 예상 고객 수</Text>
-        <View style={[s.row, { gap: compact ? 9 : 16 }]}>
-          {([[demandColors.active, '근무 시간'], [demandColors.peak, '혼잡'], [demandColors.outside, '근무 외']] as const)
-            .map(([color, label]) => <View key={label} style={s.row}>
-              <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: color }} />
-              <Text style={[s.text, { fontSize: compact ? 10 : 12, color: muted }]}>{label}</Text>
-            </View>)}
+function Assignment({ save, employee, index, apply, busy, close, error }: Editor) {
+  const s = useContext(MaterialScale);
+  const [device,setDevice] = useState(employee.equipmentId);
+  const [menus,setMenus] = useState(() => assigned(save,employee));
+  const options = availableMenus(save,device);
+  const unchanged = device === employee.equipmentId && menus.length === assignedMenus(employee).length &&
+    menus.every(id => assignedMenus(employee).includes(id));
+  const owner = save.equipment.find(item => !save.employees?.some(e => e.equipmentId === item.id));
+  function choose(id: Flavor) {
+    if (menus.includes(id)) setMenus(menus.filter(m => m !== id));
+    else if (menus.length < 2) setMenus([...menus,id]);
+  }
+  function choice(item: Equipment | Flavor, i: number) {
+    const equipment = typeof item !== 'string';
+    const taken = equipment ? save.employees!.findIndex(e => e.equipmentId === item.id) : -1;
+    const locked = taken >= 0 && taken !== index;
+    const selected = equipment ? item.id === device : menus.includes(item);
+    const status = locked ? staffName(save,taken)+' 담당' : selected ? '선택 중' : item === owner ? '사장님 사용 중' : '배정 가능';
+    const label = equipment ? deviceName(item) : recipes[item].name;
+    const disabled = busy || locked || (!equipment && !selected && menus.length === 2);
+    return <Control key={equipment ? item.id : item} at={[(i%2)*182,Math.floor(i/2)*115,176,108]}
+      source={selected ? shopArt.card_selected : shopArt.card} selected={selected} disabled={disabled}
+      label={equipment ? label+' '+status : label} onPress={() => {
+        if (!equipment) return choose(item);
+        setDevice(item.id);
+        setMenus(menus.filter(id => availableMenus(save,item.id).includes(id)));
+      }}>
+      {selected && <Box at={[0,0,176,108]} source={art.choice_outline} />}
+      {equipment ? <Photo at={[34,8,108,47]} source={grill(item)} /> : <Photo at={[37,10,102,63]} source={dish(item)} />}
+      {locked && <Box at={[0,0,176,108]} source={art.choice_disabled_overlay} />}
+      {selected && <Box at={[7,7,20,20]} source={shopArt.selected_check} />}
+      <Caption at={[6,equipment ? 57 : 77,164,24]} size={equipment ? 14.2 : 15} color={locked ? '#77675b' : undefined}>{label}</Caption>
+      {equipment && <Box at={[6,80,164,20]} style={{ ...row,...center,gap: 5*s }}>
+        <Label size={11.3}>제조 칸 {equipmentTypes[item.type].slots}개</Label>
+        <View style={{ width:s,height:12*s,backgroundColor:'#bc8652' }} />
+        <Label size={11.3} color={locked ? '#77675b' : selected || item === owner ? '#a54014' : green}>{status}</Label>
+      </Box>}
+    </Control>;
+  }
+  return <>
+    {[save.equipment,options].map((items,i) => <Box key={i} at={[42+383*i,51,377,273]} source={a.list_panel}>
+      <Box at={[7,7,363,29]} source={hoursArt.hours_header} style={center}>
+        <Label size={15}>{i ? '담당 메뉴 '+menus.length+'/2종' : '담당 조리기구'}</Label>
+      </Box>
+      <MaterialList key={i ? device : 'devices'} at={[9,41,358,223]} bar={4}>
+        <View style={{ height: Math.max(223,Math.ceil(items.length/2)*115-7)*s, ...center }}>
+          {items.map(choice)}
+          {!items.length && <Label size={14}>판매 편성된 메뉴가 없어요.</Label>}
         </View>
-      </View>
-      <View style={s.shiftChart}>
-        <DemandChart {...{ dayStart, dayEnd, periods, busyDemand }} open={shiftOpen} end={shiftClose} resting={!!off} staff />
-      </View>
-    </View>
-    <View style={[s.row, s.shiftControls, { gap: compact ? 11 : 16 }]}>
-      {(['shiftOpen', 'shiftClose'] as const).map(key => {
-        const opening = key === 'shiftOpen';
-        const label = opening ? '출근 시간' : '퇴근 시간';
-        const value = opening ? shiftOpen : shiftClose;
-        return <View key={key} style={s.shiftColumn}>
-          {!opening && <View pointerEvents="none" style={[s.shiftDivider, { left: compact ? -6 : -9 }]} />}
-          <Text style={[s.text, { fontSize: labelSize }]}>{label}</Text>
-          <Stepper compact locked={busy} label={label} value={<Text style={[s.text, s.shiftTime, { fontSize: compact ? 16 : 18 }]}>{time(value * 60)}</Text>}
-            down={!off && value - 1 >= (opening ? save.schedule.open : shiftOpen + 1)}
-            up={!off && value + 1 <= (opening ? shiftClose - 1 : save.schedule.close)}
-            less={() => update({ [key]: value - 1 })} more={() => update({ [key]: value + 1 })} />
-        </View>;
+      </MaterialList>
+    </Box>)}
+    <Box at={[42,329,377,43]} source={a.status_panel} style={{ ...row,gap:7*s,paddingHorizontal:14*s }}>
+      <Picture source={bundleArt.icon_info} w={17} />
+      <Label size={12.4} plain>{error || (!menus.length && options.length ? '담당 메뉴를 선택해 주세요.' :
+        '직원 한 명은 조리기구 1대와 메뉴 2종까지 맡을 수 있어요.')}</Label>
+    </Box>
+    <Buttons {...{busy,close}} cancel={[425,329,116,43]} confirm={[546,328,256,45]} label="담당 업무 적용"
+      disabled={!menus.length || unchanged} submit={() => apply({ ...employee,equipmentId:device,menu:menus[0]!,secondMenu:menus[1] })} />
+  </>;
+}
+
+function Hire({ save, total, capacity, submit, busy, close, error }: Actions & {
+  save: Save; total: number; capacity: number; submit(): void;
+}) {
+  const count = save.employees?.length ?? 0;
+  const pay = wage(save);
+  const { open,close: end } = save.schedule;
+  return <ItemDialog hire title="직원 고용" close={close}>
+    <Photo at={[216,76,123,123]} source={portraits[count]!} />
+    <Caption at={[216,198,123,26]} size={16}>{staffName(save,count)}</Caption>
+    <Caption at={[361,85,95,26]} size={13.5} align="left">고용 인원</Caption>
+    <Caption at={[462,85,70,26]} size={14}>{count}/{capacity}명</Caption>
+    <Caption at={[540,85,28,26]} size={16} color="#a54014">→</Caption>
+    <Caption at={[569,85,55,26]} size={16} color={green} align="right">{count+1}/{capacity}명</Caption>
+    {[117,178].map(y => <Divider key={y} at={[360,y,264,0.8]} />)}
+    <Caption at={[361,126,99,26]} size={13.5} align="left">근무시간</Caption>
+    <Caption at={[460,126,164,26]} size={16} align="right">{hours(open,end)}</Caption>
+    <Caption at={[460,151,164,20]} size={12} align="right">총 {end-open}시간</Caption>
+    <Caption at={[361,188,99,26]} size={13.5} align="left">예상 일급</Caption>
+    <Photo at={[515,190,22,22]} source={a.icon_prep_cash} />
+    <Caption at={[539,188,85,26]} size={18} align="right" color={red}>{won(pay)}</Caption>
+    <Box at={[215,226,414,38]} source={itemArt.effect_strip} />
+    <Caption at={[235,226,146,38]} size={14} align="left">오늘의 총 예상 급여</Caption>
+    <Caption at={[387,226,96,38]} size={15}>{won(total)}</Caption>
+    <Caption at={[486,226,28,38]} size={18} color="#a54014">→</Caption>
+    <Caption at={[515,226,94,38]} size={19} color={red} align="right">{won(total+pay)}</Caption>
+    <Caption at={[225,269,394,20]} weight="note" size={12.5}>{roles}</Caption>
+    <Caption at={[225,287,394,20]} weight="note" size={12.5}>{error || '고용 후에도 근무시간과 담당 업무를 변경할 수 있어요.'}</Caption>
+    <Buttons {...{busy,close,submit}} cancel={[229,310,149,40]} confirm={[386,309,229,42]} label="고용하기" />
+  </ItemDialog>;
+}
+
+type Page = 'main'|'shift'|'assignment'|'hire';
+export function StaffManager({ save, close }: { save: Save; close(): void }) {
+  const { staff,busy,error } = useGame();
+  const [page,show] = useState<Page>('main');
+  const [index,select] = useState(0);
+  const team = save.employees ?? [];
+  const employee = team[index];
+  const total = team.reduce((sum,e) => sum+wage(save,e),0);
+  const capacity = Math.min(3,stallAt(save.stallLevel).maxEmployees);
+  const free = save.equipment.filter(item => !team.some(e => e.equipmentId === item.id));
+  const equipment = free.findLast(item => availableMenus(save,item.id).length > 0);
+  const menu = equipment && availableMenus(save,equipment.id)[0];
+  const canHire = !!menu && team.length < staffLimit(save);
+  const back = () => { if (!busy) page === 'main' ? close() : show('main'); };
+  async function commit(next: Employee[]) {
+    if (!busy && await staff(next)) show('main');
+  }
+  function hire() {
+    if (equipment && menu && canHire) void commit([...team,{ equipmentId: equipment.id,menu,name:staffName(save,team.length) }]);
+  }
+  const editor = { save,index,employee:employee!,busy,error,close:back,
+    apply: (next: Employee) => void commit(team.map((e,i) => i === index ? next : e)) };
+  const title = page === 'assignment' ? staffName(save,index)+' · 담당 업무 설정' : page === 'shift' ? '근무시간 설정' : '직원 관리';
+  return <SalesWindow contentWidth={844} title={title} wideTitle={page === 'assignment'} save={save} close={back} busy={busy}
+    overlay={page === 'hire' && canHire && <Hire {...{save,total,capacity,busy,error}} close={back} submit={hire} />}>
+    {s => page === 'shift' ? <ShiftEditor {...editor} /> : page === 'assignment' ? <Assignment {...editor} /> : <>
+      <Art scale={s} source={a.status_panel} box={[32,51,781,34]} caps={[738,102,39,13]} overlap={0.4} />
+      <Box at={[183,55,38,25]} source={art.staff_count} />
+      <Caption at={[224,51,76,34]} size={16}>고용 인원</Caption>
+      <Caption at={[301,51,64,34]} size={18}>{team.length}/{capacity}명</Caption>
+      <Divider at={[401,59,1,17]} />
+      <Box at={[438,55,31,25]} source={a.icon_prep_cash} />
+      <Caption at={[471,51,122,34]} size={16}>오늘의 예상 급여</Caption>
+      <Caption at={[594,51,100,34]} size={18} color={red}>{won(total)}</Caption>
+      {[32,293,553].map((x,i) => {
+        const worker = team[i];
+        const at: Rect = [x,89,260,257];
+        if (!worker) {
+          const locked = i >= capacity;
+          const level = stalls.find(l => l.maxEmployees > i)?.level;
+          const blocked = !canHire || i >= staffLimit(save);
+          const reason = free.length <= 1 || i >= staffLimit(save) ? '조리기구가 부족해요.' : '판매 메뉴를 편성해 주세요.';
+          return <Box key={i} at={at} source={locked ? art.hire_locked : blocked ? art.hire_blocked : art.hire_open}>
+            {locked ? <>
+              <Photo at={[107,59,46,46]} source={shopArt.lock} />
+              <Caption at={[10,119,240,32]} size={20}>가게 확장 필요</Caption>
+              <Caption at={[10,155,240,26]} size={15}>Lv.{level}부터 고용 가능</Caption>
+            </> : <>
+              {blocked ? <Photo at={[109,62,42,42]} source={overviewArt.icon_prep_warning} />
+                : <Box at={[91,43,76,76]} source={art.hire_plus} />}
+              <Caption at={[10,120,240,34]} size={blocked ? 15 : 21} weight="extra">{blocked ? reason : '새 직원 고용'}</Caption>
+              <Control at={[50,164,161,46]} source={blocked ? a.button_order_disabled : a.button_order} label="고용하기"
+                disabled={busy || blocked} onPress={() => show('hire')}>
+                <Label size={20} style={itemType.extra} color={pale}>고용하기</Label>
+              </Control>
+            </>}
+          </Box>;
+        }
+        const item = save.equipment.find(device => device.id === worker.equipmentId)!;
+        const menus = assigned(save,worker);
+        const { shiftOpen: start,shiftClose: end,off } = fitShift(save.schedule,worker);
+        const shift = off ? '오늘 미근무' : hours(start!,end!)+' ('+(end!-start!)+'시간)';
+        const name = staffName(save,i);
+        return <Box key={i} at={at} source={art.staff_card}>
+          <Photo at={[40,7,92,112]} source={portraits[i]!} />
+          <Caption at={[141,20,111,40]} size={Math.min(24,108/name.length)} weight="extra">{name}</Caption>
+          <Divider at={[149,65,96,1]} />
+          <Caption at={[139,68,114,28]} size={16}>일급 {won(wage(save,worker))}</Caption>
+          {[shift,deviceName(item),menuLabel(menus)].map((value,j) =>
+            <Control key={j} at={[9,[121,161,203][j]!,242,[37,38,41][j]!]} source={art.setting_row}
+              label={name+' '+['근무시간','담당 조리기구','담당 메뉴'][j]+' '+value} disabled={busy}
+              onPress={() => { select(i); show(j ? 'assignment' : 'shift'); }}>
+              {j === 0 ? <Photo at={[17,4,29,29]} source={hoursArt.clock} /> : j === 1 ?
+                <Photo at={[12,4,70,30]} source={grill(item)} /> : <MenuPhotos menus={menus} />}
+              <Caption at={j === 0 ? [64,0,155,37] : menus.length === 2 && j === 2 ? [83,0,137,41] : [97,0,123,39]}
+                lines={j === 2 && value.length > 12 ? 2 : 1}
+                size={j === 0 ? 14 : j === 2 && menus.length === 2 ? 12.5 : 15} align="left" weight="extra">{value}</Caption>
+              <Box at={[224,12,9,14]} source={art.chevron} />
+            </Control>)}
+        </Box>;
       })}
-    </View>
-    <View accessibilityLiveRegion="polite" style={[s.row, s.shiftSummary]}>
-      <View style={[s.row, s.spread, { flex: 1, paddingRight: 12 }]}>
-        <Text style={[s.text, { fontSize: labelSize }]}>총 근무시간</Text>
-        <Text style={[s.text, { fontSize: compact ? 16 : 18 }]}>{off ? 0 : shiftClose - shiftOpen}시간</Text>
-      </View>
-      <View style={[s.row, s.spread, s.divider, { flex: 1, paddingLeft: 12 }]}>
-        <View style={s.row}>
-          <Image source={art.prep_icon_cash} resizeMode="contain" style={{ width: 18, height: 18 }} />
-          <Text style={[s.text, { fontSize: labelSize }]}>예상 급여</Text>
-        </View>
-        <Text style={[s.text, { fontSize: compact ? 16 : 18 }]}>{won(wage(save, employee))}</Text>
-      </View>
-    </View>
-    {!!error && <Text accessibilityLiveRegion="polite" style={[s.text, { color: red, fontSize: 12 }]}>{error}</Text>}
-  </View>;
+      <Art scale={s} source={a.status_panel} box={[23,351,798,31]} caps={[738,102,39,12]} overlap={0.4} />
+      <Box at={[140,356,21,21]} source={bundleArt.icon_info} />
+      <Caption at={[166,351,250,31]} size={14}>{roles}</Caption>
+      <Divider at={[430,360,1,14]} />
+      <Caption at={[440,351,280,31]} size={14}>{error || promise}</Caption>
+    </>}
+  </SalesWindow>;
 }
-
-const s = StyleSheet.create({
-  fill: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#180f1ba8', alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  text: { fontFamily: 'MarketBold', color: ink, flexShrink: 1, includeFontPadding: false },
-  spread: { justifyContent: 'space-between' },
-  shiftGraphPanel: { flex: 1, gap: 3, borderWidth: 1, borderColor: '#bf93596b',
-    borderRadius: 8, backgroundColor: '#fff4d94d' },
-  shiftChart: { flex: 1, gap: 3 },
-  shiftControls: { paddingHorizontal: 2, paddingTop: 2 },
-  shiftColumn: { flex: 1 },
-  shiftDivider: { position: 'absolute', top: 2, bottom: 2, width: 1, backgroundColor: '#bd905e' },
-  shiftTime: { textAlign: 'center' },
-  shiftSummary: { borderTopWidth: 1, borderColor: '#bd905e', paddingTop: 7 },
-  summary: { backgroundColor: '#ebcf9f99', borderColor: '#c69560', borderWidth: 1, borderRadius: 8, gap: 0 },
-  divider: { borderLeftWidth: 1, borderLeftColor: '#bd905e' },
-  fields: { borderColor: '#c6956099', borderTopWidth: 1, borderBottomWidth: 1 },
-  vacant: { backgroundColor: '#a578501c', borderWidth: 1, borderColor: '#a5785066', borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center', gap: 6 },
-  footer: { borderTopWidth: 1, borderColor: '#b18b56', justifyContent: 'space-between', paddingBottom: 18, paddingHorizontal: 6 },
-  plus: { backgroundColor: '#efd9b6', borderStyle: 'dashed', borderColor: '#a57850', borderRadius: 10,
-    borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-});

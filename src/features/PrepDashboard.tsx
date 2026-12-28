@@ -1,3 +1,4 @@
+import { ShopScene } from '../components/ShopScene';
 import { bundleMaterials } from '../engine/game';
 import { ingredientKeys, ingredientLabels } from '../config/balance';
 import { SelfDevelopment } from './SelfDevelopment';
@@ -427,8 +428,7 @@ function Stall({ save, scale, onPress }: { save: Save; scale: number; onPress: (
       <GroundShadow left={ownerLeft + ownerWidth * 0.16} width={ownerWidth * 0.7} floor={floor} />
       <GroundShadow left={boardLeft} width={board} floor={floor} />
       <View style={{ position: 'absolute', top: canopyTop, width, height: floor - canopyTop, overflow: 'hidden' }}>
-        <Image source={a.prep_stall_lv1} resizeMode="contain"
-          style={{ position: 'absolute', left: stallLeft, width: stall, height: stall, bottom: -stall * 13 / 900 }} />
+        <ShopScene save={save} scale={1} at={[stallLeft, 0, stall, floor - canopyTop]} />
       </View>
       <View style={{ position: 'absolute', top: signTop, left: signLeft, width: signWidth, height: signHeight }}>
         <Image source={a.prep_stall_sign} resizeMode="contain" style={ui.fill} />

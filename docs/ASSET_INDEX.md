@@ -546,10 +546,18 @@
 
 ## 직원 관리
 
-- `UI-007-17_staff_management_handoff/assets/new/staff_default_portrait.png` → `assets/pocha/preparation/staff/staff_default_portrait.png` (직원 1~3 공용)
-- 동봉된 재사용 자료는 기존 `assets/pocha/preparation/dashboard/` 장부·간판·버튼·아이콘과 `assets/pocha/food/bungeoppang/` 메뉴별 단면 이미지를 참조한다.
-- 직원 관리 및 배정 창 닫기 버튼은 `assets/pocha/preparation/sales_menu/ui_sales_menu_close_button.png`, `icon_sales_menu_close.png`를 재사용한다.
-- 영업 중 직원 담당 틀 탭과 담당자 정보에는 같은 공용 직원 초상을 사용한다.
+`ART-002.13_Staff_Management_Assets/assets/`의 @3x PNG를 원본 해상도로 사용한다. 신규 파일은 `assets/pocha/preparation/staff/`에 해상도 접미사를 빼고 저장한다. `src/components/staffArt.ts`에서 연결한다.
+
+| 납품 폴더 | 신규 파일 |
+| --- | --- |
+| staff | staff_01, staff_02, staff_03 |
+| staff_ui | staff_card, staff_count, setting_row, chevron, hire_open, hire_blocked, hire_locked, hire_plus, choice_outline, choice_disabled_overlay, period_outside, period_work |
+| shift | shift_on, shift_off |
+| food | fish_cheese |
+
+- `common`의 프레임, 버튼, 상태 표시와 아이콘은 기존 `ingredients/material`, `preparation/{overview,bundle,shop_management,business_hours,sales_menu}`에서 참조한다. 그래프와 시간 조절은 ART-002.10과 공유한다.
+- 음식은 `preparation/sales_menu/food`, 장비는 `preparation/shop_management/equipment`, 고용 확인 팝업은 `preparation/items/dialog`의 기존 파일을 재사용한다.
+- 직원 관리와 영업의 담당자 표시는 고용 순서대로 초상을 공유한다. 이전 `UI-007-17_staff_management_handoff/assets/new/staff_default_portrait.png`는 `assets/pocha/preparation/staff/staff_default_portrait.png`에 보관한다.
 
 ## 휴대폰 소식
 
@@ -749,3 +757,75 @@
 | food/*.png (4종) | preparation/sales_menu/food/ |
 
 전용 이미지는 `src/components/priceArt.ts`, 공용 이미지는 `materialArt.ts`와 `sellingMenuArt.ts`에서 연결한다. 밤 군고구마 이미지는 해당 메뉴 구현 전까지 보관한다.
+
+## ART-002.9AB 묶음 판매 관리·만들기
+
+`ART-002.9AB_bundle_assets`의 전용 PNG 18종과 포장 좌표를 사용한다. 공용 PNG 22종과 음식 PNG 5종은 기존 파일과 동일해 아래 경로를 재사용한다.
+
+| 납품 경로 | 적용 경로 (assets/pocha 기준) |
+| --- | --- |
+| ui/*.png, pack/*.png, packing.json | preparation/bundle/ 아래 동일 경로 |
+| shared/icon_reset.png, icon_coin_pouch.png, profit_panel.png | preparation/sales_price/ |
+| shared/quantity_*.png | ingredients/material/order/ |
+| shared/icon_prep_calendar.png, icon_prep_cash.png | preparation/overview/ |
+| shared/icon_light_snow.png | preparation/sales_menu/menu/ |
+| shared/ 나머지 11종 | ingredients/material/common/ |
+| food/*.png | preparation/sales_menu/food/ |
+
+`src/components/bundleArt.ts`에서 전용 이미지를 연결한다. `BundlePack.tsx`는 납품본의 layers.js와 packing.json을 기준으로 음식과 리본을 조립한다. 미구현 음식은 표시하지 않는다.
+
+## ART-002.10 영업시간 설정
+
+`ART-002.10_business_hours_assets`의 전용 PNG 24종을 `src/components/hoursArt.ts`에 연결하고 공용 PNG 19종은 기존 파일을 재사용한다. 아래 경로는 `assets/pocha/` 기준이다.
+
+| 납품 경로 | 적용 경로 |
+| --- | --- |
+| energy/*.png, graph/*.png, icons/*.png, shared/hours_*.png | preparation/business_hours/ 아래 동일 경로 |
+| shared/quantity_*.png | ingredients/material/order/ |
+| shared/icon_prep_calendar.png, icon_prep_cash.png, icon_prep_warning.png | preparation/overview/ |
+| shared/icon_light_snow.png | preparation/sales_menu/menu/ |
+| shared/icon_info.png | preparation/bundle/ui/ |
+| shared/ 나머지 9종 | ingredients/material/common/ |
+
+`src/features/HoursEditor.tsx`에서 layout.json과 geometry.js 기준으로 수요 그래프와 체력 칸을 조립한다. 상단은 SalesWindow를 공유한다.
+
+## ART-002.11 가게 관리
+
+원본은 `ART-002.11_shop_management_assets/assets/`다. 전용 PNG 35종은 `src/components/shopArt.ts`에 등록한다. 아래 적용 경로는 `assets/pocha/` 기준이다.
+
+| 납품 경로 | 적용 경로 |
+| --- | --- |
+| equipment/*, history/*, payment/* | preparation/shop_management/ 아래 동일 경로 |
+| common/card, card_selected, empty, locked, overlay, price, selected_check | preparation/shop_management/common/ |
+| icons/arrow, grill, lock, plus, shop, staff, storage | preparation/shop_management/icons/ |
+| shop/fame_badge, fame_fill, fame_track, light, sparkle, stall_lv1, stall_lv2, steam, tray | preparation/shop_management/shop/ |
+| shop/setup_character_* | new_game/ |
+| shop/음식 5종, common/icon_light_snow | preparation/sales_menu/food/, preparation/sales_menu/menu/ |
+| shop/나머지 공용 간판·탭·아이콘, common/icon_prep_* | preparation/overview/ |
+| icons/customers, common/hours_* | preparation/business_hours/icons/, preparation/business_hours/shared/ |
+| icons/icon_*, common/icon_coin_pouch | preparation/sales_price/ |
+| common/나머지 배경·패널·버튼·스크롤 | ingredients/material/common/ |
+
+`ShopScene.tsx`에서 영업 준비와 가게 관리의 매대에 현재 판매 메뉴를 진열한다. 조리기구 상점과 투자 이력은 같은 장비 썸네일을 사용한다. roaster는 군고구마 구현 전까지 미노출이다.
+
+## ART-002.12 아이템·출석·재료 주문 할인
+
+원본은 Documents/ART-002.12_item_assets/assets/이다. UI-007-20의 아이템 원화와 출석 보상 표시를 갱신했다. 아래 적용 경로는 assets/pocha/ 기준이다.
+
+| 원본 | 적용 경로 |
+| --- | --- |
+| items/item_sns_ticket.png | common/items/item_sns_ad.png |
+| items/item_preservation.png | common/items/item_ingredient_preservation.png |
+| items/item_fame_booster.png | common/items/item_fame_booster.png |
+| items/item_emergency_fund.png | common/items/item_emergency_support.png |
+| attendance/, ui/, dialog/ | preparation/items/의 같은 하위 경로와 파일명 |
+| shared/ 결제·할인·재생 | preparation/shop_management/payment/ |
+| shared/ 달력·자금·경고·날씨 | preparation/overview/, preparation/sales_menu/menu/ |
+| shared/ hours_header, icon_info | preparation/business_hours/shared/, preparation/bundle/ui/ |
+| shared/ 나머지 창·탭·배경·버튼·목록·상품 | ingredients/material/의 common/, order/, food/ |
+
+아이템 원화는 ItemIcon.tsx에서 공유한다. 출석 카드에는 itemArt.ts의 두 종류의 동전과 랜덤 선물 상자를 표시하고 획득 창에는 실제 지급 결과를 표시한다. 공용 PNG 26개는 기존 파일을 재사용한다.
+
+## ART-002.12.1 아이템 타이포그래피
+
+[네이버 나눔스퀘어라운드 배포본](https://hangeul.naver.com/hangeul_static/webfont/zips/nanum-square-round.zip)의 NanumSquareRoundEB.ttf를 assets/pocha/common/fonts/NanumSquareRoundEB.ttf에 추가했다. 기존 OFL.md가 적용된다. app/_layout.tsx에서 ItemExtraBold로 등록하고 아이템·출석·재료 주문 확인에만 사용한다. Bold는 기존 MarketBold를 재사용한다.

@@ -1,4 +1,5 @@
-import { attendance, ownsSlot } from '../engine/staff';
+import { portraits } from '../components/staffArt';
+import { assignedMenus, attendance, menuLabel, ownsSlot } from '../engine/staff';
 import { rates } from '../engine/energy';
 const serviceTime = (minutes: number) => minutes > 1440 ? '+' + time(minutes - 1440) : time(minutes);
 import { CrisisButton, RescueDialog } from './Rewards';
@@ -64,7 +65,7 @@ function FlowerSlotArt({ index, stage, flavor }: {
 
 const centers = [[23.5, 25.5], [50.7, 25.5], [77.7, 25.5], [23.5, 60.5], [51, 60.5], [79.5, 60.5]] as const;
 
-const portrait = require('../../assets/pocha/preparation/staff/staff_default_portrait.png');
+
 function statusIcon(status: ReturnType<typeof staffStatus>) {
   switch (status) {
     case '재료 부족':
@@ -94,10 +95,10 @@ function WorkerPanel({ worker, number, status }: { worker: Worker; number: numbe
   const size = height < 360 ? 16 : height < 450 ? 19 : 24;
   return <View pointerEvents="none" style={[styles.workerPanel, { height: size + 2 }]}>
     <Image source={ui.prep_menu_button_default} style={styles.back} resizeMode="stretch" />
-    <Image source={portrait} resizeMode="contain" style={{ width: size, height: size }} />
-    <Text style={styles.deviceText}>직원 {number}  ·</Text>
+    <Image source={portraits[number-1]} resizeMode="contain" style={{ width: size, height: size }} />
+    <Text style={styles.deviceText}>{worker.name || '직원 '+number}  ·</Text>
     <Image source={cutArt(worker.menu)} resizeMode="contain" style={{ width: size, height: size - 3 }} />
-    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { flexShrink: 1 }]}>{recipes[worker.menu].name}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { flexShrink: 1 }]}>{menuLabel(assignedMenus(worker))}</Text>
     <Text style={styles.deviceText}>·</Text>
     <StatusLine status={status} />
   </View>;
@@ -118,7 +119,8 @@ function AutomaticSlot({ slot, index, elapsed, worker, collected, slotIndex }:
   { slot: Slot; index: number; elapsed: number; worker: Worker; collected: boolean; slotIndex: number }) {
   const stage = automaticStage(slot, elapsed, collected);
   const at = worker.events.find(event => event.index === slotIndex)?.at;
-  const caption = stage === '속재료 투입' ? recipes[worker.menu].short + ' 투입'
+  const menu = 'flavor' in slot ? slot.flavor : worker.menu;
+  const caption = stage === '속재료 투입' ? recipes[menu].short + ' 투입'
     : stage === '반죽 투입' ? '반죽'
     : stage.endsWith('굽는 중') && at !== undefined ? stage + ' ' + (Math.max(0, at - elapsed) / 1000).toFixed(1) + '초'
     : stage;
@@ -126,8 +128,8 @@ function AutomaticSlot({ slot, index, elapsed, worker, collected, slotIndex }:
     : stage === '반죽 투입' || stage === '속재료 투입' ? 'batter'
     : slot.phase === 'flipped' ? 'flipped' : 'covered';
   const source = stage === '반죽 투입' || stage === '반죽 덮기 중' ? ui.fish_dough
-    : stage === '속재료 투입' ? filledArt[fillingFor(worker.menu) as keyof typeof filledArt] ?? ui.fish_dough
-    : stage === '탐' ? ui.fish_burnt : recipeArt(worker.menu)?.finished ?? ui.fish_cooked;
+    : stage === '속재료 투입' ? filledArt[fillingFor(menu) as keyof typeof filledArt] ?? ui.fish_dough
+    : stage === '탐' ? ui.fish_burnt : recipeArt(menu)?.finished ?? ui.fish_cooked;
   return <View accessible accessibilityLabel={`${index + 1}번 슬롯 ${stage || '비어 있음'}`}
     style={[styles.slot, slotPosition(slot, index)]}>
     <Text style={styles.index}>{index + 1}</Text>
@@ -135,7 +137,7 @@ function AutomaticSlot({ slot, index, elapsed, worker, collected, slotIndex }:
       <Image source={source} resizeMode="contain" fadeDuration={0} style={styles.back} />
     </View>}
     {slot.flower && stage !== '대기' && <FlowerSlotArt index={index} stage={flowerStage}
-      flavor={stage === '속재료 투입' ? worker.menu : undefined} />}
+      flavor={stage === '속재료 투입' ? menu : undefined} />}
     {collected && <Image source={ui.icon_ready} style={styles.badge} />}
     <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.slotText, slot.flower && styles.flowerLabel, stage === '대기' && styles.idle]}>{caption}</Text>
   </View>;
@@ -310,8 +312,8 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
     if (worker.off) return [];
     const end = worker.endMs ?? Infinity;
     const start = worker.startMs ?? 0;
-    if (shift.elapsed >= end && shift.elapsed < end + 3000) return ['직원 ' + number + ' 퇴근 · 진행 중인 제조를 이어받으세요'];
-    if (shift.elapsed >= start && shift.elapsed < start + 3000) return ['직원 ' + number + ' 출근'];
+    if (shift.elapsed >= end && shift.elapsed < end + 3000) return [(worker.name || '직원 ' + number) + ' 퇴근 · 진행 중인 제조를 이어받으세요'];
+    if (shift.elapsed >= start && shift.elapsed < start + 3000) return [(worker.name || '직원 ' + number) + ' 출근'];
     return [];
   });
   const operator = workers.find(entry => entry.worker.equipmentId === device);
@@ -432,13 +434,13 @@ export function Service({ save, shift }: { save: Save; shift: Shift }) {
           { icon: ui.icon_danger, label: '위험', count: danger },
           { icon: ui.icon_burnt, label: '탐', count: burnt },
         ].filter(a => a.count);
-        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={operator ? `${item.foodId === 'fish' ? '붕어빵' : '국화빵'} 틀 ${item.position} · 직원 ${operator.number} · ${operator.status}` : `${item.foodId === 'fish' ? '붕어빵' : '국화빵'} 틀 ${item.position} · 제조 ${working} · 빈칸 ${empty} · 뒤집기 ${turn} · 완성 ${ready} · 위험 ${danger} · 탐 ${burnt}`} accessibilityState={{ selected: active }}
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={operator ? `${item.foodId === 'fish' ? '붕어빵' : '국화빵'} 틀 ${item.position} · ${operator.worker.name || '직원 '+operator.number} · ${operator.status}` : `${item.foodId === 'fish' ? '붕어빵' : '국화빵'} 틀 ${item.position} · 제조 ${working} · 빈칸 ${empty} · 뒤집기 ${turn} · 완성 ${ready} · 위험 ${danger} · 탐 ${burnt}`} accessibilityState={{ selected: active }}
           onPress={() => { setDevice(item.id); setSelected(null); }} style={[styles.device, item.foodId === 'gukhwappang' && { width: 132 }, active && styles.chosen]}>
           <Image source={ui.grill_tab} resizeMode="stretch" style={styles.back} />
           <View style={[styles.tabTitle, !roomy && { gap: 2 }]}>
             {item.foodId === 'gukhwappang' && !operator && <Image source={flowerProduct}
               resizeMode="contain" style={{ width: 20, height: 20 }} />}
-            {operator && <Image source={portrait} resizeMode="contain" style={{ width: roomy ? 21 : 16, height: 24 }} />}
+            {operator && <Image source={portraits[operator.number-1]} resizeMode="contain" style={{ width: roomy ? 21 : 16, height: 24 }} />}
             <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.deviceText, { fontSize: roomy ? 14 : 12, flexShrink: 1 }]}>{operator ? attendance(operator.worker, shift.elapsed) + ' · ' : ''}{item.foodId === 'fish' ? '틀' : '국화'} {item.position}</Text>
             {operator ? <Image source={statusIcon(operator.status)} resizeMode="contain"
               style={{ width: roomy ? 17 : 14, height: 17 }} /> :

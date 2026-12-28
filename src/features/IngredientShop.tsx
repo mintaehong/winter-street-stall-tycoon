@@ -4,7 +4,7 @@ import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { materialArt as a } from '../components/materialArt';
 import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, green, pale, red, row } from '../components/MaterialLayout';
-import { packageImage } from '../components/packageImage';
+import { nameOf, pack } from '../components/materialProduct';
 import { recipeIcons } from '../components/recipeNavigation';
 import { recipeArt, recipePackAssets } from '../components/recipeArt';
 import { won } from '../components/ui';
@@ -17,21 +17,17 @@ import { delayed } from '../engine/events';
 import { canExtend, offer } from '../engine/items';
 import { useGame } from '../stores/game';
 import type { IngredientLot, IngredientOrder, Save } from '../types/game';
-import { useCheckout, CrisisButton } from './Rewards';
+import { MaterialDiscount, type MaterialQuote } from './MaterialDiscount';
+import { CrisisButton } from './Rewards';
 
 const artwork = [...Object.values(a), recipeIcons.beans, recipeIcons.cream, ...recipePackAssets];
 export function preloadIngredientShop() {
   return Asset.loadAsync(artwork);
 }
 
-const packs: Partial<Record<Ingredient, number>> = {
-  batter: a.pack_fish_batter, flowerBatter: a.pack_flower_batter, beans: a.pack_red_bean, cream: a.pack_custard,
-};
 const dishes: Partial<Record<RecipeId, number>> = {
   beans: a.fish_bean, cream: a.fish_custard, flowerBeans: a.flower_bean, flowerCream: a.flower_custard,
 };
-const pack = (id: Ingredient) => packs[id] ?? packageImage(id);
-const nameOf = (id: Ingredient) => id === 'batter' ? '붕어빵 반죽' : id === 'flowerBatter' ? '국화빵 반죽' : recipes[id].ingredient;
 const filters = ['all', 'fish', 'gukhwappang', 'roastedSweetPotato'] as const;
 const { purchaseLot, shelfLifeDays, orderUnit } = balance.fish;
 const kg = (value: number) => Number(value.toFixed(2)) + 'kg';
@@ -61,8 +57,8 @@ export function IngredientShop({ save, onClose }: { save: Save; onClose: () => v
 
 function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
   const s = useContext(MaterialScale);
-  const { buy, prompt } = useCheckout(save);
-  const { busy, error } = useGame();
+  const [quote,setQuote] = useState<MaterialQuote>();
+  const { busy, error, checkout } = useGame();
   const [tab, setTab] = useState<typeof tabs[number]>('재료 주문');
   const [filter, setFilter] = useState<typeof filters[number]>('all');
   const [cart, setCart] = useState(emptyOrder);
@@ -102,7 +98,17 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
   }
 
   async function purchase() {
-    if (await buy({ target: 'ingredients', order: cart })) {
+    if (!canOrder || quote) return;
+    if (adPrice !== undefined) {
+      setQuote({ save, order: cart, price: orderTotal, cost: adPrice });
+      return;
+    }
+    finish(await checkout(save,{ target: 'ingredients', order: cart },'normal'));
+  }
+
+  function finish(paid: boolean) {
+    setQuote(undefined);
+    if (paid) {
       setCart(emptyOrder());
       setReceipt(orderCount + '봉 · ' + won(save.cash - useGame.getState().save!.cash) + ' 결제 완료');
     }
@@ -261,7 +267,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
       source={disabled ? a.button_order_disabled : a.button_order}>
       <Label size={22} color={pale} style={styles.action}>{action}</Label>
     </Control>
-    {prompt}
+    {quote && <MaterialDiscount quote={quote} finish={finish} />}
   </View>;
 }
 

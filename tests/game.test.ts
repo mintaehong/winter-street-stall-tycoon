@@ -2,7 +2,7 @@ import { foodIds } from '../src/config/foods';
 import { canSelectFood, checkFoodProgress } from '../src/engine/foods';
 import { abilityMetrics, primaryEffectPreview } from '../src/features/abilityEffects';
 import { growthFactors, growthProbability, rollGrowth } from '../src/engine/naturalGrowth';
-import { itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
+import { preservationTargets, itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
 import { readNews } from '../src/engine/news';
 import { newsText } from '../src/features/newsText';
 import { events } from '../src/config/events';
@@ -2716,11 +2716,13 @@ test('DEV-014: preservation reorders lots without restoring expired stock, suppl
     ingredients: { batter: 3, beans: 0, cream: 0 }, ingredientLots: {
       batter: [29,30,31].map(usableThrough => ({ usableThrough, quantity: 1, value: 100 })), beans: [], cream: [],
     } };
+  assert.deepEqual(preservationTargets(save), ['batter']);
   const once = useItem(save, 'preserve');
   const twice = useItem(once, 'preserve');
   assert.deepEqual(twice.ingredientLots?.batter.map(l => l.usableThrough), [29,34,35]);
   assert.deepEqual(buyIngredients(twice, 'batter').ingredientLots?.batter.map(l => l.usableThrough), [29,32,34,35]);
   const empty: Save = { ...save, ingredients: { batter: 0, beans: 0 }, ingredientLots: undefined };
+  assert.deepEqual(preservationTargets(empty), []);
   assert.equal(useItem(empty, 'preserve'), empty);
   assert.equal(crisisReward(save, undefined, 'extension', undefined, 'declined'), undefined);
   const ext = crisisReward(save, undefined, 'extension', undefined, 'completed')!.save;
@@ -3564,4 +3566,50 @@ test('DEV-020 standalone orders, shared filling limits and separate batter', () 
   const closed = settle(save, { ...shift, stats: { ...shift.stats, sold: 3, soldByFlavor: mixed } });
   assert.equal(masteryProgress(closed, 'sold'), 1);
   assert.equal(closed.foodProgress?.achievements.fishSold, 1001);
+});
+
+test('staff keep configured hours and both assignments across clipping, rest, reload and the next day', () => {
+  const base = staffed();
+  const employee = { ...base.employees![0]!, name: '겨울', shiftOpen: 11, shiftClose: 18, secondMenu: 'cream' as const };
+  const save = assignStaff(base,[employee]);
+  assert.equal(save.cash,base.cash);
+  const clipped = setSchedule(save,{ ...save.schedule,open:14,close:19 });
+  assert.equal(wage(clipped,employee),Math.round(4000*4/11));
+  assert.equal(startShift(clipped).workers![0]!.shiftOpen,14);
+  const restored = decodeGame(encodeGame(clipped,{})).save!;
+  assert.deepEqual(restored.employees,[employee]);
+  const off = assignStaff(restored,[{ ...employee,off:true }]);
+  assert.equal(startShift(off).openingWages,0);
+  const next = nextDay(settle(off,demandShift(off)));
+  assert.deepEqual(next.employees,[{ ...employee,off:false }]);
+  const outside = setSchedule(save,{ ...save.schedule,open:18 });
+  assert.equal(outside.employees![0]!.off,true);
+  assert.equal(outside.employees![0]!.shiftOpen,11);
+  assert.equal(outside.employees![0]!.shiftClose,18);
+  assert.equal(wage(outside,employee),0);
+  assert.equal(setSchedule(outside,save.schedule).employees![0]!.off,false);
+  assert.equal(setSchedule(off,save.schedule).employees![0]!.off,true);
+});
+
+test('second staff menu requires compatible active recipes and can cook and resume independently', () => {
+  const base = staffed();
+  const worker = base.employees![0]!;
+  for (const secondMenu of ['beans','flowerBeans','chocolate'] as const)
+    assert.equal(assignStaff(base,[{ ...worker,secondMenu }]),base);
+  const pair = { ...worker,secondMenu:'cream' as const };
+  const locked = { ...base,recipes:{ ...recipeState(base),unlocked:['beans' as const] } };
+  assert.equal(assignStaff(locked,[pair]),locked);
+  const save = assignStaff({ ...base,ingredients:{ ...base.ingredients,beans:0,cream:100 } },[pair]);
+  const shift = demandShift(save,2);
+  shift.customers[0]!.items = { beans:1,cream:1 };
+  const cooking = tick(save,shift,100,()=>0.5);
+  assert.equal(cooking.ingredients.cream,99);
+  assert.equal(cooking.ingredients.batter,99);
+  assert.equal(cooking.workers![0]!.events.length,1);
+  const checkpoint = decodeGame(encodeGame(save,{},cooking));
+  assert.equal(checkpoint.shift!.workers![0]!.secondMenu,'cream');
+  const done = tick(save,checkpoint.shift!,cookTiming(save.currentStats.cooking).ready*2,()=>0.5);
+  assert.equal(done.food.cream?.length,1);
+  assert.equal(done.workers![0]!.made,1);
+  assert.equal(done.openingWages,4000);
 });

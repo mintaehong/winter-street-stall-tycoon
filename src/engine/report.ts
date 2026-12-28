@@ -105,10 +105,14 @@ export function report(save: Save, year?: number) {
 }
 
 // Use one closed ledger per day. Missing cash flow on legacy rows is not a zero purchase.
-export function recentBusiness(save: Save) {
+export function recentDays(save: Save) {
   const last = completedDays(save);
-  const rows = [...new Map(save.history.filter(r => r.day > last - 7 && r.day <= last)
-    .map(r => [r.day, r])).values()];
+  return [...new Map(save.history.filter(r => r.day > last - 7 && r.day <= last)
+    .map(r => [r.day, r])).values()].sort((a, b) => a.day - b.day);
+}
+
+export function recentBusiness(save: Save) {
+  const rows = recentDays(save);
   const average = (read: (r: Result) => Value) => {
     const values = rows.map(read);
     if (values.length && values.every((v): v is number => v !== undefined && Number.isFinite(v)))

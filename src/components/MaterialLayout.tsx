@@ -32,13 +32,16 @@ export function Label({ size = 13, color = '#421e10', plain, style, ...props }: 
       fontSize: size*s, color, flexShrink: 1, letterSpacing: -0.25*s }, style]} />;
 }
 
-export function Control({ at, source, onPress, disabled, selected, label, children, sliced }: {
+export function Control({ at, source, onPress, disabled, selected, label, children, sliced, expandTouch }: {
   at: Rect; source: number; onPress(): void; disabled?: boolean; selected?: boolean;
-  label: string; children?: ReactNode; sliced?: [number, number] | [number, number, number, number];
+  label: string; children?: ReactNode; expandTouch?: boolean; sliced?: [number, number] | [number, number, number, number];
 }) {
   const s = useContext(MaterialScale);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
-    accessibilityState={{ disabled, selected }} onPress={onPress} hitSlop={2}
+    accessibilityState={{ disabled, selected }} onPress={onPress} hitSlop={expandTouch ? {
+      top: Math.max(0, (44-at[3]*s)/2), bottom: Math.max(0, (44-at[3]*s)/2),
+      left: Math.max(0, (44-at[2]*s)/2), right: Math.max(0, (44-at[2]*s)/2),
+    } : 2}
     style={({ pressed }) => [rect(at, s), row, center, { opacity: pressed ? 0.78 : 1, gap: 3*s }]}>
     {sliced ? <Art source={source} box={[0, 0, at[2], at[3]]} scale={s} caps={sliced.length === 4 ? sliced : [...sliced, 36, 12]} overlap={0.4} />
       : <Image accessible={false} fadeDuration={0} source={source} resizeMode="stretch" style={styles.fill} />}

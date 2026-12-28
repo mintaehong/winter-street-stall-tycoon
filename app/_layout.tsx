@@ -8,6 +8,7 @@ import { useGame } from '../src/stores/game';
 export default function Layout() {
   const testing = useGame(state => state.testing);
   const [loaded, error] = useFonts({
+    ItemExtraBold: require('../assets/pocha/common/fonts/NanumSquareRoundEB.ttf'),
     MarketBold: require('../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
     MarketRegular: require('../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
   });

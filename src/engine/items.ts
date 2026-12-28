@@ -4,7 +4,7 @@ import { flowerGrill, equipmentTypes } from '../config/equipment';
 import { attendanceRewards, discounted, discountRates, itemIds, items, policy, type Item, type Target } from '../config/items';
 import { recipes } from '../config/progression';
 import { stalls, type StallLevel } from '../config/stalls';
-import type { IngredientLots, IngredientOrder, Save, Shift } from '../types/game';
+import type { IngredientLot, IngredientLots, IngredientOrder, Save, Shift } from '../types/game';
 import { operatingYear, totalOperatingDays } from './calendar';
 import { dailyExpenses, equipmentQuote, expandStall, installGrill } from './economy';
 import { buyIngredientOrder, ingredientOrderCost, settle, stockLots, storage } from './game';
@@ -79,6 +79,15 @@ export function buyItem(save: Save, id: Item): Save {
       items: (save.prepSpending?.items ?? 0) + price } };
 }
 
+export function preservationTargets(save: Save) {
+  const lots = stockLots(save);
+  return ingredientKeys.filter(key => lots[key]?.some(lot => canPreserve(lot, save.day)));
+}
+
+function canPreserve(lot: IngredientLot, day: number) {
+  return lot.quantity > 0 && lot.usableThrough >= day;
+}
+
 export function extendLots(lots: IngredientLots, day: number, expiringOnly: boolean) {
   const result = { ...lots };
   let changed = false;
@@ -86,7 +95,7 @@ export function extendLots(lots: IngredientLots, day: number, expiringOnly: bool
     const rows = lots[key];
     if (!rows?.length) continue;
     result[key] = rows.map(lot => {
-      if (lot.quantity <= 0 || lot.usableThrough < day || (expiringOnly && lot.usableThrough !== day)) return lot;
+      if (!canPreserve(lot, day) || (expiringOnly && lot.usableThrough !== day)) return lot;
       changed = true;
       return { ...lot, usableThrough: lot.usableThrough + items.preserve.days };
     }).sort((a,b) => a.usableThrough - b.usableThrough);

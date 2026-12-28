@@ -15,10 +15,10 @@ export const salesAssets = [...Object.values(dishes), ...Object.values(weatherIc
   a.button_order, a.button_order_disabled, a.icon_prep_calendar, a.icon_prep_cash];
 export const filters = ['all', 'fish', 'gukhwappang', 'roastedSweetPotato'] as const;
 
-type Props = { save: Save; close(): void; title: string; busy: boolean };
+type Props = { save: Save; close(): void; wideTitle?: boolean; title: ReactNode; busy: boolean };
 
-export function SalesWindow({ save, close, busy, title, children, overlay }: Props & {
-  children: (scale: number) => ReactNode; overlay?: ReactNode;
+export function SalesWindow({ save, close, busy, title, children, overlay, wideTitle, contentWidth = 769 }: Props & {
+  children: (scale: number) => ReactNode; overlay?: ReactNode; contentWidth?: number;
 }) {
   const [s, setScale] = useState(0);
   return <Modal supportedOrientations={['landscape-left', 'landscape-right']} statusBarTranslucent navigationBarTranslucent
@@ -28,10 +28,10 @@ export function SalesWindow({ save, close, busy, title, children, overlay }: Pro
         style={{ position: 'absolute', width: '100%', height: '100%' }} />
       <SafeAreaView style={{ flex: 1 }}>
         <View style={[center, { flex: 1 }]} onLayout={({ nativeEvent: { layout } }) =>
-          setScale(Math.min(layout.width/769, layout.height/390))}>
+          setScale(Math.min(layout.width/contentWidth, layout.height/390))}>
           {s > 0 && <MaterialScale.Provider value={s}>
             <View style={{ width: 844*s, height: 390*s }}>
-              <MenuHeader title={title} save={save} close={close} busy={busy} />
+              <MenuHeader wideTitle={wideTitle} title={title} save={save} close={close} busy={busy} />
               {children(s)}
             </View>
           </MaterialScale.Provider>}
@@ -42,7 +42,7 @@ export function SalesWindow({ save, close, busy, title, children, overlay }: Pro
   </Modal>;
 }
 
-function MenuHeader({ save, close, busy, title }: Props) {
+function MenuHeader({ save, close, busy, title, wideTitle }: Props) {
   const s = useContext(MaterialScale);
   const cash = won(save.cash);
   return <>
@@ -53,8 +53,8 @@ function MenuHeader({ save, close, busy, title }: Props) {
       <Picture source={weatherIcons[save.weather ?? 'clear']} w={28} h={25} />
       <Label size={15}>{currentWeather(save).label}</Label>
     </Box>
-    <Box at={[320,0,197,48]} source={a.material_sign} style={{ ...center, paddingBottom: 6*s }}>
-      <Label accessibilityRole="header" color={pale} size={20}>{title}</Label>
+    <Box at={wideTitle ? [296,1,252,48] : [320,0,197,48]} source={a.material_sign} style={{ ...center, paddingBottom: 6*s }}>
+      <Label accessibilityRole="header" color={pale} size={wideTitle ? 16 : 20} style={wideTitle ? { maxWidth: 190*s } : undefined}>{title}</Label>
     </Box>
     <Box at={[551,10,202,33]} source={a.status_panel}>
       <Box at={[10,0,79,33]} style={{ ...row, gap: 4*s }}>
@@ -64,6 +64,6 @@ function MenuHeader({ save, close, busy, title }: Props) {
         <Label size={Math.min(16, 150/cash.length)} color={red} style={{ textAlign: 'right' }}>{cash}</Label>
       </Box>
     </Box>
-    <Control at={[767,8,36,36]} source={a.close} label="닫기" disabled={busy} onPress={close} />
+    <Control at={[767,8,36,36]} source={a.close} expandTouch label="닫기" disabled={busy} onPress={close} />
   </>;
 }
