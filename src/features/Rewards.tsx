@@ -123,7 +123,9 @@ export function useCheckout(save: Save) {
   return { buy, prompt };
 }
 
-export function CrisisButton({ save, shift }: { save: Save; shift?: Shift }) {
+export function CrisisButton({ save, shift, trigger }: {
+  save: Save; shift?: Shift; trigger?: (open: () => void, busy: boolean) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [watch, setWatch] = useState<{ id?: Ingredient }>();
   const [failed, setFailed] = useState(false);
@@ -137,13 +139,16 @@ export function CrisisButton({ save, shift }: { save: Save; shift?: Shift }) {
     setOpen(false);
     setWatch(undefined);
   }
+  function show() {
+    if (shift && !paused) pause();
+    select(0);
+    setOpen(true);
+    setFailed(false);
+  }
   return <>
-    <Action secondary height={32} size={14} disabled={busy} onPress={() => {
-      if (shift && !paused) pause();
-      select(0);
-      setOpen(true);
-      setFailed(false);
-    }}>{shift ? '재료 지원' : '재료 보존'}</Action>
+    {trigger ? trigger(show, busy) : <Action secondary height={32} size={14} disabled={busy} onPress={show}>
+      {shift ? '재료 지원' : '재료 보존'}
+    </Action>}
     {watch ? <TestAd done={async result => {
       setWatch(undefined);
       setFailed(result === 'failed');

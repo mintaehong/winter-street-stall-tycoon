@@ -1,3 +1,4 @@
+import { PriceEditor, priceAssets } from './PriceEditor';
 import { preview } from '../engine/energy';
 import { energyRules as rule } from '../config/balance';
 import { MenuRibbon } from '../components/MenuRibbon';
@@ -15,7 +16,7 @@ import { operatingHours, pieceCount, recipeName, recipeState } from '../engine/p
 import { recipeIds, recipes, type RecipeId } from '../config/progression';
 import { recipeArt, recipeCutAssets } from '../components/recipeArt';
 import { canPromoteBundle } from '../engine/bundlePromotion';
-import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleKey, estimateBundleCost, forecastShift, getBundles, getUnitPrices, orderPrice, orderSubtotal, validBundle } from '../engine/game';
+import { bundlePauseReason, bundleChoicePreview, missingBundleIngredients, bundleKey, estimateBundleCost, forecastShift, getBundles, orderPrice, orderSubtotal, validBundle } from '../engine/game';
 import { useGame } from '../stores/game';
 import type { Bundle, Save } from '../types/game';
 // Popup parts from the UI-004A handoff; labels remain live React Native text.
@@ -39,7 +40,6 @@ const art = {
   popup_icon_visitors: require('../../assets/pocha/preparation/popups/popup_icon_visitors.png'),
   popup_icon_coin: require('../../assets/pocha/preparation/popups/popup_icon_coin.png'),
   popup_icon_box: require('../../assets/pocha/preparation/popups/popup_icon_box.png'),
-  popup_icon_basket: require('../../assets/pocha/preparation/popups/popup_icon_basket.png'),
   popup_discount_badge: require('../../assets/pocha/preparation/popups/popup_discount_badge.png'),
   popup_clock: require('../../assets/pocha/preparation/popups/popup_clock.png'),
   popup_cancel: require('../../assets/pocha/preparation/popups/popup_cancel.png'),
@@ -47,8 +47,6 @@ const art = {
   icon_trash: require('../../assets/pocha/preparation/popups/icon_trash.png'),
   icon_thumbs_up: require('../../assets/pocha/preparation/popups/icon_thumbs_up.png'),
   icon_star: require('../../assets/pocha/preparation/popups/icon_star.png'),
-  icon_price_tag: prep.prep_icon_price_tag,
-  icon_price_face: require('../../assets/pocha/preparation/popups/icon_price_face.png'),
   icon_pencil: require('../../assets/pocha/preparation/popups/icon_pencil.png'),
   icon_stamina: require('../../assets/pocha/common/icon_stamina.png'),
   food_red_bean: require('../../assets/pocha/preparation/popups/food_red_bean.png'),
@@ -65,7 +63,7 @@ type Editor = 'hours' | 'prices' | 'bundle';
 const artwork = [...Object.values(art), report.bundle_ledger, report.sales_icon, report.profit_icon, prep.prep_icon_cost, ...recipeCutAssets, prep.prep_header, prep.prep_icon_cash, prep.prep_icon_visitors,
   report.increase_icon, report.decrease_icon, report.neutral_icon, report.receipt_icon, report.revenue_icon];
 export function preloadPrepEditors() {
-  return Asset.loadAsync(artwork);
+  return Asset.loadAsync([...artwork, ...priceAssets]);
 }
 
 export function PrepEditor({ kind, save, close }: { kind: Editor; save: Save; close: () => void }) {
@@ -81,7 +79,7 @@ function HoursWindow({ close, action, disabled, children }:
   if (!assets && !assetError) return null;
   return <Modal supportedOrientations={['landscape-left', 'landscape-right']} transparent animationType="none" onRequestClose={() => { if (!busy) close(); }}>
     <SafeAreaView style={[styles.overlay, { padding: 10 }]}>
-      <View style={[priceUI.modal, styles.window]} accessibilityViewIsModal>
+      <View testID="hours-editor" style={[priceUI.modal, styles.window]} accessibilityViewIsModal>
         <Frame source={art.popup_wood_back} style={StyleSheet.absoluteFill} />
         <View pointerEvents="none" style={priceUI.rim} />
         <View style={styles.header}>
@@ -195,13 +193,12 @@ export function DemandChart({ dayStart, dayEnd, open, end, resting, periods, bus
 }
 
 function HoursEditor({ save, close }: { save: Save; close: () => void }) {
-  const { schedule, error, busy } = useGame();
+  const { schedule, error } = useGame();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = width - insets.left - insets.right < 730;
   const allowed = operatingHours(save);
   const step = 1;
-  const [restToday, setRestToday] = useState(!!save.schedule.restToday);
   const [open, setOpen] = useState(Math.max(rule.earliest, Math.ceil(save.schedule.open)));
   const [end, setEnd] = useState(Math.max(open + step, Math.floor(save.schedule.close)));
   const p = preview(save, open, end);
@@ -223,7 +220,6 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     const { start, origin } = drag.current;
     const offset = (nativeEvent.pageX - origin) / trackWidth.current * span;
     const value = allowed.open + Math.round(offset / step) * step;
-    setRestToday(false);
     if (start) setOpen(Math.max(earliest, Math.min(value, latest)));
     else setEnd(Math.min(last, Math.max(value, open + step)));
   }
@@ -249,30 +245,29 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
     </Card>
   );
   return <HoursWindow close={close}
-    disabled={restToday === !!save.schedule.restToday && (restToday || (open === save.schedule.open && end === save.schedule.close))}
-    action={() => void schedule({ ...save.schedule, restToday, open: restToday ? save.schedule.open : open,
-      close: restToday ? save.schedule.close : end }).then(saved => { if (saved) close(); })}>
+    disabled={open === save.schedule.open && end === save.schedule.close}
+    action={() => void schedule({ ...save.schedule, open, close: end }).then(saved => { if (saved) close(); })}>
     <>
     <View style={compact ? styles.stacked : styles.timeCards}>
       {timeCard('개점', <Stepper label="개점" value={hour(open)} down={open > earliest} up={open < latest}
-        less={() => { setRestToday(false); setOpen(open - step); }} more={() => { setRestToday(false); setOpen(open + step); }} />)}
+        less={() => setOpen(open - step)} more={() => setOpen(open + step)} />)}
       {timeCard('마감', <Stepper label="마감" value={clockLabel(end)} down={end - step > open} up={end < last}
-        less={() => { setRestToday(false); setEnd(end - step); }} more={() => { setRestToday(false); setEnd(end + step); }} />)}
+        less={() => setEnd(end - step)} more={() => setEnd(end + step)} />)}
     </View>
     <Card style={styles.rangeCard}>
       <View style={styles.row}>
         <Icon source={art.icon_stamina} size={22} />
         <Text adjustsFontSizeToFit numberOfLines={3} style={[styles.ink, { flex: 1, fontSize: 12, color: p.blocked || !p.end ? '#ad3124' : '#503323' }]}>
-          {restToday ? '휴무 · 생활비와 가게 유지비는 지출됩니다.' : <>{p.forced ? '체력 부족 · 강제 휴무' : p.blocked ? '개점을 늦추세요' : !p.end ? '체력 소진 마감 예상' : '예상 체력'} · 개점 {p.start.toFixed(1)} → 마감 {p.end.toFixed(1)}{'\n'}예정 필요 {p.cost.toFixed(2)} · 가능 {p.possibleHours.toFixed(2)}시간{'\n'}내일 같은 시각 개점 시 회복 +{p.nextRecovery.toFixed(2)}</>}
+          {p.forced ? '체력 부족 · 강제 휴무' : p.blocked ? '개점을 늦추세요' : !p.end ? '체력 소진 마감 예상' : '예상 체력'} · 개점 {p.start.toFixed(1)} → 마감 {p.end.toFixed(1)}{'\n'}예정 필요 {p.cost.toFixed(2)} · 가능 {p.possibleHours.toFixed(2)}시간{'\n'}내일 같은 시각 개점 시 회복 +{p.nextRecovery.toFixed(2)}
         </Text>
       </View>
       <View style={styles.range} hitSlop={{ top: 6, bottom: 6, left: 12, right: 12 }}
         onLayout={event => { trackWidth.current = event.nativeEvent.layout.width; }}
         onStartShouldSetResponder={() => true} onResponderGrant={grabHandle} onResponderMove={moveHandle}
         onResponderRelease={() => { drag.current = null; }} onResponderTerminate={() => { drag.current = null; }}
-        accessibilityLabel={restToday ? '선택 시간 0시간' : '선택 시간 ' + hour(open) + ' ~ ' + hour(end)}>
+        accessibilityLabel={'선택 시간 ' + hour(open) + ' ~ ' + hour(end)}>
         <Frame source={art.popup_range_track} style={styles.track} />
-        {!restToday && <Frame source={art.popup_range_selected} style={[styles.selectedTrack, { left: startPercent + '%', width: (endPercent - startPercent) + '%' }]} />}
+        <Frame source={art.popup_range_selected} style={[styles.selectedTrack, { left: startPercent + '%', width: (endPercent - startPercent) + '%' }]} />
         {([{ at: open, position: startPercent }, { at: end, position: endPercent }]).map(({ at, position }) =>
           <Frame key={at} source={art.popup_range_handle} style={[styles.marker, { left: position + '%' }]} />)}
       </View>
@@ -286,21 +281,14 @@ function HoursEditor({ save, close }: { save: Save; close: () => void }) {
       <View style={styles.row}>
         {!compact && <Icon source={art.customer_trio} size={46} />}
         <View style={styles.grow}>
-          <View style={styles.between}><Text style={styles.ink}>영업시간</Text><Text style={styles.highlight}>{restToday ? '휴무 · 0시간' : end - open + '시간 / ' + cycleHours + '시간'}</Text></View>
+          <View style={styles.between}><Text style={styles.ink}>영업시간</Text><Text style={styles.highlight}>{end - open + '시간 / ' + cycleHours + '시간'}</Text></View>
           <View style={styles.between}>
             <Text style={styles.ink}>손님이 많은 시간</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.highlight, styles.peakTime]}>{!restToday && peakPeriod ? hour(Math.max(open, peakPeriod.from)) + ' ~ ' + hour(Math.min(end, peakPeriod.to)) : '방문 예측 없음'}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.highlight, styles.peakTime]}>{peakPeriod ? hour(Math.max(open, peakPeriod.from)) + ' ~ ' + hour(Math.min(end, peakPeriod.to)) : '방문 예측 없음'}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="button" disabled={busy}
-          onPress={() => setRestToday(value => !value)}
-          style={({ pressed }) => [styles.restToggle, (busy || pressed) && styles.faded]}>
-          <Skin source={art.popup_cancel} style={styles.fill}>
-            <Text style={styles.buttonText}>{restToday ? '휴무 취소' : '휴무'}</Text>
-          </Skin>
-        </Pressable>
       </View>
-      <DemandChart {...{ dayStart, dayEnd, open, end, periods }} resting={restToday} busyDemand={peakPeriod?.perHour} />
+      <DemandChart {...{ dayStart, dayEnd, open, end, periods }} resting={false} busyDemand={peakPeriod?.perHour} />
       <Skin source={art.popup_warning} style={styles.warningRow}>
         <Icon source={art.popup_icon_warning} size={13} />
         <Text accessibilityLiveRegion="polite" style={[styles.small, styles.grow]}>
@@ -325,9 +313,6 @@ const priceUI = StyleSheet.create({
     backgroundColor: '#85411d', boxShadow: '0 4px 0 #301407, 0 7px 12px #180b0870' },
   rim: { ...StyleSheet.absoluteFill, borderRadius: 19, borderWidth: 2,
     borderColor: '#d48a43', borderTopColor: '#ffcc80', borderBottomColor: '#743413' },
-  tile: { flex: 1, height: '100%', padding: 5, alignItems: 'center', justifyContent: 'space-evenly' },
-  profit: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 4,
-    borderRadius: 8, borderWidth: 1, borderColor: '#e8a038', backgroundColor: '#ffce5199' },
 });
 
 function Label({ children, size, color = ink, light = false }: {
@@ -347,166 +332,6 @@ function PriceButton({ label, onPress, disabled, flex, primary, symbol, symbolSi
       <Label size={symbol ? 20 : label.length >= 9 ? 13 : 15} color={symbol || primary ? 'white' : ink}>{symbol ?? label}</Label>
     </Skin>
   </Pressable>;
-}
-
-function Delta({ value, people, size }: { value: number; people?: boolean; size: number }) {
-  const icon = value > 0 ? report.increase_icon : value < 0 ? report.decrease_icon : report.neutral_icon;
-  return <View style={[priceUI.line, { flexShrink: 1 }]}>
-    <Icon source={icon} size={size + 2} />
-    <Label size={size} color={value > 0 ? green : value < 0 ? red : ink}>
-      {value > 0 ? '+' : ''}{people ? value + '명' : won(value)}
-    </Label>
-  </View>;
-}
-
-type Forecast = ReturnType<typeof forecastShift>;
-function PricePanel({ small, title, children, menu = false }: {
-  small: boolean; title: string; children: ReactNode; menu?: boolean;
-}) {
-  return <Skin source={art.popup_paper_card} style={{
-    flex: menu ? 0.59 : 0.41, paddingHorizontal: small ? 8 : 12,
-    paddingTop: small ? 5 : 8, paddingBottom: small ? 3 : 8, gap: small ? 3 : 4,
-  }}>
-    <Skin source={prep.prep_header} style={[priceUI.center, { height: small ? 22 : 30 }]}>
-      <Label size={small ? 14 : 16} color="white">{title}</Label>
-    </Skin>
-    {children}
-  </Skin>;
-}
-
-function PriceLedger({ before, after, small }: { before: Forecast; after: Forecast | null; small: boolean }) {
-  const size = small ? 11 : 13;
-  const dash = '—';
-  return <PricePanel small={small} title="오늘의 예상 경영 효과">
-    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', gap: 2 }} showsVerticalScrollIndicator={false}>
-      <View style={[priceUI.line, { height: small ? 56 : 64, gap: 7 }]}>
-        {(['visitors', 'revenue'] as const).map(key => {
-          const people = key === 'visitors';
-          return <Skin key={key} source={art.popup_paper_card} style={priceUI.tile}>
-            <View style={priceUI.line}>
-              <Icon source={people ? prep.prep_icon_visitors : prep.prep_icon_cash} size={size + 4} />
-              <Label size={size}>{people ? '예상 방문 고객' : '예상 매출'}</Label>
-            </View>
-            <Label size={small ? 15 : 20}>{!after ? dash : people ? before.visitors + ' → ' + after.visitors + '명' : won(after.revenue)}</Label>
-            {after && <Delta people={people} value={after[key] - before[key]} size={size} />}
-          </Skin>;
-        })}
-      </View>
-      <View style={priceUI.split}>
-        <View style={priceUI.line}><Icon source={art.popup_icon_basket} size={size + 5} /><Label size={size}>예상 재료 원가</Label></View>
-        <Label size={size + 2}>{after ? won(after.ingredientCost) : dash}</Label>
-      </View>
-      <View style={[priceUI.split, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#a97755' }]}>
-        <View style={priceUI.line}><Icon source={report.receipt_icon} size={size + 5} /><Label size={size}>일일 필수 지출</Label></View>
-        <Label size={size + 2}>{after ? won(after.expenses.total) : dash}</Label>
-      </View>
-      <View style={[priceUI.profit, { minHeight: small ? 44 : 50 }]}>
-        <Icon source={report.revenue_icon} size={small ? 24 : 36} />
-        <View style={{ flex: 1 }}>
-          <Label size={size + 1}>예상 순이익</Label>
-          <Label size={small ? 18 : 24} color={after && after.profit < 0 ? red : green}>{after ? won(after.profit) : dash}</Label>
-        </View>
-        {after && <Delta value={after.profit - before.profit} size={size} />}
-      </View>
-      <View style={priceUI.center}><Label light size={size - 1}>예측치 · 실제 결과와 다를 수 있어요</Label></View>
-    </ScrollView>
-  </PricePanel>;
-}
-
-function PriceEditor({ save, close }: { save: Save; close: () => void }) {
-  const { schedule, busy } = useGame();
-  const [assets, assetError] = useAssets(artwork);
-  const [fonts, fontError] = useFonts(priceFonts);
-  const { width } = useWindowDimensions();
-  const [body, setBody] = useState({ width: 0, height: 0 });
-  const small = body.width < 635 || body.height < 222;
-  const current = getUnitPrices(save.schedule);
-  const { unlocked, active } = recipeState(save);
-  const flavors = [...unlocked].sort((a, b) => Number(active.includes(b)) - Number(active.includes(a)));
-  const { minUnitPrice: min, maxUnitPrice: max, unitPriceStep: step } = fish;
-  const [draft, setDraft] = useState(() => Object.fromEntries(flavors.map(id => [id, String(Math.round(current[id]))])));
-  const [failed, setFailed] = useState(false);
-  const prices = { ...current, ...Object.fromEntries(flavors.map(id => [id, Number(draft[id])])) };
-  const validPrice = (value: number) => Number.isInteger(value) && value >= min && value <= max;
-  const valid = flavors.every(id => validPrice(prices[id]));
-  const changed = flavors.some(id => prices[id] !== Math.round(current[id]));
-  const before = useMemo(() => forecastShift(save), [save]);
-  const next = { ...save.schedule, unitPrices: prices };
-  const after = !valid ? null : changed ? forecastShift({ ...save, schedule: next }) : before;
-  const set = (id: RecipeId, value: string) => setDraft(prev => ({ ...prev, [id]: value.replace(/[^0-9]/g, '') }));
-  const apply = async () => {
-    const saved = await schedule(next);
-    setFailed(!saved);
-  };
-  if ((!assets && !assetError) || (!fonts && !fontError)) return null;
-  return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => { if (!busy) close(); }}>
-    <SafeAreaView style={[styles.overlay, priceUI.center, { paddingVertical: 8, paddingHorizontal: width >= 800 ? 28 : 12 }]}>
-      <Skin source={art.popup_wood_back} style={[priceUI.modal, flavors.length <= 2 && { maxHeight: 334 }]}>
-        <View pointerEvents="none" style={priceUI.rim} />
-        <View style={styles.header}>
-          <MenuRibbon title="판매 가격 설정" height={44}><Icon source={art.icon_price_tag} size={24} /></MenuRibbon>
-          <View style={{ position: 'absolute', right: 0 }}>
-            <PriceButton symbol="×" label="닫기" disabled={busy} onPress={close} />
-          </View>
-        </View>
-        <View style={{ flex: 1, flexDirection: 'row', gap: 8 }} onLayout={({ nativeEvent }) => setBody(nativeEvent.layout)}>
-          <PricePanel small={small} menu title={`해금 ${flavors.length}종 · 판매 중 ${active.length}종`}>
-            {(!valid || failed) && <View style={priceUI.center}>
-              <Label size={12} color={red}>{!valid ? won(min) + ' ~ ' + won(max) : '저장 실패 · 다시 시도해 주세요'}</Label>
-            </View>}
-            <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: small ? 3 : 4 }}>
-              {flavors.map(id => {
-                const base = fish.unitPrices[id];
-                const value = prices[id];
-                const price = validPrice(value) ? value : Math.round(current[id]);
-                const name = recipes[id].name;
-                const selling = active.includes(id);
-                const ratio = base ? ' ' + (value > base ? '+' : '') + ((value / base - 1) * 100).toFixed(1) + '%' : '';
-                return <Skin key={id} source={art.popup_paper_card} style={[priceUI.line, {
-                  height: small ? 81 : 87, paddingHorizontal: small ? 9 : 14,
-                }]}>
-                  <Image source={foodArt(id)} resizeMode="contain" style={{ width: small ? 42 : 59, height: 58 }} />
-                  <View style={{ flex: 1, height: '100%', justifyContent: 'center', paddingTop: small ? 3 : 5 }}>
-                    <View style={{ paddingLeft: 6, gap: 1 }}>
-                      <View style={[priceUI.split, { height: small ? 17 : 20 }]}>
-                        <Label size={small ? 14 : 16}>{name}</Label>
-                        <View style={[priceUI.center, { width: small ? 54 : 64, height: small ? 16 : 19,
-                          borderRadius: 6, backgroundColor: selling ? '#36633a' : '#715344' }]}>
-                          <Label size={small ? 10 : 12} color="#fff9e9">{selling ? '판매 중' : '판매 제외'}</Label>
-                        </View>
-                      </View>
-                      <View style={priceUI.split}>
-                        <Label light color="#765039" size={small ? 11 : 13}>기준 {won(base)}  ·  적용 {won(Math.round(current[id]))}</Label>
-                        <Label size={small ? 10 : 12}>{!validPrice(value) ? '범위 초과' : value === base ? '기준가' : (value > base ? '비쌈' : '저렴') + ratio}</Label>
-                      </View>
-                    </View>
-                    <View style={[priceUI.line, { gap: 0 }]}>
-                      <PriceButton symbol="−" label={name + ' 가격 낮추기'} disabled={busy || price <= min} onPress={() => set(id, String(Math.max(min, price - step)))} />
-                      <Skin source={art.popup_value_field} style={[priceUI.line, { width: small ? 66 : 92, height: 33, justifyContent: 'center', gap: 0 }]}>
-                        <TextInput accessibilityLabel={name + ' 판매가 입력'} value={draft[id]} onChangeText={v => set(id, v)}
-                          keyboardType="number-pad" maxLength={5} editable={!busy} selectTextOnFocus
-                          style={{ position: 'relative', height: 26, padding: 0, fontFamily: 'PriceBold', fontSize: small ? 11 : 15, color: value === base ? ink : red, width: small ? 37 : 51, textAlign: 'right' }} />
-                        <Label size={small ? 12 : 16} color={value === base ? ink : red}>원</Label>
-                      </Skin>
-                      <PriceButton symbol="+" label={name + ' 가격 높이기'} disabled={busy || price >= max} onPress={() => set(id, String(Math.min(max, price + step)))} />
-                      <Label light color="#765039" size={small ? 11 : 13}>변경 예정</Label>
-                    </View>
-                  </View>
-                </Skin>;
-              })}
-            </ScrollView>
-          </PricePanel>
-          <PriceLedger small={small} before={before} after={after} />
-        </View>
-        <View style={[priceUI.line, { height: 54, gap: 7 }]}>
-          <PriceButton flex={28} label="기준가로 초기화" disabled={busy}
-            onPress={() => setDraft(prev => ({ ...prev, ...Object.fromEntries(active.map(id => [id, String(fish.unitPrices[id])])) }))} />
-          <PriceButton flex={24} label="취소" disabled={busy} onPress={close} />
-          <PriceButton flex={46} primary label="적용하기" disabled={busy || !valid || !changed} onPress={apply} />
-        </View>
-      </Skin>
-    </SafeAreaView>
-  </Modal>;
 }
 
 const bundleUI = StyleSheet.create({
@@ -773,7 +598,6 @@ const styles = StyleSheet.create({
   warningRow: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7 },
   footer: { flexDirection: 'row', gap: 8, height: 48, paddingTop: 4 },
   action: { flex: 1, height: 44, paddingVertical: 3 },
-  restToggle: { width: 70, height: 34 },
   square: { flexGrow: 0, flexShrink: 0, flexBasis: 40, paddingHorizontal: 4, paddingVertical: 6 },
   compactAction: { height: 32, paddingVertical: 2 },
   compactSquare: { flexBasis: 34, paddingVertical: 3 },

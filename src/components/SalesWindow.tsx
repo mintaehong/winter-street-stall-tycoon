@@ -1,0 +1,69 @@
+import { useContext, useState, type ReactNode } from 'react';
+import { Image, Modal, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Box, Control, Label, MaterialScale, Picture, center, pale, red, row } from './MaterialLayout';
+import { materialArt as a } from './materialArt';
+import { dishes, weatherIcons } from './sellingMenuArt';
+import { won } from './ui';
+import { winterDay } from '../engine/calendar';
+import { currentWeather } from '../engine/game';
+import type { Save } from '../types/game';
+
+export const salesAssets = [...Object.values(dishes), ...Object.values(weatherIcons),
+  a.winter_street, a.material_sign, a.status_panel, a.close, a.list_panel, a.summary_panel,
+  a.filter_active, a.filter_idle, a.scroll_track, a.scroll_thumb, a.button_secondary,
+  a.button_order, a.button_order_disabled, a.icon_prep_calendar, a.icon_prep_cash];
+export const filters = ['all', 'fish', 'gukhwappang', 'roastedSweetPotato'] as const;
+
+type Props = { save: Save; close(): void; title: string; busy: boolean };
+
+export function SalesWindow({ save, close, busy, title, children, overlay }: Props & {
+  children: (scale: number) => ReactNode; overlay?: ReactNode;
+}) {
+  const [s, setScale] = useState(0);
+  return <Modal supportedOrientations={['landscape-left', 'landscape-right']} statusBarTranslucent navigationBarTranslucent
+    onRequestClose={() => { if (!busy) close(); }}>
+    <SafeAreaProvider style={{ backgroundColor: '#203f65' }}>
+      <Image source={a.winter_street} resizeMode="cover" fadeDuration={0}
+        style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      <SafeAreaView style={{ flex: 1 }}>
+        <View style={[center, { flex: 1 }]} onLayout={({ nativeEvent: { layout } }) =>
+          setScale(Math.min(layout.width/769, layout.height/390))}>
+          {s > 0 && <MaterialScale.Provider value={s}>
+            <View style={{ width: 844*s, height: 390*s }}>
+              <MenuHeader title={title} save={save} close={close} busy={busy} />
+              {children(s)}
+            </View>
+          </MaterialScale.Provider>}
+        </View>
+      </SafeAreaView>
+      {overlay}
+    </SafeAreaProvider>
+  </Modal>;
+}
+
+function MenuHeader({ save, close, busy, title }: Props) {
+  const s = useContext(MaterialScale);
+  const cash = won(save.cash);
+  return <>
+    <Box at={[44,9,246,34]} source={a.status_panel} style={{ ...row, ...center, gap: 8*s }}>
+      <Picture source={a.icon_prep_calendar} w={25} />
+      <Label size={15}>겨울 {winterDay(save.day)}일차</Label>
+      <View style={{ width: s, height: 16*s, backgroundColor: '#d98f4a' }} />
+      <Picture source={weatherIcons[save.weather ?? 'clear']} w={28} h={25} />
+      <Label size={15}>{currentWeather(save).label}</Label>
+    </Box>
+    <Box at={[320,0,197,48]} source={a.material_sign} style={{ ...center, paddingBottom: 6*s }}>
+      <Label accessibilityRole="header" color={pale} size={20}>{title}</Label>
+    </Box>
+    <Box at={[551,10,202,33]} source={a.status_panel}>
+      <Box at={[10,0,79,33]} style={{ ...row, gap: 4*s }}>
+        <Picture source={a.icon_prep_cash} w={24} /><Label>보유 자금</Label>
+      </Box>
+      <Box at={[89,3,104,26]} style={{ justifyContent: 'center' }}>
+        <Label size={Math.min(16, 150/cash.length)} color={red} style={{ textAlign: 'right' }}>{cash}</Label>
+      </Box>
+    </Box>
+    <Control at={[767,8,36,36]} source={a.close} label="닫기" disabled={busy} onPress={close} />
+  </>;
+}

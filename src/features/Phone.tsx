@@ -1,3 +1,4 @@
+import { overviewArt } from '../components/overviewArt';
 import { PrepHeaderButton } from '../components/PrepHeaderButton';
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -17,7 +18,6 @@ import { newsText } from './newsText';
 
 const images = {
   frame: require('../../assets/pocha/phone/phone_frame_landscape.png'),
-  menu: require('../../assets/pocha/phone/phone_menu_icon.png'),
   card: require('../../assets/pocha/phone/phone_message_item.png'),
   sns: require('../../assets/pocha/phone/phone_sns_message_icon.png'),
   supplier: art.prep_icon_inventory,
@@ -33,12 +33,14 @@ const square = (size: number) => ({ width: size, height: size });
 const dot = { ...square(9), borderRadius: 5, backgroundColor: red };
 const font = (fontSize: number, color = ink) => ({ fontSize, color, fontFamily: 'MarketBold', includeFontPadding: false });
 
-export function PhoneButton({ compact, unread, open }: { compact: boolean; unread: boolean; open(): void }) {
-  return <PrepHeaderButton label="휴대전화" accessibilityLabel={unread ? '휴대전화 · 새 소식' : '휴대전화'}
+export function PhoneButton({ compact, unread, open }: { compact: boolean; unread: number; open(): void }) {
+  return <PrepHeaderButton label="스마트폰" accessibilityLabel={unread ? '휴대전화 · 새 소식' : '휴대전화'}
     compact={compact} weight={1.4} onPress={open}
-    icon={<Image source={images.menu} resizeMode="contain" style={square(compact ? 14 : 23)} />}
-    accessory={unread && <View style={[dot, { position: 'absolute', top: 3, right: 4, borderWidth: 1, borderColor: '#fff1d6' }]} />} />;
-
+    icon={<Image source={overviewArt.icon_smartphone} resizeMode="contain" style={square(compact ? 17 : 26)} />}
+    accessory={unread > 0 && <View style={[center, { position: 'absolute', top: 0, right: 0,
+      borderWidth: 1, borderColor: '#641901', borderRadius: 12, backgroundColor: '#e02313', minWidth: 19, height: 19 }]}>
+      <Text style={font(11, '#fff')}>{unread}</Text>
+    </View>} />;
 }
 
 function Graphic({ e, size }: { e: DailyEvent; size: number }) {

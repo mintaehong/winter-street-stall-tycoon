@@ -1,0 +1,16 @@
+export const priceArt = {
+  delta_down: require('../../assets/pocha/preparation/sales_price/delta_down.png'),
+  delta_flat: require('../../assets/pocha/preparation/sales_price/delta_flat.png'),
+  delta_up: require('../../assets/pocha/preparation/sales_price/delta_up.png'),
+  icon_coin_pouch: require('../../assets/pocha/preparation/sales_price/icon_coin_pouch.png'),
+  icon_cost: require('../../assets/pocha/preparation/sales_price/icon_cost.png'),
+  icon_expenses: require('../../assets/pocha/preparation/sales_price/icon_expenses.png'),
+  icon_forecast_book: require('../../assets/pocha/preparation/sales_price/icon_forecast_book.png'),
+  icon_price_tag: require('../../assets/pocha/preparation/sales_price/icon_price_tag.png'),
+  icon_reset: require('../../assets/pocha/preparation/sales_price/icon_reset.png'),
+  icon_revenue: require('../../assets/pocha/preparation/sales_price/icon_revenue.png'),
+  icon_visitors: require('../../assets/pocha/preparation/sales_price/icon_visitors.png'),
+  profit_down: require('../../assets/pocha/preparation/sales_price/profit_down.png'),
+  profit_panel: require('../../assets/pocha/preparation/sales_price/profit_panel.png'),
+  profit_up: require('../../assets/pocha/preparation/sales_price/profit_up.png'),
+};

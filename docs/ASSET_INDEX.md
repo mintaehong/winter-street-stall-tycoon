@@ -665,3 +665,87 @@
 | `icon_ingredient_cost.png` | `food_select/icon_ingredient_cost.png` |
 
 카드와 상세는 `new_game/product_*.png`의 음식 그림 6종을 공유한다. 배경과 제목은 `new_game/`의 `setup_background.png`와 `setup_header_frame.png`을 사용한다. 상세 패널에는 비용 구분선과 시작 버튼을 받치는 목재 영역이 포함된다. 시작과 뒤로 버튼은 `title/`의 버튼과 재생 아이콘을 사용한다. 조건과 비용 아이콘은 `new_game/`의 능력치와 `preparation/dashboard/`의 준비 화면 아이콘을 재사용한다.
+
+## ART-002.4_prep_assets 영업 준비
+
+원본 PNG 30종은 `assets/pocha/preparation/overview/`에 같은 파일명으로 배치한다.
+
+| 원본 | 적용 경로 |
+| --- | --- |
+| `prep_stall_lv1.png` | `preparation/overview/prep_stall_lv1.png` |
+| `prep_stall_sign.png` | `preparation/overview/prep_stall_sign.png` |
+| `prep_menu_board.png` | `preparation/overview/prep_menu_board.png` |
+| `prep_status_panel.png` | `preparation/overview/prep_status_panel.png` |
+| `prep_forecast_panel.png` | `preparation/overview/prep_forecast_panel.png` |
+| `prep_warning_panel.png` | `preparation/overview/prep_warning_panel.png` |
+| `prep_management_panel.png` | `preparation/overview/prep_management_panel.png` |
+| `prep_management_button.png` | `preparation/overview/prep_management_button.png` |
+| `prep_tab_selected.png` | `preparation/overview/prep_tab_selected.png` |
+| `prep_tab_default.png` | `preparation/overview/prep_tab_default.png` |
+| `prep_progress_panel.png` | `preparation/overview/prep_progress_panel.png` |
+| `prep_stall_level_badge.png` | `preparation/overview/prep_stall_level_badge.png` |
+| `icon_self_development.png` | `preparation/overview/icon_self_development.png` |
+| `icon_smartphone.png` | `preparation/overview/icon_smartphone.png` |
+| `icon_sales_menu.png` | `preparation/overview/icon_sales_menu.png` |
+| `icon_sales_price.png` | `preparation/overview/icon_sales_price.png` |
+| `icon_bundle.png` | `preparation/overview/icon_bundle.png` |
+| `icon_forecast.png` | `preparation/overview/icon_forecast.png` |
+| `icon_rest.png` | `preparation/overview/icon_rest.png` |
+| `icon_prep_warning.png` | `preparation/overview/icon_prep_warning.png` |
+| `icon_prep_fame.png` | `preparation/overview/icon_prep_fame.png` |
+| `icon_prep_cash.png` | `preparation/overview/icon_prep_cash.png` |
+| `icon_prep_calendar.png` | `preparation/overview/icon_prep_calendar.png` |
+| `icon_prep_weather_clear.png` | `preparation/overview/icon_prep_weather_clear.png` |
+| `icon_prep_inventory.png` | `preparation/overview/icon_prep_inventory.png` |
+| `icon_prep_clock.png` | `preparation/overview/icon_prep_clock.png` |
+| `icon_prep_visitors.png` | `preparation/overview/icon_prep_visitors.png` |
+| `icon_prep_profit.png` | `preparation/overview/icon_prep_profit.png` |
+| `icon_prep_survival.png` | `preparation/overview/icon_prep_survival.png` |
+| `icon_prep_energy.png` | `preparation/overview/icon_prep_energy.png` |
+
+영업 준비 전용 배경은 `눈 내린 골목의 따뜻한 밤.png`(1849×851)를 `preparation/overview/prep_background.png`에 원본 그대로 보관한다.
+
+제목·캐릭터·음식·체력 아이콘·게이지는 `new_game/`, 시작·휴무·뒤로·설정 버튼과 설정·재생 아이콘은 `title/`을 공유한다. 눈 날씨, 지출, 손실 및 가게 운영 아이콘은 `preparation/dashboard/`에서 가져온다.
+
+## ART-002.5 / ART-002.6 재료 주문 및 보유 재고
+
+`ART-002.5_002.6_material_assets`의 원본 파일명을 유지하며 `src/components/materialArt.ts`에서 연결한다.
+
+| 납품 폴더 | 적용 경로 (assets/pocha 기준) |
+| --- | --- |
+| common/*.png (17종) | ingredients/material/common/ |
+| order/*.png (7종) | ingredients/material/order/ |
+| inventory/*.png (4종) | ingredients/material/inventory/ |
+| food/*.png (8종) | ingredients/material/food/ |
+| reuse/icon_bundle.png, icon_prep_calendar.png, icon_prep_cash.png, icon_prep_inventory.png | preparation/overview/ 기존 파일 공용 |
+
+보유 재고에서 메뉴가 2종 이하일 때 팥·슈크림 붕어빵은 `recipes/navigation/bungeoppang_red_bean_cut_trimmed.png`(318×282)와 `recipes/navigation/bungeoppang_custard_cut_trimmed.png`(318×291)를 공유한다. 작은 카드에는 납품본 `food/fish_bean.png`, `food/fish_custard.png`를 사용한다.
+
+## ART-002.7 판매 메뉴 관리
+
+`ART-002.7_sales_menu_assets`의 PNG를 원본 파일명으로 관리한다. 전용 이미지는 `src/components/sellingMenuArt.ts`, 공용 이미지는 `src/components/materialArt.ts`에서 연결한다.
+
+| 납품 폴더 | 적용 경로 (assets/pocha 기준) |
+| --- | --- |
+| menu/*.png (11종) | preparation/sales_menu/menu/ |
+| food/*.png (6종) | preparation/sales_menu/food/ (sweet_potato_chestnut.png는 군고구마 구현 전까지 보관) |
+| shared/quantity_plus.png | ingredients/material/order/ |
+| shared/icon_prep_calendar.png, shared/icon_prep_cash.png | preparation/overview/ |
+| shared/ 나머지 13종 | ingredients/material/common/ |
+
+추가 맛은 기존 salesArt와 flowerProducts 이미지를 사용한다. 밤 국화빵과 고구마 붕어빵은 군고구마와 구분한다.
+
+## ART-002.8 판매 가격 설정
+
+`ART-002.8_sales_price_assets`의 PNG 39종을 사용한다. 판매 메뉴와 재료 창에 있는 동일한 파일 25종은 기존 경로를 공유한다.
+
+| 납품 폴더 | 적용 경로 (assets/pocha 기준) |
+| --- | --- |
+| price/*.png (14종) | preparation/sales_price/ |
+| shared/quantity_*.png (5종) | ingredients/material/order/ |
+| shared/icon_prep_calendar.png, shared/icon_prep_cash.png | preparation/overview/ |
+| shared/icon_light_snow.png | preparation/sales_menu/menu/ |
+| shared/ 나머지 13종 | ingredients/material/common/ |
+| food/*.png (4종) | preparation/sales_menu/food/ |
+
+전용 이미지는 `src/components/priceArt.ts`, 공용 이미지는 `materialArt.ts`와 `sellingMenuArt.ts`에서 연결한다. 밤 군고구마 이미지는 해당 메뉴 구현 전까지 보관한다.

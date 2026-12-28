@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { Art, rect, type Rect } from '../components/ScaledArt';
+import { overviewArt } from '../components/overviewArt';
 import { PrepHeaderButton } from '../components/PrepHeaderButton';
 import { won } from '../components/ui';
 import { primaryEffectPreview } from './abilityEffects';
@@ -115,9 +116,9 @@ export function SelfDevelopment({ save, compact }: { save: Save; compact: boolea
   return <>
     <PrepHeaderButton label="자기계발" accessibilityLabel={`자기계발 · 보유 ${available}회`} weight={1.65}
       compact={compact} onPress={() => setOpen(true)}
-      icon={<Image source={require('../../assets/pocha/recipes/navigation/recipe_closed_book_trimmed.png')}
-        resizeMode="contain" style={{ width: compact ? 13 : 21, height: compact ? 17 : 24 }} />}
-      accessory={<Text style={[styles.count, available > 0 && styles.available, { fontSize: compact ? 10 : 13 }]}>{available}</Text>} />
+      icon={<Image source={overviewArt.icon_self_development} resizeMode="contain"
+        style={{ width: compact ? 17 : 26, height: 26 }} />}
+      accessory={<Text style={[styles.count, { fontSize: compact ? 11 : 15 }]}>({available})</Text>} />
     <Modal supportedOrientations={['landscape-left', 'landscape-right']} visible={open} transparent onRequestClose={close}>
       <View style={[styles.backdrop, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View accessibilityViewIsModal style={{ width: 844 * scale, height: 390 * scale }}>
@@ -184,7 +185,5 @@ const styles = StyleSheet.create({
   text: { includeFontPadding: false },
   summary: { backgroundColor: '#ecd1a4', borderColor: '#b8905a' },
   divider: { backgroundColor: '#c39c6a' },
-  count: { color: '#66442f', fontFamily: 'MarketBold', borderWidth: 1, borderColor: '#b89972',
-    borderRadius: 6, backgroundColor: '#f4dfbd', paddingHorizontal: 4, textAlign: 'center' },
-  available: { color: '#4a2516', borderColor: '#a66c27', backgroundColor: '#ffce72' },
+  count: { color: '#af1e0e', fontFamily: 'MarketBold', includeFontPadding: false },
 });
