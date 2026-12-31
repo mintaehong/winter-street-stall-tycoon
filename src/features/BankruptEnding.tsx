@@ -1,4 +1,5 @@
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from '../components/GameImage';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { art as reports } from '../components/reportArt';
@@ -63,7 +64,7 @@ export function BankruptEnding({ save, r, proceed, title, busy, error }: Props) 
   });
   const text = (value: string, fontSize: number, color = ink, right = false, lines = 1) =>
     <Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={lines}
-      style={{ fontFamily: 'LedgerBold', fontSize, color, includeFontPadding: false,
+      style={{ fontFamily: 'MarketBold', fontSize, color, includeFontPadding: false,
         flexShrink: 1, textAlign: right ? 'right' : 'left', fontVariant: ['tabular-nums'] }}>{value}</Text>;
   const icon = (source: number, width: number) =>
     <Image accessible={false} source={source} resizeMode="contain" style={{ width, height: width }} />;

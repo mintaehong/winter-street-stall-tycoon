@@ -2,6 +2,7 @@ export const pochaArt = {
   scene: require('../../assets/pocha/background/winter_stall.png'),
   owner: require('../../assets/pocha/owner/owner_default.png'),
   customer: {
+    influencer: require('../../assets/pocha/phone/influencer/service_pending.png'),
     office: require('../../assets/pocha/customers/customer_office.png'),
     resident: require('../../assets/pocha/customers/customer_resident.png'),
     student: require('../../assets/pocha/customers/customer_student.png'),

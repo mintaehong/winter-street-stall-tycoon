@@ -1,10 +1,18 @@
+import { preloadArtwork } from '../src/hooks/useArtwork';
+import { createImages, prepImages, serviceImages } from '../src/components/screenArtwork';
 import { Settings } from '../src/features/Settings';
 import { landscapeArt as art } from '../src/components/landscapeArt';
 import { winterDate } from '../src/engine/calendar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View, ImageBackground, Pressable, useWindowDimensions } from 'react-native';
-import { Button, Note, Row } from '../src/components/ui';
+import { Image, ImageBackground, ImageScreen } from '../src/components/GameImage';
+import { StyleSheet, Text, View, Pressable, useWindowDimensions } from 'react-native';
+import { Caption, Divider, itemType } from '../src/components/ItemDialog';
+import { Box, Control, Label, MaterialScale, pale, red } from '../src/components/MaterialLayout';
+import { Art } from '../src/components/ScaledArt';
+import { itemArt } from '../src/components/itemArt';
+import { materialArt } from '../src/components/materialArt';
+import { Button, Note } from '../src/components/ui';
 import { useGame } from '../src/stores/game';
 import { TitleCollectionPanel } from '../src/features/ProgressionPanel';
 
@@ -12,8 +20,14 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 export default function Title() {
   const router = useRouter();
-  const { loaded, busy, save, error, load } = useGame();
+  const { loaded, busy, save, error, load, shift } = useGame();
   const [panel, setPanel] = useState<'settings' | 'collection' | 'confirm' | null>(null);
+
+  const resumeImages = shift ? serviceImages : save?.phase === 'prep' ? prepImages : undefined;
+  useEffect(() => {
+    void preloadArtwork(createImages);
+    if (resumeImages) void preloadArtwork(resumeImages);
+  }, [resumeImages]);
 
   const { confirm } = useLocalSearchParams<{ confirm?: string }>();
   useEffect(() => {
@@ -53,7 +67,7 @@ export default function Title() {
     </Pressable>;
   }
 
-  return <ImageBackground source={art.title_background} resizeMode="cover" style={{ flex: 1 }} imageStyle={title.frame}>
+  return <ImageScreen><ImageBackground source={art.title_background} resizeMode="cover" style={{ flex: 1 }} imageStyle={title.frame}>
     <SafeAreaView style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
     <View style={{ width: 844 * scale, height: 390 * scale }}>
       <Image accessible accessibilityRole="header" accessibilityLabel="모락모락 길거리 장사 타이쿤"
@@ -74,20 +88,39 @@ export default function Title() {
       </View>
     </View>
     {panel === 'settings' && <Settings save={save} close={() => setPanel(null)} />}
-    {(panel === 'confirm' || error) && <View style={title.overlay}><View style={title.dialog}>
-    {panel === 'confirm' && <>
-      <Note>새 가게 개설을 완료하면 기존 저장을 덮어씁니다.</Note>
-      <Row>
-        <Button onPress={() => { setPanel(null); router.push('/create'); }}>새 가게 만들기</Button>
-        <Button secondary onPress={() => setPanel(null)}>취소</Button>
-      </Row>
-    </>}
-    {error && <Note error>{error}</Note>}
-    {error && !loaded && <Button secondary disabled={busy} onPress={() => void load()}>다시 불러오기</Button>}
+    {panel === 'confirm' && <View style={title.overlay} accessibilityViewIsModal>
+      <MaterialScale.Provider value={scale}>
+        <View style={{ width: 844 * scale, height: 390 * scale }}>
+          <Art source={itemArt.dialog_frame} scale={scale} caps={[1152,942,90,30]} overlap={0.4} box={[186,58,472,294]} />
+          <Box source={itemArt.title_ribbon} at={[250,30,344,66]} />
+          <Caption weight="extra" at={[284,33,276,41]} size={24} color={pale}>새 가게를 시작할까요?</Caption>
+          <Caption at={[206,104,432,56]} size={20} lines={2}>
+            {'새 가게를 만들면 기존 영업 기록을\n이어서 플레이할 수 없어요.'}
+          </Caption>
+          <Caption weight="extra" at={[206,165,432,30]} size={17} color={red}>
+            새 가게 개설을 완료하면 기존 저장 데이터를 덮어써요.
+          </Caption>
+          <Divider at={[226,206,392,1]} />
+          <Caption at={[206,216,432,44]} size={16} lines={2} color="#754222">
+            {'초기 능력치 배분 상한과 음식 해금 진행도,\n수집한 칭호와 출석 기록은 유지돼요.'}
+          </Caption>
+          <Control at={[238,273,145,52]} source={materialArt.button_secondary} label="취소" expandTouch onPress={() => setPanel(null)}>
+            <Label size={19} style={itemType.extra}>취소</Label>
+          </Control>
+          <Control at={[393,273,213,52]} source={materialArt.button_order} label="새 가게 만들기" expandTouch
+            onPress={() => { setPanel(null); router.push('/create'); }}>
+            <Label size={19} color={pale} style={itemType.extra}>새 가게 만들기</Label>
+          </Control>
+        </View>
+      </MaterialScale.Provider>
+    </View>}
+    {error && panel !== 'confirm' && <View style={title.overlay}><View style={title.dialog}>
+      <Note error>{error}</Note>
+      {!loaded && <Button secondary disabled={busy} onPress={() => void load()}>다시 불러오기</Button>}
     </View></View>}
     {panel === 'collection' && <TitleCollectionPanel close={() => setPanel(null)} />}
     </SafeAreaView>
-  </ImageBackground>;
+  </ImageBackground></ImageScreen>;
 }
 
 const title = StyleSheet.create({

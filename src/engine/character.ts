@@ -93,11 +93,13 @@ export function awardInitialLimits(save: Save, before: Stats): Save {
 
   const initialLimits = { ...limits };
   const initialLimitAwards = { ...save.initialLimitAwards };
+  const initialLimitBeforeAward = { ...save.initialLimitBeforeAward };
   for (const key of earned) {
+    initialLimitBeforeAward[key] = limits[key];
     initialLimits[key]++;
     initialLimitAwards[key] = save.day;
   }
-  return { ...save, initialLimits, initialLimitAwards };
+  return { ...save, initialLimits, initialLimitAwards, initialLimitBeforeAward };
 }
 
 export function hours(_stamina: number) {

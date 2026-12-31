@@ -1,3 +1,4 @@
+import { FoodUnlockNotice } from './FoodUnlockNotice';
 import { useContext, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Box, Control, Label, MaterialScale, center, pale, row } from '../components/MaterialLayout';
@@ -41,7 +42,7 @@ export function StallManager({ save, close }: Props & { close(): void }) {
   const main = (notice = '') => { setScreen('main'); setMessage(notice); };
   const expand = () => { setMessage(''); setScreen('expansion'); };
   const shop = () => { setMessage(''); setScreen('equipment'); };
-  return <SalesWindow contentWidth={792} save={save} title={screen === 'equipment' ? '조리기구 상점' : '가게 관리'}
+  return <SalesWindow overlay={<FoodUnlockNotice />} contentWidth={792} save={save} title={screen === 'equipment' ? '조리기구 상점' : '가게 관리'}
     busy={busy} close={screen === 'main' ? close : () => main()}>
     {s => <>
       {screen === 'equipment' ? <EquipmentShop save={save} expand={expand} done={main} /> : <>

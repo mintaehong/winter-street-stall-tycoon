@@ -1,4 +1,5 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image } from './GameImage';
+import { StyleSheet, View } from 'react-native';
 
 export function TitleLaurel({ size, source }: { size: number; source: number }) {
   return <View accessible={false} style={{ width: size, height: size }}>

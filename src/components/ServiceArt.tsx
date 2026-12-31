@@ -1,9 +1,11 @@
 import { memo } from 'react';
-import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Image } from './GameImage';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 const stall = require('../../assets/pocha/service/stall/stall_structure_asset_sheet.png');
 const grill = require('../../assets/pocha/service/equipment/counter_grill_asset_sheet.png');
 const shelf = require('../../assets/pocha/service/inventory/ingredient_stock_asset_sheet.png');
+export const serviceSheets = [stall, grill, shelf];
 
 // Source, x, y, width, height in the supplied 1448 × 1086 atlases.
 const frames = {

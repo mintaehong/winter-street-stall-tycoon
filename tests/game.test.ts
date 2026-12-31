@@ -1,9 +1,18 @@
+import { movedBeyondTap, orderAction, canSell, saleTarget, serviceLayout, shelfLayout, stockFor } from '../src/features/serviceLayout';
+import { annualDisplay } from '../src/features/annualDisplay';
+import { settingsLayout, sliderGeometry } from '../src/features/settingsLayout';
+import { actionBounds } from '../src/components/forecastLayout';
+import { forecastShortages, gaugeRatio, tone as forecastTone } from '../src/features/forecastDisplay';
+import { flavorLayout, silhouettes } from '../src/components/flavorLayout';
+import { statChanges } from '../src/engine/statChanges';
 import { foodIds } from '../src/config/foods';
 import { canSelectFood, checkFoodProgress } from '../src/engine/foods';
-import { abilityMetrics, primaryEffectPreview } from '../src/features/abilityEffects';
+import { allocationDisplay, capitalBands, staminaBands } from '../src/features/statDisplay';
+import { abilityMetrics, detailMetrics, detailSeconds, percentChange, primaryEffectPreview } from '../src/features/abilityEffects';
 import { growthFactors, growthProbability, rollGrowth } from '../src/engine/naturalGrowth';
 import { preservationTargets, itemDaysLeft, buyItem, claimAttendance, crisisReward, finish, offer, prepareSupport, purchase, shortages, useItem } from '../src/engine/items';
-import { readNews } from '../src/engine/news';
+import { readNews, restoreNews } from '../src/engine/news';
+import { cardEffect, inbox, occurrence, postText, shortcut, tone } from '../src/features/phoneNews';
 import { newsText } from '../src/features/newsText';
 import { events } from '../src/config/events';
 import { prepareEvents } from '../src/engine/events';
@@ -25,7 +34,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, defaultInitialLimits, defaultStats, growthCaps, statKeys, unitCost, type Flavor } from '../src/config/balance';
 import { awardInitialLimits, hours, initialQuality, locationTraffic, newVisitorMultiplier, returnChance, satisfactionBonus, startingCapital, randomStats, remaining } from '../src/engine/character';
-import { productRecipes, titleTargets } from '../src/config/progression';
+import { collectionIds, isHiddenRecipe, plannedTitles, productRecipes, titleTargets } from '../src/config/progression';
 import { recordRecipe, careerState, collectTitles, completeRecipeEvent, equipTitle, defaultMetrics, pendingMastery, masteryProgress, operatingHours,
   purchaseRecipe, recipeState, selectRecipes, sellingLimit, menuIssue, editMenuSlot } from '../src/engine/progression';
 import { closePromotion, canPromoteBundle, todayPromotion } from '../src/engine/bundlePromotion';
@@ -200,6 +209,13 @@ test('every new recipe can be stocked, cooked, ordered and sold through the shar
   assert.deepEqual(paid.stats.revenueByFlavor, { beans: 900, cream: 0, chocolate: 2700 });
   assert.ok(!startShift(selectRecipes(paired, ['cream']), random).orderOffers.some(row => row.fixed));
   assert.deepEqual(selectRecipes(paired, ['cream']).schedule.bundles, [bundle]);
+});
+
+test('ART-002.15 includes the basic and hidden titles and omits planned entries', () => {
+  assert.ok(collectionIds.includes('firstSale'));
+  assert.ok(collectionIds.includes('wordOfMouth'));
+  assert.ok(plannedTitles.every(id => !collectionIds.includes(id)));
+  assert.equal(new Set(collectionIds).size, collectionIds.length);
 });
 
 test('title collection survives a fresh character and one equipped effect is applied without stacking', () => {
@@ -1069,15 +1085,27 @@ test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs
     await new Promise(resolve => setImmediate(resolve));
     const receipt = decodeGame(disk);
     assert.equal(receipt.shift?.stats.sold, 3);
+    assert.deepEqual(state().newTitles, []);
     assert.equal(receipt.shift?.food.beans.length, 0);
     assert.ok(await state().close());
     const awarded = decodeGame(disk);
     assert.deepEqual(report(awarded.save!, 1).titles, ['firstSale']);
-    assert.ok(awarded.titles.firstSale);
+    assert.equal(awarded.titles.firstSale?.unread, true);
+    assert.deepEqual(state().newTitles, ['firstSale']);
+    state().dismissTitle('firstSale');
+    assert.equal(state().titles.firstSale?.unread, true);
+    assert.equal(state().save?.equippedTitle, undefined);
     assert.ok(await state().next());
     assert.deepEqual(report(state().save!, 1).titles, ['firstSale']);
     assert.ok(await state().create(character));
     assert.deepEqual(state().titles, awarded.titles);
+    fail = true;
+    await state().readTitle('firstSale');
+    assert.equal(state().titles.firstSale?.unread, true);
+    fail = false;
+    await state().readTitle('firstSale');
+    assert.equal(decodeGame(disk).titles.firstSale?.unread, false);
+    assert.deepEqual(state().newTitles, []);
 
     const orderSave = state().save!;
     const order = { batter: 1, beans: 1 };
@@ -1305,6 +1333,8 @@ test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs
     useGame.setState({ save: salePrep, shift: live, paused: false });
     state().serve(live.customers[0]!.id);
     assert.deepEqual(state().save?.foodProgress?.pending, ['gukhwappang']);
+    assert.equal(canSelectFood('gukhwappang', state().save?.foodProgress), true);
+    assert.deepEqual(state().save?.equipment, salePrep.equipment);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(decodeGame(disk).save?.foodProgress?.pending, ['gukhwappang']);
     assert.equal(await state().create(character, 'takoyaki'), false);
@@ -1314,6 +1344,7 @@ test('QA-001 and DEV-018: checkpoints, write failure, double taps and fresh runs
     fail = false;
     await state().dismissFoodUnlocks();
     assert.deepEqual(decodeGame(disk).save?.foodProgress?.pending, []);
+    assert.deepEqual(decodeGame(disk).save?.foodProgress?.unread, ['gukhwappang']);
     assert.ok(await state().create(character, 'fish'));
     const replacement = decodeGame(disk);
     assert.equal(replacement.shift, undefined);
@@ -2256,7 +2287,7 @@ test('오늘의 예상 영업 독백은 겹치는 조건에서 PM 순서대로 �
   assert.equal(say(1, '반죽', -1, .1), '이대로라면 장사를 버티기 어렵겠는데… 자금부터 확인해야겠다.');
   assert.equal(say(0, '반죽', -1, .1), '반죽이 부족하네. 장사 시작 전에 더 준비해야겠다.');
   assert.match(say(0, '치즈', 1, 0), /^치즈가 부족/);
-  assert.equal(say(0, undefined, -1, .1), '이대로라면 적자겠네… 가격이랑 영업시간을 다시 살펴봐야겠다.');
+  assert.equal(say(0, undefined, -1, .1), '이대로라면 오늘은 적자가 날 것 같아.');
   assert.equal(say(0, undefined, 1, .001), '어제 할인 행사가 효과가 있었나 봐! 손님맞이 준비를 해야겠다.');
   assert.equal(say(0, undefined, 1, 0), '오전에 손님이 많이 오겠네. 미리 준비해 둬야지!');
   assert.equal(say(0, undefined, 1, 0, false), '오늘은 제법 벌 수 있겠는데? 열심히 해 보자!');
@@ -3404,7 +3435,7 @@ test('DEV-019 legacy food records migrate once and survive completed and bankrup
     assert.deepEqual(fresh.foodProgress, loaded.foodProgress);
     assert.equal(fresh.equipment.length, 1);
     assert.equal(startShift(fresh).slots.length, balance.fish.slotCount);
-    for (const id of foodIds.filter(id => id !== 'fish' && id !== 'gukhwappang')) {
+    for (const id of foodIds.filter(id => id !== 'fish' && id !== 'gukhwappang' && id !== 'roastedSweetPotato')) {
       assert.equal(canSelectFood(id, loaded.foodProgress), false);
       assert.equal(newGame(character, loaded.initialLimits, id, loaded.foodProgress), null);
     }
@@ -3540,6 +3571,8 @@ test('DEV-020 mastery boundaries and hidden recipe only once per run', () => {
   assert.deepEqual(closed.history[0]?.unlockedRecipes, ['sesame', 'matcha', 'corn', 'yakgwa']);
   const restored = decodeGame(encodeGame(closed, {})).save!;
   assert.deepEqual(pendingMastery(restored), []);
+  assert.deepEqual(restored.recipes?.pending?.map(entry => entry.id),
+    ['chestnut', 'mugwort', 'sesame', 'matcha', 'corn', 'yakgwa']);
   assert.equal(masteryProgress(restored, 'owner'), 1000);
   assert.equal(settle(restored, qualifying), restored);
   assert.deepEqual(recipeState(newGame(character, undefined, 'gukhwappang', restored.foodProgress)!).unlocked,
@@ -3612,4 +3645,800 @@ test('second staff menu requires compatible active recipes and can cook and resu
   assert.equal(done.food.cream?.length,1);
   assert.equal(done.workers![0]!.made,1);
   assert.equal(done.openingWages,4000);
+});
+
+test('ART-002.14 announces only successful acquisitions and preserves the selected menu', () => {
+  const save = prepareSupport({ ...makeSave(), cash: 21000, support: undefined }, () => 0);
+  const order = { target: 'recipe', id: 'chocolate' } as const;
+  for (const status of ['normal', 'failed', 'declined'] as const) {
+    assert.equal(purchase(save, order, status), save);
+  }
+  const ad = purchase(save, order, 'completed');
+  assert.equal(ad.cash, 0);
+  assert.deepEqual(ad.recipes?.pending, [{ id: 'chocolate', ad: true }]);
+  assert.equal(purchase(ad, order, 'completed'), ad);
+  const regular = purchase({ ...save, cash: 30000 }, order, 'normal');
+  assert.deepEqual(regular.recipes?.pending, [{ id: 'chocolate', ad: false }]);
+  const event = completeRecipeEvent(regular, { id: 'chocolateTrend', qualified: true });
+  assert.deepEqual(event.recipes?.pending?.map(entry => entry.id), ['chocolate', 'dubai']);
+  assert.deepEqual(event.recipes?.active, save.recipes?.active);
+  assert.deepEqual(event.equipment, save.equipment);
+  const locked = { ...flowerStart(), foodProgress: save.foodProgress };
+  assert.equal(purchaseRecipe(locked, 'chestnut'), locked);
+});
+
+test('ART-002.14 hidden recipes keep their existing grant rules and collection totals', () => {
+  const fish = productRecipes('fish');
+  const flower = productRecipes('gukhwappang');
+  assert.deepEqual(fish.filter(isHiddenRecipe), ['injeolmi']);
+  assert.deepEqual(flower.filter(isHiddenRecipe), ['yakgwa']);
+  assert.deepEqual([fish.length, flower.length], [9, 8]);
+  const before = makeSave();
+  assert.equal(completeRecipeEvent(before, { id: 'grandmotherRecipe', affinity: 79 }), before);
+  const after = completeRecipeEvent(before, { id: 'grandmotherRecipe', affinity: 80 });
+  assert.deepEqual(after.recipes?.pending?.map(entry => entry.id), ['injeolmi']);
+  assert.equal(completeRecipeEvent(after, { id: 'grandmotherRecipe', affinity: 80 }), after);
+  assert.equal(after.cash, before.cash);
+  assert.deepEqual(after.recipes?.active, before.recipes?.active);
+});
+
+import { journalState, menuSales, orderCompletion } from '../src/engine/yesterday';
+
+test('ART-002.16 prioritizes rest and uses unrounded completion thresholds', () => {
+  const save = makeSave();
+  const rest = settle(save,restShift(save)).history[0]!;
+  assert.equal(journalState({ ...rest,profit:-10000 }), 'rest');
+  const day = { ...rest,energy:undefined,profit:0 };
+  assert.equal(journalState(day), 'even');
+  assert.equal(journalState({ ...day,profit:1 }), 'profit');
+  assert.equal(journalState({ ...day,profit:-1 }), 'loss');
+  assert.equal(orderCompletion({ ...day,visits:0 }).tone, 'gray');
+  for (const [buyers,tone] of [[0,'red'],[699,'red'],[700,'orange'],[899,'orange'],[900,'green']] as const) {
+    assert.deepEqual(orderCompletion({ ...day,buyers,visits:1000 }), { tone,ratio:buyers/1000 });
+  }
+});
+
+test('ART-002.16 ranks settled menu allocations without recomputing prices or mutating history', () => {
+  const save = makeSave();
+  const r = { ...settle(save,startShift(save,random)).history[0]!, sold:11,revenue:7900,
+    soldByFlavor:{beans:3,cream:3,flowerBeans:3,cheese:2,chocolate:0},
+    revenueByFlavor:{beans:1800,cream:1800,flowerBeans:1900,cheese:2400} };
+  const snapshot = JSON.stringify(r);
+  const quantity = menuSales(r,'quantity');
+  const revenue = menuSales(r,'revenue');
+  assert.deepEqual(quantity.map(row => row.id), ['flowerBeans','beans','cream','cheese']);
+  assert.deepEqual(revenue.map(row => row.id), ['cheese','flowerBeans','beans','cream']);
+  assert.equal(quantity[0]?.share,3/11);
+  assert.equal(revenue[0]?.share,2400/7900);
+  assert.equal(revenue.reduce((sum,row) => sum+row.revenue!,0),r.revenue);
+  assert.equal(menuSales({ ...r,revenue:0,revenueByFlavor:{beans:0,cream:0} },'revenue')[0]?.share,undefined);
+  assert.equal(menuSales({ ...r,revenueByFlavor:undefined },'quantity')[0]?.revenue,undefined);
+  assert.deepEqual(menuSales({ ...r,soldByFlavor:undefined },'quantity'),[]);
+  assert.equal(JSON.stringify(r),snapshot);
+});
+
+test('ART-002.17 growth notices distinguish current MAX from permanent rewards', () => {
+  const base = newGame(character)!;
+  for (const stat of statKeys) {
+    const previous = { ...base, currentStats: { ...defaultStats, [stat]: growthCaps[stat]-1 } };
+    const reached = { ...previous, currentStats: { ...previous.currentStats, [stat]: growthCaps[stat] } };
+    const next = awardInitialLimits(reached, previous.currentStats);
+    assert.deepEqual(statChanges(previous, next), [{
+      stat, before: 19, after: 20, max: true, oldLimit: 10, limit: 11,
+    }]);
+    assert.deepEqual(statChanges(next, next), []);
+    const capped = { ...previous, initialLimits: { ...defaultInitialLimits, [stat]: 20 } };
+    const repeat = awardInitialLimits({ ...capped, currentStats: reached.currentStats }, capped.currentStats);
+    assert.deepEqual(statChanges(capped, repeat), [{
+      stat, before: 19, after: 20, max: true, oldLimit: 20, limit: 20,
+    }]);
+  }
+});
+
+test('ART-002.17.1 normal settlements and training preserve the growth breakdown across saves', () => {
+  const { develop } = require('../src/engine/selfDevelopment') as typeof import('../src/engine/selfDevelopment');
+  let save = newGame(character, { ...defaultInitialLimits, luck: 12, capital: 20 })!;
+  function verify(state: Save) {
+    for (const stat of statKeys) {
+      const initial = state.career!.initialStats[stat];
+      const natural = state.growthCounts![stat];
+      const trained = state.development!.records.reduce((sum, r) =>
+        sum + (r.stat === stat ? r.after - r.before : 0), 0);
+      assert.equal(state.currentStats[stat], initial + natural + trained);
+      assert.equal(state.currentStats[stat] - initial, natural + trained);
+    }
+    const restored = decodeGame(encodeGame(state, {})).save!;
+    assert.deepEqual(restored.currentStats, state.currentStats);
+    assert.deepEqual(restored.growthCounts, state.growthCounts);
+    assert.deepEqual(restored.development!.records, state.development!.records);
+    assert.deepEqual(restored.career!.initialStats, state.career!.initialStats);
+    return restored;
+  }
+  for (let i = 0; i < 14; i++) {
+    const shift = startShift(save);
+    shift.elapsed = shift.duration;
+    shift.cash += 6000;
+    Object.assign(shift.stats, { buyers: 1, revenue: 6000, satisfactionTotal: 65 });
+    save = verify(nextDay(settle(save, shift, undefined, 0, () => 0), () => 0));
+  }
+  assert.equal(save.currentStats.stamina, 19);
+  assert.equal(save.growthCounts!.stamina, 14);
+  const shift = startShift(save);
+  shift.elapsed = shift.duration;
+  shift.cash += 6000;
+  Object.assign(shift.stats, { buyers: 1, revenue: 6000, satisfactionTotal: 65 });
+  const naturalMax = verify(settle(save, shift, undefined, 0, () => 0));
+  assert.equal(naturalMax.growthCounts!.stamina, 15);
+  assert.equal(naturalMax.development!.records.length, 0);
+  assert.equal(allocationDisplay(naturalMax, 'stamina').from, 10);
+  assert.equal(allocationDisplay(naturalMax, 'stamina').to, 11);
+  const max = verify(develop(save, 'stamina'));
+  assert.equal(max.currentStats.stamina, 20);
+  assert.equal(max.development!.records.length, 1);
+  assert.equal(max.initialLimitBeforeAward?.stamina, 10);
+  assert.equal(max.initialLimits!.stamina, 11);
+  assert.equal(develop(max, 'stamina'), max);
+  const raised = allocationDisplay(max, 'stamina');
+  assert.deepEqual([raised.badge, raised.from, raised.to], ['이번 회차 달성', 10, 11]);
+  const legacy = verify({ ...max, initialLimitBeforeAward: undefined });
+  assert.equal(allocationDisplay(legacy, 'stamina').from, undefined);
+  assert.equal(allocationDisplay(legacy, 'stamina').label, '현재 배분 상한 유지');
+  const fresh = verify(newGame(character, max.initialLimits)!);
+  assert.equal(fresh.currentStats.stamina, 5);
+  assert.equal(fresh.initialLimits!.stamina, 11);
+  const planned = allocationDisplay(fresh, 'stamina');
+  assert.deepEqual([planned.badge, planned.from, planned.to], ['이전 회차 달성', 11, 12]);
+  assert.equal(allocationDisplay(fresh, 'looks').badge, '미달성');
+  assert.equal(allocationDisplay(fresh, 'capital').badge, '최대 상한 달성');
+  assert.equal(allocationDisplay(fresh, 'capital').from, undefined);
+  assert.equal(allocationDisplay(verify({ ...fresh, initialLimitAwards: undefined }), 'luck').badge, '상한 확장');
+});
+
+test('ART-002.17.1 detail effects retain engine precision and preview units', () => {
+  const save = newGame({ ...character, stats: { looks: 8, capital: 5, luck: 7, cooking: 4, stamina: 3, personality: 3 } })!;
+  const raw = encodeGame(save, {});
+  assert.deepEqual(detailMetrics(save, 'looks')[0], { label: '신규 손님 유입률', value: '+11.8%' });
+  assert.deepEqual(detailMetrics(save, 'luck')[0], detailMetrics(save, 'looks')[0]);
+  assert.deepEqual(detailMetrics(save, 'luck')[1], { label: '긍정 이벤트 가중치', value: '+5%' });
+  assert.equal(abilityMetrics(save, 'luck')[1]!.value, '1.05배');
+  assert.equal(detailSeconds(5975), '약 6초');
+  assert.equal(detailSeconds(1200), '1.2초');
+  assert.equal(percentChange(1), '0%');
+  assert.equal(percentChange(0.95), '-5%');
+  assert.equal(encodeGame(save, {}), raw);
+});
+
+test('ART-002.17.1 displayed stamina and profit bands agree with settlement boundaries', () => {
+  const save = makeSave();
+  const day = settle(save, startShift(save)).history[0]!;
+  for (const [stat, bands, samples] of [
+    ['stamina', staminaBands, [9.99, 10, 11.99, 12, 13.99, 14]],
+    ['capital', capitalBands, [4999, 5000, 14999, 15000, 29999, 30000]],
+  ] as const) {
+    for (const n of samples) {
+      const tier = bands.findIndex(row => n >= row.min);
+      const factors = growthFactors({ ...day, buyers: 1, profit: n, energy: { ...day.energy!, status: '정상 마감', hours: n } }, false);
+      assert.equal([1.5, 1, 0.5, 0][tier], factors[stat]);
+    }
+  }
+  assert.equal(staminaBands[1]!.label, '12시간 이상 14시간 미만');
+  assert.equal(capitalBands[2]!.label, '5,000원 이상 15,000원 미만');
+});
+
+test('ART-002.18 activity preview, priority, last chance and paid MAX match committed records', () => {
+  const { activityEffects, activityPreview, activityResult, chanceProgress } =
+    require('../src/features/developmentDisplay') as typeof import('../src/features/developmentDisplay');
+  const { syncDevelopment, develop } = require('../src/engine/selfDevelopment') as typeof import('../src/engine/selfDevelopment');
+  const { activities } = require('../src/config/selfDevelopment') as typeof import('../src/config/selfDevelopment');
+  const base = syncDevelopment({ ...newGame(character)!, day: 26, survivedDays: 25, cash: 100000 });
+  assert.deepEqual(chanceProgress(base), { complete: false, count: 1, filled: 11, days: 3 });
+  const poor = { ...base, cash: 7000 };
+  assert.equal(activityPreview(poor, 'cooking').missing, 8000);
+  const empty = { ...poor, development: { ...poor.development!, available: 0 } };
+  assert.equal(activityPreview(empty, 'cooking').missing, 0);
+  assert.equal(activityPreview(empty, 'cooking').issue, '자기계발 기회 부족');
+  assert.equal(activityPreview({ ...empty, currentStats: growthCaps }, 'capital').done, true);
+  for (const stat of statKeys) {
+    for (const level of [5, 19]) for (const limit of [10, 20]) {
+      const before = { ...base, currentStats: { ...defaultStats, [stat]: level },
+        initialLimits: { ...defaultInitialLimits, [stat]: limit } };
+      const snapshot = JSON.stringify(before);
+      const preview = activityPreview(before,stat);
+      const effects = activityEffects(before,stat,level,preview.after);
+      assert.equal(JSON.stringify(before),snapshot);
+      assert.ok(effects.every(e => e.before !== e.after));
+      assert.equal(preview.ready,level===19);
+      assert.equal(!!preview.reward,level===19 && limit===10);
+      const after = develop(before,stat);
+      const changes = statChanges(before,after);
+      assert.equal(changes.length,1);
+      const change = changes[0]!;
+      assert.equal(change.max,preview.ready);
+      assert.equal(change.limit>change.oldLimit,!!preview.reward);
+      assert.equal(after.cash,before.cash+activities[stat].cash);
+      assert.equal(chanceProgress(after).count,0);
+      assert.equal(develop(after,stat),after);
+      const result = activityResult(after,change);
+      assert.deepEqual(result.effect,effects[0]);
+      assert.equal(result.paid,Math.max(0,activities[stat].cash));
+      assert.equal(activityResult({...after,development:undefined},change).paid,0);
+    }
+  }
+});
+
+test('ART-002.19: browsing preserves both unread groups and a direct read only affects one occurrence', () => {
+  const previous = drawEvent({ ...makeSave(), day: 58 }, 0.65).news![0]!;
+  const past = { ...previous, event: { ...previous.event, remaining: 0 } };
+  const save = drawEvent({ ...makeSave(), day: 61, news: [past] }, 0.65);
+  const before = JSON.stringify(save);
+  const box = inbox(save);
+  assert.equal(box.unread, 2);
+  assert.equal(occurrence(box.past[0]!, save.day), '1년 차 58일 발생 · 종료');
+  assert.equal(tone(past), 'past');
+  assert.equal(shortcut(save, past.id), undefined);
+  assert.deepEqual(shortcut(save, box.active[0]!.id), { ingredient: 'batter' });
+  assert.equal(JSON.stringify(save), before);
+  const seen = decodeGame(encodeGame(readNews(save, past.id), {})).save!;
+  assert.equal(inbox(seen).unread, 1);
+  assert.equal(inbox(seen).active[0]!.read, false);
+  assert.equal(inbox(seen).past[0]!.read, true);
+});
+
+test('ART-002.19: shortcuts validate live targets, ownership and expiry without editing orders or menus', () => {
+  const trend = drawEvent(makeSave(), 0.15);
+  const post = trend.news![0]!;
+  assert.deepEqual(shortcut(trend, post.id), { flavor: 'beans' });
+  assert.equal(shortcut({ ...trend, event: undefined }, post.id), undefined);
+  assert.equal(shortcut({ ...trend, day: post.end + 1 }, post.id), undefined);
+  const locked = restoreNews({ ...makeSave(), event: { kind: 'trend', flavor: 'dubai', remaining: 3 } });
+  assert.equal(shortcut(locked, locked.news![0]!.id), undefined);
+  const sale = drawEvent(makeSave(), 0.65);
+  const id = sale.news![0]!.id;
+  assert.equal(shortcut({ ...sale, event: { kind: 'sale', remaining: 1, ingredient: 'beans' } }, id), undefined);
+  for (const chance of [0,0.3,0.45,0.55,0.8,0.99]) {
+    const other = drawEvent(makeSave(), chance);
+    assert.equal(shortcut(other, other.news![0]!.id), undefined);
+  }
+  assert.equal(postText({ ...post, effect: { weight: 2.25 } }).value, '×2.25');
+  assert.equal(postText({ ...sale.news![0]!, effect: { price: -13 } }).value, '-13%');
+});
+
+test('ART-002.19F: visible food stays centered on the tray across banner sizes', () => {
+  const near = (value: number, expected: number) => assert.ok(Math.abs(value - expected) < 1e-6);
+  for (const [width, height] of [[410,92], [296,62], [410,104], [296,78], [240,100]] as const) {
+    for (const bounds of Object.values(silhouettes)) {
+      const [w,h,x,y,inkW,inkH] = bounds;
+      const { image, shadow } = flavorLayout(width, height, bounds);
+      const scale = image.width / w;
+      near(image.height / h, scale);
+      near(image.left + (x + inkW / 2) * scale, width / 2);
+      near(image.top + (y + inkH) * scale, height * 0.92);
+      assert.ok(image.top + y * scale >= 0);
+      assert.ok(inkW * scale <= width * 0.46 + 1e-6);
+      assert.ok(inkH * scale <= height * 0.89 + 1e-6);
+      near(shadow.center, width / 2);
+      near(shadow.y, height * 0.92 - 2);
+      near(shadow.width, inkW * scale * 0.75);
+      near(shadow.height, inkH * scale * 0.1);
+    }
+  }
+  near(flavorLayout(296,62,silhouettes.flowerCream).image.height, 62 * 0.89);
+  near(flavorLayout(296,62,[500,100,0,0,500,100]).image.width, 296 * 0.46);
+});
+
+test('ART-002.19: trend cards omit duplicate names and completed promotion copy uses past tense', () => {
+  const trend = restoreNews({ ...makeSave(), event: { kind: 'trend', flavor: 'dubai', remaining: 3 } });
+  const post = { ...trend.news![0]!, effect: { weight: 2.25 } };
+  for (const remaining of [3, 0]) {
+    const item = { ...post, event: { ...post.event, remaining } };
+    const text = postText(item);
+    assert.equal(text.label, '두바이 초콜릿 붕어빵 주문 선호도');
+    for (const small of [false, true]) assert.equal(cardEffect(item, small, text), '주문 선호도 ×2.25');
+  }
+  const earned = restoreNews({ ...makeSave(), day: 4, event: { kind: 'influencer', reward: true, remaining: 1 } }).news![0]!;
+  assert.match(postText(earned).description, /늘었어요/);
+  const ended = { ...earned, event: { ...earned.event, remaining: 0 } };
+  assert.equal(postText(ended).description, '인플루언서가 우리 가게를 소개해서\n많은 손님이 찾아왔어요!');
+  assert.equal(postText(earned).value, postText(ended).value);
+  assert.equal(tone(ended), 'past');
+});
+
+test('forecast colors and gauge limits are independent of profit and pack rounding', () => {
+  assert.deepEqual([-500, 0, 4700].map(forecastTone), ['loss', 'neutral', 'profit']);
+  assert.equal(gaugeRatio(-4, 100), 0);
+  assert.equal(gaugeRatio(1, 0), 0);
+  assert.equal(gaugeRatio(110, 100), 1);
+  assert.equal(gaugeRatio(38, 39), 38 / 39);
+  assert.equal(gaugeRatio(21, 39), 21 / 39);
+});
+
+test('forecast keeps ingredient IDs and recalculates missing lots after checkout', () => {
+  const save = newGame(character)!;
+  const f = forecastShift(save);
+  const lot = balance.fish.purchaseLot;
+  save.ingredients = { batter: 0, beans: 0, cream: 0 };
+  f.demandByFlavor = { beans: lot, cream: 1 };
+  assert.deepEqual(forecastShortages(save, f), [
+    { id: 'batter', bags: 2 }, { id: 'beans', bags: 1 }, { id: 'cream', bags: 1 },
+  ]);
+  const before = forecastShift(save);
+  const bought = buyIngredients(save, 'batter');
+  assert.equal(forecastShortages(bought, f)[0]?.bags, 1);
+  const stocked = buyIngredients(buyIngredients(bought, 'beans'), 'cream');
+  const after = forecastShift(stocked);
+  assert.ok(stocked.cash < save.cash);
+  assert.ok(after.sold > before.sold);
+  assert.ok(after.revenue > before.revenue);
+  assert.ok(forecastShortages(stocked, after).length < forecastShortages(save, before).length);
+});
+
+test('forecast controls stay fully tappable on small, standard and tablet canvases', () => {
+  for (const [width,height] of [[568,320],[844,390],[1024,768]] as const) {
+    const scale = Math.min(width/2532,height/1170);
+    for (const kind of ['close','order','confirm'] as const) {
+      const { target: [x,y,w,h], image: [dx,dy,iw,ih] } = actionBounds(kind,scale);
+      assert.ok(w >= 44 && h >= 44);
+      assert.ok(x >= 0 && y >= 0 && x+w <= 2532*scale+.001 && y+h <= 1170*scale+.001);
+      assert.ok(dx >= 0 && dy >= 0 && dx+iw <= w+.001 && dy+ih <= h+.001);
+    }
+  }
+});
+
+test('설정 8개 터치 영역은 안전 영역 안에서 최소 44pt를 확보하고 겹치지 않는다', () => {
+  for (const [w, h] of [[844,390], [568,320], [750,369], [448,299], [1024,768]] as const) {
+    const { targets } = settingsLayout(w, h, w === 750 ? { width: 844, height: 390 } : undefined);
+    const boxes = Object.values(targets);
+    assert.equal(boxes.length, 8);
+    boxes.forEach((a, i) => {
+      assert.ok(a.width >= 44 && a.height >= 44);
+      assert.ok(a.left >= 0 && a.top >= 0 && a.left + a.width <= w && a.top + a.height <= h);
+      for (const b of boxes.slice(i + 1)) {
+        assert.ok(a.left + a.width <= b.left + 1e-6 || b.left + b.width <= a.left + 1e-6 ||
+          a.top + a.height <= b.top + 1e-6 || b.top + b.height <= a.top + 1e-6);
+      }
+    });
+  }
+});
+
+test('음량 트랙 탭과 손잡이 드래그는 양 끝 여백을 제외하고 잡은 위치를 보존한다', () => {
+  for (const w of [844, 568]) {
+    const { targets } = settingsLayout(w, 390);
+    for (const { width } of [targets.bgm, targets.sfx]) {
+      for (const value of [0, 37, 100]) {
+        const { center, radius, grab } = sliderGeometry(width, value);
+        assert.ok(center >= radius && center + radius <= width + 1e-6);
+        const offset = radius * 0.75;
+        const drag = grab(center + offset);
+        assert.equal(drag(center + offset), value);
+        assert.equal(drag(width / 2 + offset), 50);
+        assert.equal(drag(-width), 0);
+        assert.equal(drag(2 * width), 100);
+        assert.equal(grab(width / 2)(width / 2), 50);
+        assert.equal(grab(radius)(radius), 0);
+        assert.equal(grab(width - radius)(width - radius), 100);
+      }
+    }
+  }
+});
+
+test('annual records rank sold recipes across foods, keeping ties and distinguishing missing sales', () => {
+  const save = makeSave();
+  const display = () => annualDisplay(save, 1, report(save, 1));
+  assert.equal(display().absent, false);
+  assert.equal(display().cost, undefined);
+  save.day = 2;
+  assert.equal(display().absent, true);
+  const row = {day: 1, sold: 0, visits: 0, revenue: 0, profit: 0, ingredientCost: 0,
+    expiredIngredientCost: 0, expenses: {total: 0}} as Result;
+  save.history = [row];
+  assert.deepEqual(display(), {absent:false, partial:false, top:[], cost:0});
+  row.sold = 1;
+  assert.equal(display().top, undefined);
+  assert.equal(display().partial, true);
+  row.soldByFlavor = {beans: 0, cream: 0, dubai: 1};
+  assert.deepEqual(display().top?.map(p => p.id), ['dubai']);
+  row.sold = 4;
+  row.soldByFlavor.corn = 3;
+  assert.deepEqual(display().top?.map(p => p.id), ['corn', 'dubai']);
+  row.sold = 10;
+  row.soldByFlavor.beans = row.soldByFlavor.cream = 3;
+  assert.deepEqual(display().top?.map(p => p.id), ['beans', 'cream', 'corn']);
+  row.sold++;
+  assert.equal(display().top, undefined);
+  row.ingredientCost = 200;
+  row.expiredIngredientCost = 30;
+  row.expenses!.total = 50;
+  assert.equal(display().cost, 280);
+  row.expenses = undefined;
+  assert.equal(display().cost, undefined);
+});
+
+test('연차 기록은 마감 전과 유실된 연도, 비용 누락 시 순이익 0과 미기록을 구분한다', () => {
+  const save = {...makeSave(), year: 2, day: 61};
+  const current = report(save, 2);
+  assert.equal(current.days, 0);
+  assert.equal(annualDisplay(save, 2, current).absent, false);
+  assert.equal(annualDisplay(save, 1, report(save, 1)).absent, true);
+
+  save.day++;
+  const row = {day: 61, sold: 0, visits: 0, revenue: 0, ingredientCost: 0};
+  for (const profit of [0, undefined]) {
+    save.history = [{...row, profit} as Result];
+    const summary = report(save, 2);
+    const display = annualDisplay(save, 2, summary);
+    assert.equal(display.cost, undefined);
+    assert.equal(display.partial, true);
+    assert.equal(summary.profit, profit);
+  }
+});
+
+test('ART-002.25 compact counter keeps three visible shelf rows and independent wells', () => {
+  const layout = serviceLayout(568,320);
+  assert.deepEqual([layout.hud,layout.top,layout.lower,layout.side,layout.gap,layout.center,layout.shelf],
+    [30,136,184,114,6,328,114]);
+  assert.equal((layout.center-10)/6,53);
+  assert.equal((layout.center-8)/5-4,60);
+  assert.equal((layout.lower-44-12)/2-4,60);
+  for (let count=1;count<=8;count++) {
+    const {columns,rows,cell,step} = shelfLayout(layout,count);
+    assert.equal(columns,count<=2?1:2);
+    assert.equal(rows,count<=4?2:3);
+    assert.ok(cell>=51 && step-3>=50);
+    if(count>6) assert.equal(step,53);
+  }
+});
+
+test('ART-002.25 mixed selection checks product stock and rejects stale or cancelled gestures', () => {
+  const shift = startShift(makeSave());
+  const order: Shift['customers'][number] = {id:15,type:'student',quantity:3,arrival:0,deadline:5000,
+    returning:false,satisfaction:100,name:'검수',items:{beans:2,cream:0,flowerBeans:1}};
+  shift.customers=[order];
+  shift.food={beans:[90],cream:[],flowerBeans:[85,88]};
+  const pressed = saleTarget(order,'beans');
+  assert.deepEqual(stockFor(shift,order,'beans'),{count:1,need:2,missing:1});
+  assert.deepEqual(stockFor(shift,order,'flowerBeans'),{count:2,need:1,missing:0});
+  assert.equal(canSell(shift,order,'beans',pressed),false);
+  shift.food.beans.push(90);
+  assert.equal(canSell(shift,order,'beans',pressed),true);
+  assert.equal(canSell(shift,order,'beans',undefined),false);
+  assert.equal(canSell(shift,order,'flowerBeans',pressed),false);
+  assert.equal(canSell({...shift,elapsed:5000},order,'beans',pressed),false);
+  assert.equal(canSell({...shift,customers:[{...order,id:16}]},order,'beans',pressed),false);
+  assert.equal(canSell({...shift,customers:[{...order,items:{beans:1,cream:0}}]},order,'beans',pressed),false);
+});
+
+test('ART-002.25 manual collection and shelf payment apply once', () => {
+  const save=makeSave();
+  const shift=cook(save,startShift(save,random),2);
+  assert.equal(shift.food.beans.length,2);
+  const order: Shift['customers'][number]={id:31,type:'office',quantity:2,arrival:shift.elapsed,deadline:shift.elapsed+5000,
+    returning:false,satisfaction:100,name:'검수',items:{beans:2,cream:0}};
+  shift.customers=[order];
+  const pressed=saleTarget(order,'beans');
+  assert.ok(canSell(shift,order,'beans',pressed));
+  const sold=sell(save,shift,order.id);
+  assert.equal(sold.food.beans.length,0);
+  assert.equal(sold.stats.revenue-shift.stats.revenue,orderPrice(save.schedule,order));
+  assert.equal(canSell(sold,order,'beans',pressed),false);
+  assert.equal(sell(save,sold,order.id),sold);
+});
+
+test('ART-002.25I-1 order tap sells immediately, selects a shortage and discards a stale gesture', () => {
+  const save = makeSave();
+  const shift = startShift(save);
+  const order: Shift['customers'][number] = { id: 41, type: 'student', quantity: 2, arrival: 0, deadline: 5000,
+    returning: false, satisfaction: 100, name: '검수', items: { beans: 2, cream: 0 } };
+  const next = { ...order, id: 42 };
+  shift.customers = [order, next];
+  shift.food.beans = [95];
+  const touch = saleTarget(order, 'beans');
+  assert.equal(orderAction(shift, order, 'beans', touch), 'select');
+  shift.food.beans.push(95, 95, 95);
+  assert.equal(orderAction(shift, order, 'beans', movedBeyondTap(6, 7) ? undefined : touch), 'discard');
+  assert.equal(orderAction(shift, order, 'beans', touch), 'sell');
+  const paid = sell(save, shift, order.id);
+  assert.equal(paid.food.beans.length, 2);
+  assert.equal(paid.stats.revenue, orderPrice(save.schedule, order));
+  assert.equal(orderAction(paid, next, 'beans', touch), 'discard');
+  assert.equal(orderAction(paid, order, 'beans', touch), 'discard');
+  assert.equal(orderAction({ ...shift, elapsed: 5000 }, order, 'beans', touch), 'discard');
+  assert.equal(orderAction(shift, order, 'cream', touch), 'discard');
+});
+
+import { drawerGrid, drawerHit } from '../src/features/serviceLayout';
+import { roastTiming, ingredientOrderCost, packageKg } from '../src/engine/game';
+import { recipeMaterials } from '../src/config/progression';
+
+function roastStart() {
+  const base = newGame(character)!;
+  const food = checkFoodProgress({ ...base, foodProgress: undefined, survivedDays: 60, totalSold: 1000 });
+  return newGame(character, undefined, 'roastedSweetPotato', food.foodProgress)!;
+}
+
+test('DEV-021 survival, legacy restoration, starter, normal/ad installation and new run', () => {
+  const base = { ...newGame(character)!, day: 60, survivedDays: 59, cash: 300000 };
+  assert.equal(newGame(character, undefined, 'roastedSweetPotato', base.foodProgress), null);
+  const failed = settle({ ...base, cash: 0 }, startShift({ ...base, cash: 0 }));
+  assert.equal(canSelectFood('roastedSweetPotato', failed.foodProgress), false);
+  const closed = settle(base, startShift(base));
+  const legacy = decodeGame(encodeGame({ ...closed, foodProgress: undefined }, {})).save!;
+  for (const save of [closed, legacy]) {
+    const start = newGame(character, undefined, 'roastedSweetPotato', save.foodProgress)!;
+    assert.equal(start.cash, startingCapital(5) - 118000);
+    assert.deepEqual(start.ingredients, { beans: 0, batter: 0, cream: 0, roastChestnut: 24 });
+    assert.deepEqual(start.recipes?.active, ['roastChestnut','roastPumpkin']);
+    assert.equal(startShift(start).slots.length, 4);
+    assert.ok(forecastShift(start).sold > 0);
+  }
+  const prep = { ...nextYear(closed), stallLevel: 3 as const };
+  const p = { target: 'equipment' as const, quote: equipmentQuote(prep,'sweet_potato_roaster') };
+  for (const answer of ['failed','declined'] as const) assert.equal(purchase(prep,p,answer),prep);
+  assert.equal(prep.cash-purchase(prep,p,'normal').cash,100000);
+  const bought = purchase(prep,p,'completed');
+  assert.equal(bought.cash,prep.cash-80000);
+  assert.equal(purchase(bought,p,'completed'),bought);
+  const second = installGrill(bought,equipmentQuote(bought,p.quote.type));
+  assert.deepEqual(second.recipes?.pending?.map(e => e.id),['roastChestnut','roastPumpkin']);
+  assert.equal(dailyExpenses(second).upkeep,dailyExpenses(prep).upkeep);
+  assert.equal(installGrill(second,equipmentQuote(second,p.quote.type)),second);
+});
+
+test('DEV-021 pack price, kg, use-by, supply and shared cheese without granting fish', () => {
+  const start = { ...roastStart(), cash: 400000 };
+  assert.equal(buyIngredients(start,'cheese'),start);
+  const bought = purchaseRecipe(purchaseRecipe(start,'roastHoney'),'roastPurple');
+  assert.equal(start.cash-bought.cash,75000);
+  const all = productRecipes('roastedSweetPotato');
+  const save = { ...bought, recipes: { ...recipeState(bought), unlocked: all } };
+  const prices = [7500,8500,10000,9500,10000,20000,5000,22500];
+  const keys = ['roastChestnut','roastPumpkin','roastHoney','roastPurple','roastButter','cheese','roastBrulee','roastIce'] as const;
+  keys.forEach((id,i) => {
+    const next = buyIngredients(save,id);
+    assert.equal(ingredientOrderCost(save,{ [id]: 1 }),prices[i]);
+    assert.equal(save.cash-next.cash,prices[i]);
+    assert.equal((next.ingredients[id] ?? 0)-(save.ingredients[id] ?? 0),i<4 ? 10 : 50);
+    assert.equal(packageKg(id),[2,2,2,2,1,1,.5,2][i]);
+    assert.equal(next.ingredientLots?.[id]?.at(-1)?.usableThrough,[7,7,7,7,7,4,14,4][i]);
+    assert.ok(!next.recipes?.unlocked.includes('cheese'));
+  });
+  assert.equal(storage(start).used,4.8);
+  const shift = startShift(start);
+  const supply = crisisReward(start,shift,'supply','roastPumpkin','completed')!;
+  assert.equal(supply.shift?.ingredients.roastPumpkin,10);
+  assert.equal(supply.shift?.ingredientLots.roastPumpkin?.[0]?.value,0);
+});
+
+test('DEV-021 compact hit plane, half-open edges and independent drawer capacities', () => {
+  const layout = serviceLayout(568,320), grid = drawerGrid(layout,44);
+  assert.equal(layout.top,136);
+  assert.equal(grid.width,144);
+  assert.equal(grid.row,50);
+  assert.equal((grid.left + layout.side + layout.gap)*3,414);
+  assert.equal((grid.top+44)*3,199);
+  assert.deepEqual(drawerHit(grid,100,49.99),{ index:0,button:true });
+  assert.deepEqual(drawerHit(grid,99.99,50),{ index:2,button:false });
+  assert.equal(drawerHit(grid,145,50),undefined);
+  assert.equal(drawerHit(grid,147,50)?.index,3);
+  assert.equal(drawerHit(grid,147,49.99)?.index,1);
+  assert.equal(drawerHit(grid,0,100),undefined);
+  const save = roastStart();
+  let shift = startShift(save);
+  assert.equal(operateSlot(save,shift,1,'roast'),shift);
+  for (let j=0;j<3;j++) for (const index of [1,2,0,3]) {
+    const old = shift.slots[index]!;
+    shift = operateSlot(save,shift,old,'roastChestnut');
+    assert.equal(operateSlot(save,shift,old,'roastChestnut'),shift);
+  }
+  assert.equal(shift.ingredients.roastChestnut,12);
+  for (let index=0;index<4;index++) {
+    assert.equal(operateSlot(save,shift,index,'roastChestnut'),shift);
+    shift = operateSlot(save,shift,index,'roast');
+    assert.equal(operateSlot(save,shift,index,'roast'),shift);
+    assert.equal(operateSlot(save,shift,index,'roastChestnut'),shift);
+  }
+  assert.equal(settle(save,shift).history[0]?.wasteBreakdown?.unfinished,12);
+});
+
+test('DEV-021 exact heat boundaries, partial restore and refund only for remnants', () => {
+  const save = { ...roastStart(), equippedTitle: 'failure' as const };
+  assert.deepEqual(roastTiming(5),{ready:28000,ideal:32800,burn:38800});
+  assert.deepEqual(roastTiming(20),{ready:20500,ideal:28300,burn:34300});
+  let shift = startShift(save);
+  for (let i=0;i<3;i++) shift = operateSlot(save,shift,0,'roastChestnut');
+  shift = operateSlot(save,shift,0,'roast');
+  const early = { ...shift, elapsed:27999 };
+  assert.equal(operateSlot(save,early,0,'collect'),early);
+  const take = (elapsed: number) => operateSlot(save,{...shift,elapsed},0,'collect');
+  assert.deepEqual(take(28000).food.roastChestnut,[90]);
+  assert.deepEqual(take(32800).food.roastChestnut,[90]);
+  assert.deepEqual(take(33300).food.roastChestnut,[84]);
+  assert.equal(take(33800).stats.poorQuality,1);
+  assert.equal(slotStatus(shift.slots[0]!,38799,5),'ready');
+  assert.equal(slotStatus(shift.slots[0]!,38800,5),'burnt');
+  const restored = decodeGame(encodeGame(save,{},take(28000))).shift!;
+  const late = { ...restored,elapsed:38800 };
+  const cleared = operateSlot(save,late,0,'discard');
+  assert.equal(operateSlot(save,cleared,0,'discard'),cleared);
+  for (const current of [late,cleared]) {
+    const closed = settle(save,current), day = closed.history[0]!;
+    assert.deepEqual(day.wasteBreakdown,{ burnt:2,poorQuality:0,unfinished:0,unsold:1 });
+    assert.equal(day.ingredientCost,1950);
+    assert.equal(day.cashFlow?.failureRefund,300);
+    assert.equal(closed.career?.failures,0);
+    assert.equal(closed.recipes?.metrics.roastChestnut?.failed,2);
+    assert.equal(settle(closed,current),closed);
+  }
+});
+
+test('DEV-021 mixed raw varieties, topping consumed once only on successful collection', () => {
+  const start = roastStart();
+  const save = { ...start, ingredients: { ...start.ingredients, sweetPotato:5, cheese:1, roastPumpkin:2 },
+    recipes: { ...recipeState(start), active:['roastCheese','roastPumpkin'] as Flavor[],
+      unlocked:[...recipeState(start).unlocked,'roastCheese' as const] } };
+  assert.deepEqual(recipeMaterials('roastIce'),{roastHoney:1,roastIce:1});
+  let shift = operateSlot(save,startShift(save),0,'roastCheese');
+  assert.equal(shift.ingredients.cheese,1);
+  assert.equal(operateSlot(save,shift,0,'roastCheese'),shift);
+  shift = operateSlot(save,operateSlot(save,shift,0,'roastPumpkin'),0,'roast');
+  const ready = { ...shift,elapsed:28000 };
+  const missing = { ...ready,ingredients:{...ready.ingredients,cheese:0} };
+  assert.equal(operateSlot(save,missing,0,'collect'),missing);
+  const first = operateSlot(save,ready,0,'collect');
+  assert.equal(operateSlot(save,first,ready.slots[0]!,'collect'),first);
+  const second = operateSlot(save,decodeGame(encodeGame(save,{},first)).shift!,0,'collect');
+  assert.equal(second.ingredients.cheese,0);
+  assert.equal(second.ingredients.sweetPotato,5);
+  assert.equal(second.food.roastChestnut,undefined);
+  assert.deepEqual(second.food.roastCheese,[90]);
+  assert.deepEqual(second.food.roastPumpkin,[90]);
+  assert.equal(second.stats.ingredientCost,2000);
+  assert.equal(operateSlot(save,{...shift,elapsed:38800},0,'discard').ingredients.cheese,1);
+});
+
+function threeFoods() {
+  const base = { ...newGame(character)!, foodProgress:roastStart().foodProgress, stallLevel: 5 as const, cash:500000 };
+  const flower = installGrill(base,equipmentQuote(base,'gukhwappang_grill'));
+  const all = installGrill(flower,equipmentQuote(flower,'sweet_potato_roaster'));
+  return buyIngredientOrder(selectRecipes(all,['beans','flowerBeans','roastChestnut']),{ roastChestnut:1,flowerBatter:1 });
+}
+
+test('DEV-021 normalized food shares, size boundaries, one mixed payment and annual ledger', () => {
+  const save = threeFoods();
+  const shift = startShift(save);
+  for (const type of ['student','resident','office'] as const) {
+    const rules = balance.roastOrders[type];
+    const offers = shift.orderOffersByType[type][0]!;
+    assert.deepEqual(offers.map(o => Math.round(o.chance*100)),[rules.fish,rules.gukhwappang,rules.roastedSweetPotato]);
+    for (const roll of [.01,.35,.56,.75,.92,.999]) {
+      const draws = [0,roll,.99,.5];
+      const next = tick(save,{...shift,arrivals:[1],returnVisits:{1:type}},2,()=>draws.shift()!);
+      const order = next.customers[0]!;
+      assert.equal(order.quantity,roll<rules.chances[0] ? 1 : roll<rules.chances[0]+rules.chances[1] ? 2 : 3);
+      if (order.quantity>1) assert.equal(order.items.roastChestnut,1);
+    }
+  }
+  const two = selectRecipes(save,['beans','roastChestnut']);
+  const draws = [0,.7,.99];
+  const next = tick(two,{...startShift(two),arrivals:[1],returnVisits:{1:'student'}},2,()=>draws.shift()!);
+  const order = next.customers[0]!;
+  assert.deepEqual(order.items,{beans:1,cream:0,roastChestnut:1});
+  const token = saleTarget(order,'beans');
+  assert.equal(orderAction(next,order,'beans',token),'select');
+  const ready = { ...next,food:{beans:[90],cream:[],roastChestnut:[90]} };
+  assert.equal(orderAction(ready,order,'beans',token),'sell');
+  assert.equal(orderAction(ready,order,'roastChestnut',token),'discard');
+  const paid = sell(two,ready,order.id);
+  assert.equal(paid.stats.revenue,2200);
+  assert.deepEqual(paid.food,{beans:[],cream:[],roastChestnut:[]});
+  assert.equal(sell(two,paid,order.id),paid);
+  const closed = settle(two,paid);
+  assert.equal(closed.foodProgress?.achievements.fishSold,1001);
+  assert.equal(report(closed,1).products.find(p=>p.id==='roastChestnut')?.revenue,1500);
+});
+
+test('DEV-021 run-local mastery and final hidden checks after all closing waste', () => {
+  const save = threeFoods(), state = recipeState(save);
+  state.unlocked.push('roastHoney','roastPurple');
+  for (const id of ['roastPumpkin','roastChestnut','roastHoney'] as const)
+    state.metrics[id] = { ...defaultMetrics(),sold:100 };
+  state.metrics.roastPurple = { ...defaultMetrics(),sold:199 };
+  assert.deepEqual(pendingMastery(save),['roastButter','roastCheese']);
+  state.metrics.roastPurple.sold++;
+  assert.deepEqual(pendingMastery(save),['roastButter','roastCheese','roastBrulee']);
+  const shift = startShift(save);
+  shift.stats.sold = 40;
+  shift.stats.soldByFlavor = { beans:20,cream:0,roastChestnut:20 };
+  shift.food.roastChestnut = [90,90];
+  assert.ok(!pendingMastery(save,shift).includes('roastIce'));
+  const last = operateSlot(save,operateSlot(save,shift,16,'roastChestnut'),16,'roast');
+  for (const elapsed of [28000,38800]) {
+    const closed = settle(save,{...last,elapsed});
+    assert.ok(!closed.recipes?.unlocked.includes('roastIce'));
+  }
+  const closed = settle(save,shift);
+  assert.ok(closed.recipes?.unlocked.includes('roastIce'));
+  const fresh = newGame(character,undefined,'roastedSweetPotato',closed.foodProgress)!;
+  assert.deepEqual(fresh.recipes?.metrics,{});
+  assert.equal(fresh.recipes?.unlocked.length,2);
+});
+
+test('DEV-021 worker demand, automatic collection, handoff, failure and checkpoint', () => {
+  const base = threeFoods();
+  const worker = {equipmentId:'grill-3',menu:'roastChestnut' as const};
+  assert.equal(assignStaff(base,[{...worker,secondMenu:'roastPumpkin'}]),base);
+  const save = assignStaff(base,[worker]);
+  const shift = startShift(save);
+  assert.equal(shift.openingWages,4000);
+  assert.equal(tick(save,{...shift,arrivals:[]},20000).ingredients.roastChestnut,10);
+  const waiting = { ...shift,arrivals:[],customers:[{id:1,type:'student' as const,arrival:0,deadline:60000,
+    name:'학생',quantity:1,items:{beans:0,cream:0,roastChestnut:1},satisfaction:100,returning:false}] };
+  const first = tick(save,waiting,100,()=>.08);
+  assert.equal(first.workers![0]!.launch,16867);
+  assert.equal(first.ingredients.roastChestnut,9);
+  assert.equal(operateSlot(save,first,17,'roastChestnut'),first);
+  const restored = decodeGame(encodeGame(save,{},first)).shift!;
+  const done = tick(save,restored,27900,()=>.08);
+  assert.equal(done.ingredients.roastChestnut,9);
+  assert.deepEqual(done.food.roastChestnut,[90]);
+  assert.equal(done.workers![0]!.made,1);
+  assert.equal(done.stats.revenue,0);
+  assert.equal(done.customers.length,1);
+  const failed = tick(save,waiting,38800,()=>.079);
+  assert.equal(failed.workers![0]!.failed,1);
+  assert.equal(failed.stats.burnt,1);
+  const handoff = tick(save,{...first,workers:first.workers!.map(w=>({...w,endMs:20000}))},27900);
+  assert.equal(handoff.workers![0]!.made,0);
+  assert.deepEqual(operateSlot(save,handoff,16,'collect').food.roastChestnut,[90]);
+});
+
+test('DEV-021 employee topping reservation protects shared stock until collection or failure', () => {
+  const base = threeFoods();
+  base.recipes!.unlocked.push('cheese','roastCheese');
+  const menus = selectRecipes(base,['cheese','roastCheese','roastChestnut']);
+  const worker = {equipmentId:'grill-3',menu:'roastCheese' as const};
+  assert.equal(assignStaff(menus,[{...worker,secondMenu:'roastChestnut'}]),menus);
+  const prep = assignStaff(menus,[worker]);
+  const save = { ...prep, ingredients:{...prep.ingredients,cheese:1},ingredientLots:undefined };
+  const waiting = { ...startShift(save),arrivals:[],customers:[{id:1,type:'resident' as const,arrival:0,deadline:60000,
+    name:'주민',quantity:2,items:{beans:0,cream:0,roastCheese:2},satisfaction:100,returning:false}] };
+  const preheated = tick(save,waiting,17000,()=>.5);
+  assert.equal(preheated.ingredients.cheese,1);
+  assert.equal(preheated.ingredients.roastChestnut,9);
+  const batter = operateSlot(save,preheated,0,'batter');
+  assert.equal(operateSlot(save,batter,0,'cheese'),batter);
+  const done = tick(save,decodeGame(encodeGame(save,{},batter)).shift!,11000);
+  assert.deepEqual(done.food.roastCheese,[90]);
+  assert.equal(done.foodCosts?.roastCheese?.[0],1150);
+  assert.equal(done.ingredients.cheese,0);
+  assert.equal(done.workers?.[0]?.made,1);
+  const failed = tick(save,waiting,38800,()=>0);
+  assert.equal(failed.ingredients.cheese,1);
+  assert.equal(failed.workers?.[0]?.failed,1);
+  const invalid = JSON.parse(encodeGame(save,{},preheated));
+  invalid.shift.slots[16].batch = [];
+  assert.throws(()=>decodeGame(JSON.stringify(invalid)),/Invalid roasting drawer/);
+});
+
+test('DEV-021 no second cash deduction at use or expiry and no automatic bundle benefit', () => {
+  const base = roastStart();
+  const prep = buyIngredients(base,'roastPumpkin');
+  const shift = operateSlot(prep,startShift(prep),0,'roastPumpkin');
+  assert.equal(shift.cash,base.cash-8500);
+  const result = settle(prep,shift);
+  assert.equal(result.history[0]?.ingredientCost,850);
+  assert.equal(result.cash,prep.cash-dailyExpenses(prep).total);
+  const expired = nextDay({ ...result,day:7 });
+  assert.equal(expired.ingredients.roastPumpkin,undefined);
+  assert.equal(expired.expiredIngredients?.cost,24*750+9*850);
+  assert.equal(expired.cash,result.cash);
+  const items = {beans:1,cream:1,roastChestnut:1};
+  assert.equal(orderPrice({...prep.schedule,mixedDiscount:30},{items,bundleOrder:false}),3000);
+  const schedule = {...prep.schedule,bundles:[{...items,pricePercent:90}]};
+  assert.equal(orderPrice(schedule,{items,bundleOrder:true}),2700);
+  assert.equal(orderPrice(schedule,{items,bundleOrder:false}),3000);
+  for (const type of ['student','resident','office'] as const) {
+    const offers = startShift(base).orderOffersByType[type][0]!;
+    const [a,b] = type==='student' ? [30,28] : type==='office' ? [25,28] : [30,30];
+    assert.ok(Math.abs(offers.find(o => o.items.roastChestnut)!.chance-a/(a+b))<1e-10);
+  }
 });

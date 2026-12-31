@@ -1,5 +1,6 @@
 import { flowerRecipes } from './flowerArt';
-import type { RecipeId } from '../config/progression';
+import { roasterArt } from './roasterArt';
+import { isRoast, type RecipeId } from '../config/progression';
 
 type RecipeArtwork = { finished: number; cut: number; filling: number; pack: number };
 
@@ -63,7 +64,7 @@ const art: Partial<Record<RecipeId, RecipeArtwork>> = {
 };
 
 export const recipeArt = (id: RecipeId): RecipeArtwork | undefined =>
-  art[id];
+  isRoast(id) ? { finished: roasterArt.cut, cut: roasterArt.cut, filling: roasterArt.raw, pack: roasterArt.basket } : art[id];
 
 export const recipePackAssets = Object.values(art).map(variant => variant.pack);
 export const recipeCutAssets = Object.values(art).map(variant => variant.cut);

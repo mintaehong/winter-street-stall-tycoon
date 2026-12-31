@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image } from './GameImage';
+import { StyleSheet, Text, View } from 'react-native';
 import { remarkText } from '../engine/ownerRemark';
 import type { Result, Save } from '../types/game';
 import { yesterdayArt as art } from './yesterdayArt';

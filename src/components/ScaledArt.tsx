@@ -1,4 +1,5 @@
-import { Image, View } from 'react-native';
+import { Image } from './GameImage';
+import { View } from 'react-native';
 
 export type Rect = [number, number, number, number];
 
@@ -17,10 +18,10 @@ export function iconBox([x, y, width, height]: Rect, canvas: [number, number], [
   ];
 }
 
-function slices(length: number, sourceLength: number, sourceCap: number, cap: number, overlap: number) {
-  const edge = Math.min(cap, length / 2);
-  const targetEdges = [0, edge, length - edge, length] as const;
-  const sourceEdges = [0, sourceCap, sourceLength - sourceCap, sourceLength] as const;
+function slices(length: number, sourceLength: number, sourceCap: number, cap: number, overlap: number, farSource = sourceCap, farCap = cap) {
+  const fit = Math.min(1, length / (cap + farCap || 1));
+  const targetEdges = [0, cap * fit, length - farCap * fit, length] as const;
+  const sourceEdges = [0, sourceCap, sourceLength - farSource, sourceLength] as const;
   return ([0, 1, 2] as const).map(index => {
     const start = targetEdges[index];
     const sourceStart = sourceEdges[index];
@@ -34,13 +35,22 @@ function slices(length: number, sourceLength: number, sourceCap: number, cap: nu
 
 // Clip the same source regions on native and web to keep the corners proportional.
 export function Art({ source, box, scale, caps, tintColor, overlap = 0 }: {
-  source: number; box: Rect; scale: number; caps?: [number, number, number, number]; tintColor?: string; overlap?: number;
+  source: number; box: Rect; scale: number; caps?: [number, number, number, number, number?, number?]; tintColor?: string; overlap?: number;
 }) {
   const bounds = rect(box, scale);
   if (!caps) return <Image accessible={false} source={source} resizeMode="contain" fadeDuration={0} style={bounds} />;
-  const [width, height, sourceCap, displayCap] = caps;
-  const columns = slices(bounds.width, width, sourceCap, displayCap * scale, overlap);
-  const rows = slices(bounds.height, height, sourceCap, displayCap * scale, overlap);
+  const [width, height, sourceCap, displayCap, sourceY = sourceCap, displayY = displayCap] = caps;
+  return <NineSlice source={source} bounds={bounds} tintColor={tintColor} overlap={overlap}
+    spec={[width,height,sourceCap,sourceY,sourceCap,sourceY]} edges={[displayCap*scale,displayY*scale,displayCap*scale,displayY*scale]} />;
+}
+
+export function NineSlice({ source, bounds, spec, edges, tintColor, overlap = 0.35 }: {
+  source: number; bounds: ReturnType<typeof rect>; tintColor?: string; overlap?: number;
+  spec: readonly [number,number,number,number,number,number]; edges: [number,number,number,number];
+}) {
+  const [width,height,left,top,right,bottom] = spec;
+  const columns = slices(bounds.width,width,left,edges[0],overlap,right,edges[2]);
+  const rows = slices(bounds.height,height,top,edges[1],overlap,bottom,edges[3]);
   return <View pointerEvents="none" style={bounds}>
     {rows.flatMap((row, y) => columns.map((column, x) => row.size > 0 && column.size > 0 &&
       <View key={y * 3 + x} style={[rect([column.start, row.start, column.size, row.size], 1), { overflow: 'hidden' }]}>

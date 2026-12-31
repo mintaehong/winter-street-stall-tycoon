@@ -1,3 +1,4 @@
+import { statChanges, type StatChange } from '../engine/statChanges';
 import { develop, syncDevelopment } from '../engine/selfDevelopment';
 import type { Stat } from '../config/balance';
 import { preview } from '../engine/energy';
@@ -18,8 +19,8 @@ import { defaultStats } from '../config/balance';
 import { stallAt, type StallLevel } from '../config/stalls';
 import { decodeGame, encodeGame } from './checkpoint';
 import { balance, type Flavor, type Ingredient } from '../config/balance';
-import { titleTargets, type TitleId } from '../config/progression';
-import { buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, restShift, sell, setSchedule, startShift, tick } from '../engine/game';
+import { collectionIds, titleTargets, type TitleId } from '../config/progression';
+import { type SlotInput, buyIngredientOrder, newGame, nextDay, nextYear, operateSlot, restShift, sell, setSchedule, startShift, tick } from '../engine/game';
 import { careerState, collectTitles, completeRecipeEvent, equipTitle, menuIssue, purchaseRecipe, selectRecipes, type RecipeEvent } from '../engine/progression';
 import type { Character, IngredientOrder, Save, Schedule, Shift, TitleCollection } from '../types/game';
 
@@ -35,6 +36,8 @@ const sandbox = primary + '.qa002';
 type Review = { day: number; cash: number; level: StallLevel; count: number; score: number; load: number };
 
 type State = {
+  developmentGranted?: boolean;
+  changes: StatChange[]; dismissChange(change: StatChange): void;
   develop(expected: Save, stat: Stat): Promise<boolean>;
   rescue?: Rescue;
   buyItem(id: Item): Promise<boolean>;
@@ -50,13 +53,13 @@ type State = {
   expand(from: StallLevel, to: StallLevel): Promise<boolean>;
   save: Save | null; shift: Shift | null; loaded: boolean; busy: boolean; paused: boolean; error: string | null;
   titles: TitleCollection; newTitles: TitleId[];
-  load(): Promise<void>; create(character: Character, food?: FoodId): Promise<boolean>; dismissFoodUnlocks(): Promise<void>; orderIngredients(order: IngredientOrder): Promise<boolean>;
+  load(): Promise<void>; create(character: Character, food?: FoodId): Promise<boolean>; dismissFoodUnlocks(): Promise<void>; readFood(id: FoodId): Promise<boolean>; orderIngredients(order: IngredientOrder): Promise<boolean>;
   schedule(value: Schedule): Promise<boolean>; next(): Promise<boolean>; nextSeason(): Promise<boolean>;
-  rest(): void; start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: Ingredient): void;
+  rest(): void; start(): void; close(choice?: 'grant' | 'waiver' | 'decline'): Promise<boolean>; step(delta: number): void; slot(index: number | Shift['slots'][number], ingredient: SlotInput): void;
   serve(id: number): void; pause(): void; suspend(): void;
   unlockRecipe(id: Flavor): Promise<boolean>; menu(ids: Flavor[]): Promise<boolean>;
   completeRecipeEvent(event: RecipeEvent): Promise<boolean>;
-  equip(id?: TitleId): Promise<boolean>; dismissTitle(id: TitleId): void;
+  equip(id?: TitleId): Promise<boolean>; dismissTitle(id: TitleId): void; readTitle(id: TitleId): Promise<void>;
 };
 
 export const useGame = create<State>((set, get) => {
@@ -89,7 +92,7 @@ export const useGame = create<State>((set, get) => {
     });
   }
 
-  async function commit(save: Save, endShift = false) {
+  async function commit(save: Save, endShift = false, growthFrom?: Save) {
     if (get().busy || save === get().save) return false;
     set({ busy: true, error: null });
     try {
@@ -99,7 +102,10 @@ export const useGame = create<State>((set, get) => {
       const { collection, found } = collectTitles(get().titles, save, new Date().toISOString());
       if (found.length) save = recordTitles(save, found);
       await write(encodeGame(save, collection));
-      set({ save, titles: collection, newTitles: save.day === 1 && save.phase === 'prep' && endShift ? found : [...get().newTitles, ...found],
+      set({ save,
+        ...(endShift ? { developmentGranted: !!growthFrom && (save.development?.granted ?? 0) > (growthFrom.development?.granted ?? 0) } : {}),
+        changes: growthFrom ? statChanges(growthFrom, save) : [], titles: collection, newTitles: (save.day === 1 && save.phase === 'prep' && endShift
+        ? found : [...get().newTitles, ...found]).filter(id => collectionIds.includes(id)),
         ...(endShift ? { shift: null, paused: false, rescue: undefined } : {}) });
       return true;
     } catch {
@@ -110,9 +116,9 @@ export const useGame = create<State>((set, get) => {
     }
   }
 
-  function update(operation: (save: Save) => Save) {
+  function update(operation: (save: Save) => Save, trackGrowth = false) {
     const { save, shift } = get();
-    return save && !shift && save.phase !== 'runComplete' ? commit(operation(save)) : Promise.resolve(false);
+    return save && !shift && save.phase !== 'runComplete' ? commit(operation(save), false, trackGrowth ? save : undefined) : Promise.resolve(false);
   }
 
   function play(operation: (save: Save, shift: Shift) => Shift) {
@@ -127,6 +133,8 @@ export const useGame = create<State>((set, get) => {
   }
 
   return {
+    changes: [],
+    dismissChange: change => set(state => state.changes[0] === change ? { changes: state.changes.slice(1) } : state),
     testing: false,
     async review(request) {
       if (typeof __DEV__ === 'undefined' || !__DEV__ || get().busy || get().shift || get().save?.phase !== 'prep') return false;
@@ -189,7 +197,7 @@ export const useGame = create<State>((set, get) => {
           if (migrated !== raw) await write(migrated);
         }
         checkpointElapsed = shift?.elapsed ?? 0;
-        set({ save, shift: shift ?? null, paused: !!shift, loaded: true, titles: collection, newTitles: found });
+        set({ save, shift: shift ?? null, paused: !!shift, loaded: true, titles: collection, newTitles: found.filter(id => collectionIds.includes(id)) });
       } catch {
         set({ error: '저장 데이터를 불러오지 못했습니다.' });
       } finally {
@@ -206,22 +214,32 @@ export const useGame = create<State>((set, get) => {
       if (save && attendance) save.attendance = attendance;
       return save && get().loaded ? commit(save, true) : Promise.resolve(false);
     },
+    readFood: id => update(save => {
+      const progress = save.foodProgress;
+      const unread = progress?.unread ?? progress?.pending;
+      return progress && unread?.includes(id)
+        ? { ...save, foodProgress: { ...progress, unread: unread.filter(food => food !== id) } } : save;
+    }),
     async dismissFoodUnlocks() {
       const { save, shift, busy, titles } = get();
       const progress = save?.foodProgress;
-      if (busy || !save || !progress?.pending.length) return;
-      const next = { ...save, foodProgress: { ...progress, pending: [] } };
+      if (busy || !save) return;
+      const next = progress?.pending.length
+        ? { ...save, foodProgress: { ...progress, pending: progress.pending.slice(1), unread: progress.unread ?? progress.pending } }
+        : save.recipes?.pending?.length
+          ? { ...save, recipes: { ...save.recipes, pending: save.recipes.pending.slice(1) } } : null;
+      if (!next) return;
       set({ busy: true, error: null });
       try {
         await write(encodeGame(next, titles, shift ?? undefined));
         set({ save: next });
       } catch {
-        set({ error: '음식 해금 알림을 저장하지 못했습니다.' });
+        set({ error: '획득 알림을 저장하지 못했습니다.' });
       } finally {
         set({ busy: false });
       }
     },
-    develop: (expected, stat) => update(save => save === expected ? develop(save, stat) : save),
+    develop: (expected, stat) => update(save => save === expected ? develop(save, stat) : save, true),
     buyItem: id => update(save => buyItem(save, id)),
     useItem: id => update(save => useItem(save, id)),
     claim: () => update(save => claimAttendance(save)),
@@ -253,6 +271,21 @@ export const useGame = create<State>((set, get) => {
     menu: ids => update(save => selectRecipes(save, ids)),
     completeRecipeEvent: event => update(save => completeRecipeEvent(save, event)),
     equip: id => update(save => equipTitle(save, get().titles, id)),
+    async readTitle(id) {
+      const { save, shift, titles, busy } = get();
+      const entry = titles[id];
+      if (!save || busy || !entry?.unread) return;
+      const next = { ...titles, [id]: { ...entry, unread: false } };
+      set({ busy: true, error: null });
+      try {
+        await write(encodeGame(save, next, shift ?? undefined));
+        set({ titles: next });
+      } catch {
+        set({ error: '칭호 열람 기록을 저장하지 못했습니다.' });
+      } finally {
+        set({ busy: false });
+      }
+    },
     dismissTitle: id => set(state => ({ newTitles: state.newTitles.filter(item => item !== id) })),
     schedule: value => update(save => setSchedule(save, value)),
     next: () => update(nextDay),
@@ -283,7 +316,7 @@ export const useGame = create<State>((set, get) => {
         checkpoint();
         return false;
       }
-      return commit(result.closed, true);
+      return commit(result.closed, true, save);
     },
     step(delta) {
       play((save, shift) => tick(save, shift, delta));

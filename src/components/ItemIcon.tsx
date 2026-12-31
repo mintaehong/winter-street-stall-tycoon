@@ -1,5 +1,5 @@
 import { itemArt } from './itemArt';
-import { Image } from 'react-native';
+import { Image } from './GameImage';
 import type { Item } from '../config/items';
 
 export const itemIcons = {

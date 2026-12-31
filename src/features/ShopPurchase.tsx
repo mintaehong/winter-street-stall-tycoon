@@ -201,7 +201,7 @@ export function EquipmentShop({ save, expand, done }: Checkout & { expand(): voi
     <Caption at={[469,196,99,22]} source={h.hours_header} size={12}>제조 가능 음식</Caption>
     <Caption at={[577,196,125,22]} align="left">{foods[device.foodId].name}</Caption>
     <Caption at={[469,221,81,22]} source={h.hours_header} size={12}>제조 칸 수</Caption>
-    <Caption at={[551,221,78,22]} size={13}>{device.slots}칸 (2×{device.slots/2})</Caption>
+    <Caption at={[551,221,78,22]} size={13}>{device.rule === 'drawer' ? '4칸 (최대 12개)' : device.slots+'칸 (2×'+device.slots/2+')'}</Caption>
     <Caption at={[634,221,104,22]} size={12} source={h.hours_header}>전체 설치 현황</Caption>
     <Caption at={[741,221,58,22]}>{installed}/{max}대</Caption>
     <Payments key={device.type} save={save} order={{ target: 'equipment', quote: equipmentQuote(save,device.type) }}

@@ -1,14 +1,15 @@
+import { landscapeArt as art } from '../components/landscapeArt';
 import { ItemIcon } from '../components/ItemIcon';
 import { useState, type ReactNode } from 'react';
-import { Image, Modal, ScrollView, View } from 'react-native';
+import { Image } from '../components/GameImage';
+import { Modal, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Heading, Note, Row, colors, won } from '../components/ui';
 import { Action, Card, Label, Panel, green, muted, red, row } from './RewardPanel';
-import { landscapeArt as art } from '../components/landscapeArt';
 import { packageImage } from '../components/packageImage';
-import { balance, ingredientLabels, type Ingredient } from '../config/balance';
-import { discountRates, items, policy } from '../config/items';
-import { canExtend, offer, quotePrice, shortages, type AdResult, type Purchase } from '../engine/items';
+import { packSize, ingredientLabels, type Ingredient } from '../config/balance';
+import { items, policy } from '../config/items';
+import { canExtend, shortages, type AdResult } from '../engine/items';
 import { useGame } from '../stores/game';
 import type { Save, Shift } from '../types/game';
 
@@ -33,67 +34,6 @@ export function TestAd({ done }: { done(result: AdResult): void }) {
       <Button secondary onPress={() => done('declined')}>그만두기</Button>
     </Row>
   </Dialog>;
-}
-
-type DiscountOrder = Extract<Purchase, { target: 'recipe' }>;
-type Pending = { expected: Save; order: DiscountOrder; price: number; cost: number; watching?: boolean; resolve(value: boolean): void };
-export function useCheckout(save: Save) {
-  const [pending, set] = useState<Pending>();
-  const [failed, setFailed] = useState(false);
-  const checkout = useGame(state => state.checkout);
-  const buy = (order: DiscountOrder) => {
-    const price = quotePrice(save, order);
-    const cost = offer(save, order.target, price);
-    if (cost === undefined) return checkout(save, order, 'normal');
-    return new Promise<boolean>(resolve => set({ expected: save, order, price, cost, resolve }));
-  };
-  const finish = async (result: AdResult | 'normal') => {
-    if (!pending) return;
-    set(undefined);
-    if (result === 'failed') setFailed(true);
-    pending.resolve(await checkout(pending.expected, pending.order, result));
-  };
-  const balanceAfter = pending ? pending.expected.cash - pending.cost : 0;
-  const normalBalance = pending ? pending.expected.cash - pending.price : 0;
-  const prompt = failed ? <Dialog dismiss={() => setFailed(false)}>
-    <Heading>광고 시청 실패</Heading>
-    <Note>결제되지 않았습니다. 다시 구매할 때 할인 여부를 선택할 수 있어요.</Note>
-    <Button onPress={() => setFailed(false)}>확인</Button>
-  </Dialog> : !pending ? null : pending.watching ? <TestAd done={finish} /> :
-    <Panel title="특별 할인 기회!" width={546} height={352} dismiss={() => void finish('declined')}>
-      {s => <View style={{ marginTop: 9*s }}>
-        <Card height={132}>
-          <View style={{ width: 165*s, alignItems: 'center', borderRightWidth: 1, borderColor: '#c9a06d' }}>
-            <Label size={50} color={red}>{discountRates[pending.order.target]}%</Label>
-            <Label size={17} color={red}>할인</Label>
-          </View>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Label strike color={muted} size={18}>정상 가격 {won(pending.price)}</Label>
-            <Label size={15}>할인 가격</Label>
-            <Label size={37} color={red}>{won(pending.cost)}</Label>
-          </View>
-        </Card>
-        <View style={[row, { height: 42*s, paddingHorizontal: 10*s, gap: 5*s }]}>
-          <Image source={art.prep_icon_cash} style={{ width: 26*s, height: 26*s }} />
-          <View style={{ flex: 1 }}><Label color={green} size={18}>{won(pending.price - pending.cost)} 절약</Label></View>
-          <View style={{ flex: 1.25, alignItems: 'flex-end' }}>
-            <Label size={18}>
-              구매 후 잔액 {won(balanceAfter)}
-            </Label>
-          </View>
-        </View>
-        <Action disabled={balanceAfter < 0} onPress={() => set({ ...pending, watching: true })}>
-          ▶ 광고 보고 구매하기
-        </Action>
-        <View style={[row, { gap: 10*s, marginTop: 8*s }]}>
-          <Action secondary height={38} style={{ flex: 1 }} disabled={normalBalance < 0} onPress={() => void finish('normal')}>
-            정상가 구매
-          </Action>
-          <Action secondary height={38} style={{ flex: 1 }} onPress={() => void finish('declined')}>취소</Action>
-        </View>
-      </View>}
-    </Panel>;
-  return { buy, prompt };
 }
 
 export function CrisisButton({ save, shift, trigger }: {
@@ -139,7 +79,7 @@ export function CrisisButton({ save, shift, trigger }: {
           <View style={{ flex: 1, gap: 6*s, alignItems: 'center' }}>
             {target ? <>
               <Label size={23}>{ingredientLabels[target]} {policy.supplyPacks}봉</Label>
-              <Label size={18} color={muted}>{balance.fish.purchaseLot * policy.supplyPacks}개 제조 분량</Label>
+              <Label size={18} color={muted}>{packSize(target) * policy.supplyPacks}개 제조 분량</Label>
             </> : <>
               <Label size={19}>오늘 만료되는 재료</Label>
               <Label size={23} color={green}>유통기한 {items.preserve.days}일 연장</Label>

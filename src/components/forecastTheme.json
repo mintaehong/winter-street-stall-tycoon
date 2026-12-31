@@ -1,0 +1,65 @@
+{
+  "font": "Noto Sans CJK KR",
+  "weight": 700,
+  "sizePx": {
+    "pageTitle": 52,
+    "panelTitle": 46,
+    "ledger": 40,
+    "cost": 42,
+    "revenue": 46,
+    "profit": 74,
+    "cash": 50,
+    "closing": 52,
+    "metricLabel": 34,
+    "metricValue": 54,
+    "energy": 36,
+    "stock": 35.6,
+    "shortage": 36,
+    "packPair": 33,
+    "note": 33.2,
+    "dialogue": 40,
+    "order": 42,
+    "confirm": 50
+  },
+  "color": {
+    "ink": "#482311",
+    "brown": "#794324",
+    "gold": "#AD510A",
+    "green": "#176829",
+    "red": "#B52E17",
+    "neutral": "#726358",
+    "bubble": "#FFFDF4",
+    "bubbleBorder": "#CE945C",
+    "rule": "#D7A86D",
+    "panelBorder": "#51210E",
+    "warning": "#FFDFBC",
+    "emptyEnergy": "#FFCEBC",
+    "track": "#E5C69A"
+  },
+  "gradientTopBottom": {
+    "paper": [
+      "#FFF2D9",
+      "#FFE2BA"
+    ],
+    "profit": [
+      "#F4FFDC",
+      "#D7F1AF"
+    ],
+    "loss": [
+      "#FFF0DF",
+      "#FFC9B7"
+    ],
+    "neutral": [
+      "#F4EEE6",
+      "#E9DED1"
+    ],
+    "fill": [
+      "#B9E659",
+      "#75B630"
+    ],
+    "shortfall": [
+      "#FFE7A1",
+      "#FFC360"
+    ]
+  }
+}

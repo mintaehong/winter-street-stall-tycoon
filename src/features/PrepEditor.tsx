@@ -3,11 +3,11 @@ import { shopArt } from '../components/shopArt';
 import { HoursEditor, hoursAssets } from './HoursEditor';
 import { PriceEditor, priceAssets } from './PriceEditor';
 import { BundleEditor, bundleAssets } from './BundleEditor';
-import { Asset } from 'expo-asset';
+import { preloadArtwork } from '../hooks/useArtwork';
 import type { Save } from '../types/game';
 type Editor = 'hours' | 'prices' | 'bundle';
 export function preloadPrepEditors() {
-  return Asset.loadAsync([...new Set([...hoursAssets, ...priceAssets, ...bundleAssets, ...Object.values(shopArt), ...Object.values(staffArt)])]);
+  return preloadArtwork([...new Set([...hoursAssets, ...priceAssets, ...bundleAssets, ...Object.values(shopArt), ...Object.values(staffArt)])]);
 }
 
 export function PrepEditor({ kind, save, close }: { kind: Editor; save: Save; close: () => void }) {

@@ -1,5 +1,6 @@
+import { PhoneFocus } from '../components/PhoneSkin';
 import { useContext, useState } from 'react';
-import { Asset, useAssets } from 'expo-asset';
+import { useArtwork, preloadArtwork } from '../hooks/useArtwork';
 import { Pressable, View } from 'react-native';
 import { SalesWindow, filters, salesAssets } from '../components/SalesWindow';
 import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, pale, red, row } from '../components/MaterialLayout';
@@ -16,13 +17,13 @@ import type { Save } from '../types/game';
 import { RecipePanel } from './RecipePanel';
 
 const artwork = [...Object.values(art), ...salesAssets, a.quantity_plus];
-export const preloadSellingMenu = () => Asset.loadAsync(artwork);
+export const preloadSellingMenu = () => preloadArtwork(artwork);
 const tabs: Rect[] = [[58,98,114,28], [178,98,111,28], [296,98,102,28], [405,98,105,28]];
 const occupied = (id: RecipeId | null): id is RecipeId => id !== null;
-type Props = { save: Save; close(): void };
+type Props = { focus?: RecipeId; save: Save; close(): void };
 
-export function SellingMenu({ save, close }: Props) {
-  const [assets, error] = useAssets(artwork);
+export function SellingMenu({ save, close, focus }: Props) {
+  const artReady = useArtwork(artwork);
   const { menu, busy } = useGame();
   const { active, unlocked } = recipeState(save);
   const limit = sellingLimit(save);
@@ -53,7 +54,7 @@ export function SellingMenu({ save, close }: Props) {
     setSlots(next.length > limit ? next.filter(occupied) : next);
   }
 
-  if (!assets && !error) return null;
+  if (!artReady) return null;
   return <SalesWindow save={save} close={close} busy={busy} title="판매 메뉴 관리"
     overlay={book && <RecipePanel save={save} close={() => setBook(false)} />}>
     {s => {
@@ -71,13 +72,14 @@ export function SellingMenu({ save, close }: Props) {
           return <Control key={key} at={tabs[i]!} source={key === filter ? a.filter_active : a.filter_idle}
             selected={key === filter} label={name} onPress={() => setFilter(key)}><Label size={15}>{name}</Label></Control>;
         })}
-        <MaterialList key={filter} at={[52,133,458,240]} bar={7}>
+        <MaterialList key={filter} at={[52,133,458,240]} bar={7}
+          initialY={focus && filter === 'all' ? Math.floor(visible.indexOf(focus)/3)*117 : 0}>
           <View style={{ height: Math.max(240, 4 + Math.ceil(visible.length/3)*117)*s }}>
             {!visible.length && <Box at={[0,0,458,240]} style={center}><Label size={15}>보유한 레시피가 없어요.</Label></Box>}
             {visible.map((id, i) => {
               const selling = draft.includes(id);
               const missing = !save.equipment.some(e => e.foodId === recipes[id].product);
-              return <RecipeCard key={id} id={id} index={i} selling={selling} missing={missing}
+              return <RecipeCard key={id} focus={id === focus && filter === 'all'} id={id} index={i} selling={selling} missing={missing}
                 disabled={busy || (selling ? draft.length <= 1 : missing || draft.length >= limit)} toggle={toggle} />;
             })}
           </View>
@@ -122,8 +124,8 @@ export function SellingMenu({ save, close }: Props) {
   </SalesWindow>;
 }
 
-function RecipeCard({ id, index, selling, missing, disabled, toggle }: {
-  id: RecipeId; index: number; selling: boolean; missing: boolean; disabled: boolean; toggle(id: RecipeId): void;
+function RecipeCard({ focus, id, index, selling, missing, disabled, toggle }: {
+  focus: boolean; id: RecipeId; index: number; selling: boolean; missing: boolean; disabled: boolean; toggle(id: RecipeId): void;
 }) {
   const s = useContext(MaterialScale);
   const name = recipes[id].name;
@@ -140,5 +142,6 @@ function RecipeCard({ id, index, selling, missing, disabled, toggle }: {
       </Box> : <Box at={[112,4,27,24]} source={a.quantity_plus} style={{ opacity: disabled ? 0.45 : 1 }} />}
       <Box at={[4,85,138,22]} style={center}><Label size={name.length > 9 ? 13 : 15}>{name}</Label></Box>
     </Pressable>
+    {focus && <PhoneFocus />}
   </Box>;
 }

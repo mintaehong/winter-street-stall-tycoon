@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { useAssets } from 'expo-asset';
+import { useArtwork } from '../hooks/useArtwork';
 import { TextInput, View } from 'react-native';
 import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, pale, red } from '../components/MaterialLayout';
 import { SalesWindow, filters, salesAssets } from '../components/SalesWindow';
@@ -26,7 +26,7 @@ const pitch = 50.5;
 
 export function PriceEditor({ save, close }: { save: Save; close(): void }) {
   const { schedule, busy } = useGame();
-  const [assets, error] = useAssets(priceAssets);
+  const artReady = useArtwork(priceAssets);
   const [filter, setFilter] = useState<typeof filters[number]>('all');
   const { active } = recipeState(save);
   const current = getUnitPrices(save.schedule);
@@ -45,7 +45,7 @@ export function PriceEditor({ save, close }: { save: Save; close(): void }) {
     else setFailed(true);
   };
 
-  if (!assets && !error) return null;
+  if (!artReady) return null;
   return <SalesWindow save={save} close={close} busy={busy} title="판매 가격 설정">
     {s => {
       const band = { backgroundColor: '#ffca86', borderTopLeftRadius: 10*s, borderTopRightRadius: 10*s };

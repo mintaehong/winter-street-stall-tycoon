@@ -1,198 +1,201 @@
-import { overviewArt } from '../components/overviewArt';
-import { PrepHeaderButton } from '../components/PrepHeaderButton';
-import { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ItemIcon } from '../components/ItemIcon';
-import { items as products } from '../config/items';
-import { itemDaysLeft } from '../engine/items';
-import { landscapeArt as art } from '../components/landscapeArt';
-import { salesArt } from '../components/salesArt';
-import { events, type DailyEvent } from '../config/events';
-import { winterDate } from '../engine/calendar';
-import { channels, type News } from '../engine/news';
+import { Image } from '../components/GameImage';
+import { materialArt } from '../components/materialArt';
+import { center, row } from '../components/MaterialLayout';
+import { overviewArt } from '../components/overviewArt';
+import { phoneArt as a } from '../components/phoneArt';
+import { Skin } from '../components/PhoneSkin';
+import { PrepHeaderButton } from '../components/PrepHeaderButton';
+import { operatingYear, winterDate } from '../engine/calendar';
+import { channels } from '../engine/news';
 import { useGame } from '../stores/game';
 import type { Save } from '../types/game';
-import { packageImage } from '../components/packageImage';
-import { newsText } from './newsText';
+import { IngredientShop } from './IngredientShop';
+import { SellingMenu } from './SellingMenu';
+import { postIcon } from './PhoneBanner';
+import { Action, brown, colors, Detail, Icon, Label, Today } from './PhoneDetail';
+import { cardEffect, inbox, occurrence, postText, shortcut, tone, type Post, type Tab } from './phoneNews';
 
-const images = {
-  frame: require('../../assets/pocha/phone/phone_frame_landscape.png'),
-  card: require('../../assets/pocha/phone/phone_message_item.png'),
-  sns: require('../../assets/pocha/phone/phone_sns_message_icon.png'),
-  supplier: art.prep_icon_inventory,
-  influencer: require('../../assets/pocha/phone/event_influencer_icon.png'),
-  review: require('../../assets/pocha/phone/event_negative_review_icon.png'),
-  boom: require('../../assets/pocha/phone/event_bungeoppang_popularity_icon.png'),
-  viral: require('../../assets/pocha/phone/event_viral_video_icon.png'),
-};
-const ink = '#593820', muted = '#90603a', line = '#d8b888', red = '#c44937';
-const row = { flexDirection: 'row', alignItems: 'center' } as const;
-const center = { justifyContent: 'center', alignItems: 'center' } as const;
-const square = (size: number) => ({ width: size, height: size });
-const dot = { ...square(9), borderRadius: 5, backgroundColor: red };
-const font = (fontSize: number, color = ink) => ({ fontSize, color, fontFamily: 'MarketBold', includeFontPadding: false });
+export const phoneImages = [...Object.values(a), materialArt.winter_street];
 
 export function PhoneButton({ compact, unread, open }: { compact: boolean; unread: number; open(): void }) {
   return <PrepHeaderButton label="스마트폰" accessibilityLabel={unread ? '휴대전화 · 새 소식' : '휴대전화'}
     compact={compact} weight={1.4} onPress={open}
-    icon={<Image source={overviewArt.icon_smartphone} resizeMode="contain" style={square(compact ? 17 : 26)} />}
+    icon={<Icon source={overviewArt.icon_smartphone} size={compact ? 17 : 26} />}
     accessory={unread > 0 && <View style={[center, { position: 'absolute', top: 0, right: 0,
       borderWidth: 1, borderColor: '#641901', borderRadius: 12, backgroundColor: '#e02313', minWidth: 19, height: 19 }]}>
-      <Text style={font(11, '#fff')}>{unread}</Text>
+      <Label size={11} color="white">{unread}</Label>
     </View>} />;
 }
 
-function Graphic({ e, size }: { e: DailyEvent; size: number }) {
-  const layer = (source: number | undefined, width = 1, left = 0, top = 0, flip = false) =>
-    <Image source={source} resizeMode="contain" style={{ position: 'absolute', ...square(size * width),
-      left: size * left, top: size * top, transform: [{ scaleY: flip ? -1 : 1 }] }} />;
-  let content;
-  switch (e.kind) {
-    case 'trend': content = layer(salesArt[e.flavor]); break;
-    case 'delay': case 'sale': case 'surge':
-      content = <>{layer(packageImage(e.ingredient), 0.75)}
-        {e.kind === 'delay' ? layer(art.prep_icon_clock, 0.48, 0.51, 0.51) : <>
-          {layer(art.prep_icon_price, 0.47, 0.52, 0.21)}
-          {layer(e.kind === 'sale' ? art.prep_icon_profit : art.prep_icon_loss, 0.38, 0.61, 0.61, true)}
-        </>}</>;
-      break;
-    default: content = layer(images[e.kind]);
-  }
-  return <View style={square(size)}>{content}</View>;
+function Card({ post, selected, press, small, day }: {
+  post: Post; selected: boolean; press(): void; small: boolean; day: number;
+}) {
+  const text = postText(post);
+  const { title } = text;
+  const pending = post.result === 'pending';
+  const { remaining } = post.event;
+  const long = !remaining && (small || operatingYear(day) !== operatingYear(post.start));
+  const effect = cardEffect(post, small, text);
+  const listTitle = title.replace(' 속재료','').replace(' 인기 급상승!', ' 유행');
+  const period = <Label size={small ? 10 : 11.5} color={brown} style={{flexShrink:0}}>
+    {!remaining ? occurrence(post,day) : pending ? '오늘 방문 예정' : remaining + '일 남음'}</Label>;
+  return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={press}
+    accessibilityLabel={title + (post.read ? '' : ' · 미확인')}
+    style={[row,{height:(small ? 51 : 56.5)+(long ? 14 : 0),marginBottom:2,paddingHorizontal:small ? 6 : 9,gap:small ? 4 : 7}]}>
+    <Skin name={selected ? 'list_sel' : 'list_card'} />
+    <Icon source={postIcon(post)} size={small ? 32 : 40} />
+    <View style={{flex:1,gap:small ? 3 : 5}}>
+      <View style={[row,{gap:3}]}>
+        <Label adjustsFontSizeToFit={false} size={small ? 11.5 : 13.5} style={{flex:1}}>{listTitle}</Label>
+        {!post.read && <Icon source={a.unread_dot} size={9} />}
+      </View>
+      <View style={[row,{gap:3}]}>
+        <Label size={small ? 10.5 : 11.5} style={{flex:1}} color={colors[tone(post)]}
+          numberOfLines={'kind' in post.event && post.event.kind === 'trend' ? 1 : effect.length > (small ? 10 : 15) ? 2 : 1}>{effect}</Label>
+        {!long && (remaining === 1 && !pending ? <Today small={small} /> : period)}
+      </View>
+      {long && period}
+    </View>
+  </Pressable>;
 }
 
-const posts = {
-  sns: { title: '홍보 릴스 인기 폭발!', description: '갓 구운 붕어빵을 올린 릴스에 “여기 어디예요?” 댓글이 줄줄이 달렸어요!', label: '신규 고객 유입' },
-  fame: { title: '동네에 소문난 붕어빵집', description: '손님들이 친구를 태그하며 우리 가게를 추천하고 있어요!', label: '유명세 획득량' },
-};
-type Post = News | {
-  id: string; product: keyof typeof posts; channel: 'sns'; start: number; end: number;
-  event: { remaining: number }; read: true; result: 'applied';
-};
-
-function PostIcon({ item, size }: { item: Post; size: number }) {
-  return 'product' in item ? <ItemIcon id={item.product} size={size} /> : <Graphic e={item.event} size={size} />;
+type Position = { offset: number };
+function List({ posts, selected, select, day, small, position, tab }: {
+  posts: Post[]; selected: Post; select(post: Post): void; day: number; small: boolean; position: Position; tab: Tab;
+}) {
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [height, resize] = useState(0);
+  const [content, measure] = useState(0);
+  const [offset, move] = useState(position.offset);
+  const overflow = content - height;
+  const thumb = Math.max(25,height*height/Math.max(1,content));
+  const card = (post: Post) => <Card key={post.id} post={post} day={day} small={small}
+    selected={post.id === selected.id} press={() => select(post)} />;
+  return <View style={{flex:1}} onLayout={e => resize(e.nativeEvent.layout.height)}>
+    <ScrollView ref={scroll} showsVerticalScrollIndicator={false} scrollEventThrottle={16}
+      onContentSizeChange={(_,h) => {
+        measure(h);
+        const y = Math.min(position.offset,Math.max(0,h-height));
+        scroll.current?.scrollTo({y,animated:false});
+      }}
+      onScroll={({nativeEvent:e}) => {
+        position.offset = Math.max(0,Math.min(e.contentOffset.y,e.contentSize.height-e.layoutMeasurement.height));
+        move(position.offset);
+      }}>
+      {tab === 'past' ? posts.map(card) : (['sns','supplier'] as const).map(channel => {
+        const group = posts.filter(p => p.channel === channel);
+        return !!group.length && <View key={channel}>
+          <View style={[row,{height:small ? 21 : 26,gap:5,paddingLeft:4}]}>
+            <Icon source={channel === 'sns' ? a.msg : a.icon_prep_inventory} size={small ? 15 : 18} />
+            <Label size={small ? 11 : 13}>{channels[channel]}</Label>
+          </View>
+          {group.map(card)}
+        </View>;
+      })}
+    </ScrollView>
+    {overflow > 1 && <View pointerEvents="none" style={{position:'absolute',right:-7,width:6,height}}>
+      <Skin name="scroll_track" />
+      <View style={{height:thumb,top:Math.min(1,offset/overflow)*(height-thumb)}}><Skin name="scroll_thumb" /></View>
+    </View>}
+  </View>;
 }
 
-type Selection = { item: Post; scale: number };
-function Detail({ item, scale: s }: Selection) {
-  const { event: e, result } = item;
-  const [visible, setVisible] = useState(false);
-  const busy = useGame(state => state.busy);
-  const error = useGame(state => state.error);
-  const read = useGame(state => state.readNews);
-  useEffect(() => {
-    if (visible && !item.read && !busy && !error) void read(item.id);
-  }, [visible, item, busy, error, read]);
-  const { title, description, label, value } = 'product' in item
-    ? { ...posts[item.product], value: '+' + products[item.product].bonus + '%' }
-    : newsText(item);
-  const ended = !e.remaining;
-  const tone = ended || result === 'pending' ? muted : ('product' in item || events[item.event.kind].positive) ? '#37733d' : '#a94631';
-  return <View onLayout={() => setVisible(true)} style={{ flex: 1, paddingHorizontal: 21*s }}>
-    <View style={[row, { height: 38*s, justifyContent: 'space-between' }]}>
-      <Text style={font(14*s, muted)}>{channels[item.channel]}</Text>
-      <Text style={font(13*s, item.read ? muted : red)}>{!item.read ? '●  새 소식' : winterDate(item.start)}</Text>
-    </View>
-    <View style={[row, { height: 82*s, gap: 15*s }]}>
-      <View style={[center, { width: 90*s, height: 82*s, backgroundColor: '#f9dba0', borderRadius: 14*s, borderColor: '#c99453', borderWidth: 1 }]}>
-        <PostIcon item={item} size={72*s} />
-      </View>
-      <View style={{ flex: 1, gap: 6*s }}>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={font(25*s)}>{title}</Text>
-        <Text adjustsFontSizeToFit numberOfLines={2} style={font(15*s)}>{description}</Text>
-      </View>
-    </View>
-    <View style={[row, { height: 63*s, marginVertical: 14*s, backgroundColor: '#fcf0d5', paddingHorizontal: 14*s,
-      borderWidth: 2*s, borderColor: '#ebce96', borderRadius: 12*s }]}>
-      <Text adjustsFontSizeToFit numberOfLines={2} style={[font(17*s), { flex: 1 }]}>{ended ? '당시 ' : ''}{label}</Text>
-      <Text style={font(29*s, tone)}>{value}</Text>
-    </View>
-    <View style={[row, { borderTopWidth: 1, borderColor: line, flex: 1, gap: 10*s }]}>
-      <Image source={art.prep_icon_calendar} style={square(26*s)} />
-      <Text style={[font(16*s), { flex: 1 }]}>{ended ? winterDate(item.end) : result === 'pending' ? '방문 예정일' : '남은 기간'}</Text>
-      <Text style={font(21*s, ended ? muted : ink)}>{ended ? '종료' : result === 'pending' ? '오늘' : e.remaining + '일'}</Text>
-    </View>
+function Empty({ female, history, none, showPast, small }: {
+  female: boolean; history: boolean; none: boolean; showPast(): void; small: boolean;
+}) {
+  return <View style={[center,{flex:1,gap:5,paddingVertical:small ? 6 : 12}]}>
+    <Skin name="detail" />
+    <Image source={female ? a.owner_female : a.owner_male} resizeMode="contain" style={{width:'68%',flex:1,maxHeight:138}} />
+    <Label size={small ? 14 : 16}>{none ? '아직 도착한 소식이 없어요.' : history ? '아직 지난 소식이 없어요.' : '지금은 진행 중인 소식이 없어요.'}</Label>
+    <Label size={small ? 11 : 13} color={brown} numberOfLines={2} style={{textAlign:'center'}}>
+      {none ? '장사를 하다 보면 SNS 소식이나\n거래처 메시지가 도착할 거예요!'
+        : history ? '종료된 소식은 여기에 모여요.' : '새로운 소식이 도착하면 알려드릴게요!'}</Label>
+    {!none && !history && <Action title="지난 소식 보기" press={showPast} />}
   </View>;
 }
 
 export function Phone({ save, close }: { save: Save; close(): void }) {
-  const [s, setScale] = useState(0);
-  const news: Post[] = [...(save.news ?? [])];
-  for (const product of ['sns', 'fame'] as const) {
-    const remaining = itemDaysLeft(save, product);
-    if (!remaining) continue;
-    const end = save.day + remaining - 1;
-    news.push({ id: 'item-' + product, product, channel: 'sns', start: end - products[product].days + 1,
-      end, event: { remaining }, read: true, result: 'applied' });
+  const [tab, switchTab] = useState<Tab>('active');
+  const positions = useRef<Record<Tab,Position>>({active:{offset:0},past:{offset:0}});
+  const [target, navigate] = useState<ReturnType<typeof shortcut>>();
+  const [size, measure] = useState({width:0,height:0});
+  const busy = useGame(s => s.busy);
+  const box = inbox(save);
+  const posts = box[tab];
+  const [selection, setSelection] = useState<Partial<Record<Tab,string>>>({});
+  const current = posts.find(n => n.id === selection[tab]) ?? posts[0];
+  function select(n: Post) {
+    if (busy) return;
+    setSelection(previous => ({...previous,[tab]:n.id}));
+    if (!n.read) void useGame.getState().readNews(n.id);
   }
-  const active = news.filter(n => n.event.remaining);
-  const past = news.filter(n => !n.event.remaining);
-  const unreadPast = past.filter(n => !n.read).length;
-  const [id, select] = useState(active[0]?.id);
-  const selected = news.find(n => n.id === id);
-  // Two headings and four cards fit the 278pt inbox at design size.
-  const cardHeight = Math.max(44, 52*s);
-  const card = (item: Post) => {
-    const e = item.event;
-    return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: id === item.id }}
-      onPress={() => select(item.id)} style={{ height: cardHeight, alignSelf: 'stretch' }}>
-      <Image source={images.card} resizeMode="stretch" style={{ position: 'absolute', width: '100%', height: '100%', left: 0 }} />
-      {id === item.id && <View style={{ position: 'absolute', left: 4*s, width: 4*s, top: 6*s, bottom: 6*s, borderRadius: 3, backgroundColor: '#b9783c' }} />}
-      <View style={[row, { flex: 1, paddingHorizontal: 13*s, gap: 8*s }]}>
-        <PostIcon item={item} size={38*s} />
-        <View style={{ flex: 1, gap: 2*s }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={font(15*s)}>{'product' in item ? posts[item.product].title : events[item.event.kind].name}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={font(13*s, muted)}>{e.remaining ?
-            item.result === 'pending' ? '오늘 방문 예정' : '남은 ' + e.remaining + '일' : item.start + '일차 · 종료'}</Text>
-        </View>
-        <View style={center}>{!item.read && <View style={dot} />}<Text style={font(21*s, muted)}>›</Text></View>
-      </View>
-    </Pressable>;
-  };
-  return <Modal transparent supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={close}>
-    <Image source={art.setup_background} resizeMode="cover" style={{ position: 'absolute', width: '100%', height: '100%' }} />
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#22152a55' }}>
-      <View style={[center, { flex: 1 }]} onLayout={({ nativeEvent: { layout } }) => setScale(Math.min(layout.width / 780, layout.height / 390))}>
-        {s > 0 && <View style={{ width: 780*s, height: 390*s, paddingHorizontal: 41*s, paddingVertical: 30*s }}>
-          <Image source={images.frame} style={{ position: 'absolute', left: 0, top: 0, width: 780*s, height: 390*s }} />
-          <View style={[row, { height: 52*s, paddingHorizontal: 17*s, gap: 9*s, borderBottomWidth: 1, borderColor: line }]}>
-            <Image source={images.sns} style={square(26*s)} />
-            <Text accessibilityRole="header" style={[font(23*s), { flex: 1 }]}>소식</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} hitSlop={11}
-              style={[center, { width: 63*s, height: 32*s, borderRadius: 9*s, backgroundColor: '#fff1d6', borderWidth: 1, borderColor: '#bc874f' }]}>
-              <Text style={font(15*s)}>× 닫기</Text>
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: 'row', flex: 1 }}>
-            <ScrollView style={{ width: 245*s, flexGrow: 0, borderRightWidth: 1, borderColor: line }}
-              contentContainerStyle={{ paddingHorizontal: 14*s, paddingBottom: 9*s }}>
-              {(Object.keys(channels) as News['channel'][]).map(channel => {
-                const items = active.filter(n => n.channel === channel);
-                return <View key={channel}>
-                  <View style={[row, { height: 30*s, gap: 8*s }]}>
-                    <Image source={images[channel]} style={square(22*s)} />
-                    <Text style={font(16*s)}>{channels[channel]}</Text>
-                  </View>
-                  {items.length ? items.map(card) : <View style={[center, { height: 55*s, borderRadius: 10*s, borderWidth: 1, borderColor: line }]}>
-                    <Text style={font(13*s, muted)}>진행 중인 소식이 없어요.</Text>
-                  </View>}
-                </View>;
-              })}
-              {!!past.length && <>
-                <Text style={[font(16*s), { marginVertical: 10*s }]}>지난 소식 {past.length}건
-                  {!!unreadPast && <Text style={font(13*s, red)}>  ● 미확인 {unreadPast}</Text>}
-                </Text>
-                {past.map(card)}
-              </>}
-            </ScrollView>
-            {selected ? <Detail key={selected.id} item={selected} scale={s} /> :
-              <View style={[center, { flex: 1, gap: 14*s }]}>
-                <Image source={images.sns} style={square(60*s)} />
-                <Text style={font(18*s, muted)}>{past.length ? '왼쪽에서 지난 소식을 선택하세요.' : '아직 도착한 소식이 없어요.'}</Text>
+  function open() {
+    const state = useGame.getState();
+    if (!current || !state.save || state.busy || target) return;
+    const next = shortcut(state.save,current.id);
+    if (next) navigate(next);
+  }
+  const back = () => navigate(undefined);
+  if (target) return 'ingredient' in target ? <IngredientShop save={save} focus={target.ingredient} onClose={back} />
+    : <SellingMenu save={save} focus={target.flavor} close={back} />;
+  const small = size.width < 720 || size.height < 366;
+  const width = Math.min(size.width,773);
+  const height = Math.min(size.height,373);
+  const padding = small ? 6 : 11;
+  const tabs = <View style={[row,{height:44,width:small ? 187 : 252}]}>
+    <View style={[StyleSheet.absoluteFill,{marginVertical:4}]}><Skin name="tab_idle" /></View>
+    {(['active','past'] as const).map(key =>
+      <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:key===tab}}
+        onPress={() => switchTab(key)} style={[center,row,{flex:1,height:44,gap:2}]}>
+        {key === tab && <View style={[StyleSheet.absoluteFill,{marginVertical:4}]}><Skin name="tab_selected" /></View>}
+        <Label size={small ? 11 : 13.5} color={key===tab ? '#492412' : brown}>
+          {key==='active' ? '진행 중' : '지난 소식'} {box[key].length}건</Label>
+        {box[key].some(n => !n.read) && <Icon source={a.unread_dot} size={9} />}
+      </Pressable>)}
+  </View>;
+  return <Modal transparent supportedOrientations={['landscape-left','landscape-right']} onRequestClose={close}>
+    <Image source={materialArt.winter_street} blurRadius={4} resizeMode="cover" style={{position:'absolute',width:'100%',height:'100%'}} />
+    <SafeAreaView style={{flex:1,backgroundColor:'#10254488'}}>
+      <View style={[center,{flex:1}]} onLayout={e => measure(e.nativeEvent.layout)}>
+        {width > 0 && <View style={{width,height,paddingHorizontal:19,paddingTop:15,paddingBottom:13}}>
+          <View style={{flex:1,borderRadius:25,overflow:'hidden',backgroundColor:'#fff2db'}}>
+            <Skin name="screen" />
+            <View style={[row,{height:small ? 44 : 48,paddingLeft:17,paddingRight:10,gap:small ? 6 : 11}]}>
+              <Skin name="header" />
+              <Icon size={small ? 23 : 29} source={a.msg} />
+              <Label size={20} accessibilityRole="header">소식</Label>
+              {!!box.unread && <View style={[center,{height:23,paddingHorizontal:12}]}>
+                <Skin name="unread_badge" /><Label size={12} color="#c83214">미확인 {box.unread}건</Label>
               </View>}
+              <View style={{flex:1}} />
+              <Icon source={a.icon_prep_calendar} size={22} />
+              <Label size={small ? 13 : 15}>{winterDate(save.day)}</Label>
+              <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={[center,{width:44,height:44}]}>
+                <Icon source={a.close} size={36} />
+              </Pressable>
+            </View>
+            <View style={{flex:1,flexDirection:current ? 'row' : 'column',paddingHorizontal:padding,paddingTop:small ? 0 : 6,paddingBottom:padding}}>
+              {current ? <>
+                <View style={{width:small ? 187 : 252}}>
+                  {tabs}
+                  <List key={tab} posts={posts} day={save.day} position={positions.current[tab]} tab={tab}
+                    selected={current} select={select} small={small} />
+                </View>
+                <View style={{backgroundColor:'#e8b779',width:1,marginHorizontal:small ? 9 : 12,marginTop:small ? 0 : -6,marginBottom:-padding}} />
+                <View style={{flex:1,marginTop:small ? 2 : 4}}>
+                  <Detail post={current} small={small} target={shortcut(save,current.id)} open={open} />
+                </View>
+              </> : <>
+                {tabs}
+                <Empty female={save.character.gender === 'female'} history={tab==='past'} none={!box.active.length && !box.past.length}
+                  small={small} showPast={() => switchTab('past')} />
+              </>}
+            </View>
           </View>
+          <Skin name="phone_frame" />
         </View>}
       </View>
     </SafeAreaView>

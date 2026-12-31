@@ -1,6 +1,6 @@
 import { productRecipes, recipes } from '../config/progression';
 import { balance } from '../config/balance';
-import { flowerGrill, starter } from '../config/equipment';
+import { roaster, flowerGrill, starter } from '../config/equipment';
 import { startingCapital } from './character';
 import { defaultFood, foodIds, foods, type FoodAchievements, type FoodId } from '../config/foods';
 import type { Result, Save, Shift } from '../types/game';
@@ -9,6 +9,7 @@ export type FoodProgress = {
   achievements: FoodAchievements;
   unlocked: FoodId[];
   pending: FoodId[];
+  unread?: FoodId[];
 };
 
 export function initialFoodProgress(): FoodProgress {
@@ -31,8 +32,9 @@ export function canSelectFood(id: FoodId, progress?: FoodProgress): id is Playab
 
 export function startingBudget(id: PlayableFoodId, capital: number) {
   const flower = id === 'gukhwappang';
-  const equipment = starter(flower ? flowerGrill : undefined);
-  const ingredientCost = balance.fish.initialStock * (flower ? recipes.flowerBeans.cost : recipes.beans.cost);
+  const potato = id === roaster.foodId;
+  const equipment = starter(potato ? roaster : flower ? flowerGrill : undefined);
+  const ingredientCost = balance.fish.initialStock * (potato ? recipes.roastChestnut.cost : flower ? recipes.flowerBeans.cost : recipes.beans.cost);
   return { equipment, ingredientCost, cash: startingCapital(capital) - equipment.price - ingredientCost };
 }
 
@@ -42,7 +44,8 @@ function collectFoods(progress: FoodProgress, record = progress.achievements): F
     return unlock && !isFoodUnlocked(id, progress) && unlock.value(record) >= unlock.target;
   });
   return found.length
-    ? { ...progress, unlocked: [...progress.unlocked, ...found], pending: [...progress.pending, ...found] }
+    ? { ...progress, unlocked: [...progress.unlocked, ...found], pending: [...progress.pending, ...found],
+        unread: [...(progress.unread ?? progress.pending), ...found] }
     : progress;
 }
 
@@ -72,7 +75,7 @@ export function runFishSales(save: Save) {
 }
 
 export function fishSales(sales: Pick<Result, 'sold' | 'soldByFlavor'>) {
-  return sales.sold - productRecipes('gukhwappang').reduce((sum, id) => sum + (sales.soldByFlavor?.[id] ?? 0), 0);
+  return sales.sold - [...productRecipes('gukhwappang'), ...productRecipes('roastedSweetPotato')].reduce((sum, id) => sum + (sales.soldByFlavor?.[id] ?? 0), 0);
 }
 
 function addSales(record: FoodAchievements, sales: Pick<Result, 'sold' | 'buyers' | 'soldByFlavor'>): FoodAchievements {

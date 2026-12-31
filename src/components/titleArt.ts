@@ -19,3 +19,15 @@ export const titleStatusArt = {
   frame: require('../../assets/pocha/achievements/icons/title_equipped_frame.png'),
   marker: require('../../assets/pocha/achievements/icons/title_equipped_marker.png'),
 };
+
+export const titleCollectionArt = {
+  badge_equipped: require('../../assets/pocha/achievements/collection/badge_equipped.png'),
+  badge_normal: require('../../assets/pocha/achievements/collection/badge_normal.png'),
+  badge_unearned: require('../../assets/pocha/achievements/collection/badge_unearned.png'),
+  gold_laurel: require('../../assets/pocha/achievements/collection/gold_laurel.png'),
+  hidden_medallion: require('../../assets/pocha/achievements/collection/hidden_medallion.png'),
+  hidden_question: require('../../assets/pocha/achievements/collection/hidden_question.png'),
+  padlock_closed: require('../../assets/pocha/achievements/collection/padlock_closed.png'),
+  padlock_open: require('../../assets/pocha/achievements/collection/padlock_open.png'),
+  soft_glow: require('../../assets/pocha/achievements/collection/soft_glow.png'),
+};

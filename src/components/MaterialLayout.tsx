@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type TextProps, type ViewStyle } from 'react-native';
+import { createContext, useRef, useContext, useState, type ReactNode } from 'react';
+import { Image } from './GameImage';
+import { Pressable, ScrollView, StyleSheet, Text, View, type TextProps, type ViewStyle } from 'react-native';
 import { Art, rect, type Rect } from './ScaledArt';
 import { materialArt as a } from './materialArt';
 
@@ -50,8 +51,10 @@ export function Control({ at, source, onPress, disabled, selected, label, childr
 }
 
 // Keep the scrollbar outside the scrollable content so it never obscures a control.
-export function MaterialList({ at, children, bar = 5 }: { at: Rect; children: ReactNode; bar?: number }) {
+export function MaterialList({ at, children, bar = 5, initialY = 0 }: { initialY?: number; at: Rect; children: ReactNode; bar?: number }) {
   const s = useContext(MaterialScale);
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const start = useRef(initialY);
   const [content, setContent] = useState(0);
   const [offset, setOffset] = useState(0);
   const height = at[3]*s;
@@ -59,8 +62,14 @@ export function MaterialList({ at, children, bar = 5 }: { at: Rect; children: Re
   const thumb = Math.min(height, Math.max(Math.min(26*s, height/2), height*height/Math.max(1, content)));
   const top = overflow > 0 ? Math.min(1, Math.max(0, offset/overflow))*(height-thumb) : 0;
   return <Box at={at}>
-    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1 }} nestedScrollEnabled showsVerticalScrollIndicator={false}
-      onContentSizeChange={(_, h) => setContent(h)} scrollEventThrottle={16}
+    <ScrollView ref={list} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1 }} nestedScrollEnabled showsVerticalScrollIndicator={false}
+      onContentSizeChange={(_, h) => {
+        setContent(h);
+        if (start.current > 0 && h > height) {
+          list.current?.scrollTo({y: Math.min(h-height,start.current*s),animated:false});
+          start.current = 0;
+        }
+      }} scrollEventThrottle={16}
       onScroll={event => setOffset(event.nativeEvent.contentOffset.y)}>
       {children}
     </ScrollView>

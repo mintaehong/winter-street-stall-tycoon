@@ -1,7 +1,6 @@
-import { flowerProducts } from './flowerArt';
+import { productArt } from './productArt';
 import { landscapeArt } from './landscapeArt';
 import { overviewArt } from './overviewArt';
-import { salesArt } from './salesArt';
 
 export const weatherIcons = {
   clear: overviewArt.icon_prep_weather_clear,
@@ -10,14 +9,9 @@ export const weatherIcons = {
 };
 
 export const dishes = {
-  ...flowerProducts,
-  beans: require('../../assets/pocha/preparation/sales_menu/food/fish_red_bean.png'),
-  cream: require('../../assets/pocha/preparation/sales_menu/food/fish_custard.png'),
-  chocolate: require('../../assets/pocha/preparation/sales_menu/food/fish_chocolate.png'),
+  ...productArt,
   flowerBeans: require('../../assets/pocha/preparation/sales_menu/food/flower_red_bean.png'),
   flowerCream: require('../../assets/pocha/preparation/sales_menu/food/flower_custard.png'),
-  cheese: salesArt.cheese, creamCheese: salesArt.creamCheese, dubai: salesArt.dubai,
-  injeolmi: salesArt.injeolmi, pizza: salesArt.pizza, sweetPotato: salesArt.sweetPotato,
 };
 
 export const menuArt = {

@@ -1,12 +1,12 @@
 import { syncDevelopment } from '../engine/selfDevelopment';
 import { assignedMenus, storedShift, validShiftHours } from '../engine/staff';
 import { beginEnergy, rates } from '../engine/energy';
-import { growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
+import { balance, growthCaps, zeroGrowthCounts, statKeys, type Stats } from '../config/balance';
 import { awardInitialLimits, normalizeInitialLimits } from '../engine/character';
 import { restoreNews } from '../engine/news';
 import { recipes, recipeIds } from '../config/progression';
 import { staffEnabled } from '../config/staff';
-import { recipeState, pendingMastery } from '../engine/progression';
+import { grantRecipes, recipeState, pendingMastery } from '../engine/progression';
 import { stages } from '../config/fame';
 import { initialFame } from '../engine/fame';
 import { completedDays, operatingYear, settlementPhase, totalOperatingDays } from '../engine/calendar';
@@ -66,7 +66,7 @@ export function decodeGame(raw: string | null): StoredGame {
   const phase = ended ? 'runComplete' : save.phase === 'prep' && !settled ? 'prep' : settlementPhase(day);
   const legacyInitialLimits = save.initialLimits === undefined;
   save.initialLimits = normalizeInitialLimits(save.initialLimits);
-  save.initialLimitAwards ??= {};
+  if (legacyInitialLimits) save.initialLimitAwards ??= {};
   if (legacyInitialLimits && phase !== 'runComplete') {
     // Both growth paths were permanent, so the initial and current values identify a real cap hit.
     save = awardInitialLimits(save, save.career?.initialStats ?? save.character.stats);
@@ -137,13 +137,22 @@ export function decodeGame(raw: string | null): StoredGame {
       const ids = layout[i]!;
       if ((slot.slotId && slot.slotId !== ids.slotId) || (slot.equipmentId && slot.equipmentId !== ids.equipmentId))
         throw new Error('Invalid slot identity');
+      if ('drawer' in ids && ids.drawer && slot.phase !== 'empty') {
+        const units = slot.batch;
+        if ((slot.phase !== 'filled' && slot.phase !== 'flipped') || !Array.isArray(units) ||
+            !units.length || units.length > balance.roast.capacity ||
+            units.some(u => recipes[u.flavor]?.product !== 'roastedSweetPotato' || !Number.isSafeInteger(u.cost) || u.cost < 0) ||
+            slot.flavor !== units[0]!.flavor || slot.cost !== units[0]!.cost ||
+            (slot.phase === 'flipped' && (!Number.isFinite(slot.since) || slot.since < 0 || slot.since > shift.elapsed)))
+          throw new Error('Invalid roasting drawer');
+      } else if (slot.batch || slot.drawer && !('drawer' in ids)) throw new Error('Unexpected roasting batch');
       return { ...slot, ...ids };
     });
   }
   // Grant the new alternative from completed production, never replay a past settlement.
   if (!ended && pendingMastery({ ...save, equipment }).includes('creamCheese')) {
     const recipes = recipeState(save);
-    save.recipes = { ...recipes, unlocked: [...recipes.unlocked, 'creamCheese'] };
+    save.recipes = grantRecipes(recipes, ['creamCheese']);
   }
   return {
     schema: 3, titles: envelope.titles,

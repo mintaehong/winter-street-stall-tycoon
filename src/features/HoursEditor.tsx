@@ -1,6 +1,6 @@
 import { staffArt } from '../components/staffArt';
 import { useContext, useRef, useState } from 'react';
-import { useAssets } from 'expo-asset';
+import { useArtwork } from '../hooks/useArtwork';
 import { Pressable, View, type GestureResponderEvent } from 'react-native';
 import { Box, Control, Label, MaterialScale, Picture, center, green, pale, red, row } from '../components/MaterialLayout';
 import { SalesWindow, salesAssets } from '../components/SalesWindow';
@@ -68,8 +68,12 @@ export function Demand({ save, allowed, range, change, busy, staff, off }: Contr
   const span = allowed.close - allowed.open;
   const periods = useDayDemand(save, allowed.open, allowed.close);
   const rate = (p: typeof periods[number]) => p.expected / (p.to - p.from);
-  const peak = periods.filter(p => p.from < close && p.to > open && p.expected > 0)
+  const peakIn = (window: Range) => periods.filter(p => p.from < window.close && p.to > window.open && p.expected > 0)
     .sort((a,b) => rate(b) - rate(a))[0];
+  const peak = peakIn(range);
+  // Keep demand colors tied to store hours while the employee's shift changes.
+  const business = staff ? save.schedule : range;
+  const colorPeak = staff ? peakIn(business) : peak;
   const highest = Math.max(0, ...periods.map(rate));
   const average = periods.reduce((sum,p) => sum + p.expected, 0) / span;
   const left = staff ? 73 : 64.67;
@@ -125,11 +129,13 @@ export function Demand({ save, allowed, range, change, busy, staff, off }: Contr
       if (!p || !p.expected) return null;
       const demand = rate(p);
       const height = (staff ? 60 : 72)*demand/highest;
-      const source = off || at < open || at >= close ? art.bar_off : peak && demand === rate(peak)
+      const trading = at >= business.open && at < business.close;
+      const working = !off && at >= open && at < close;
+      const source = !trading ? art.bar_off : colorPeak && demand === rate(colorPeak)
         ? art.bar_peak : demand > average ? art.bar_busy : art.bar_normal;
       return <View key={at} accessible accessibilityLabel={hour(at)+' 예상 '+demand.toFixed(1)+'명'}
         style={rect([xAt(at)+pad,baseline-height,step-2*pad,height],s)}>
-        <Box at={[0,0,step-2*pad,height]} style={{ opacity: off ? 0.5 : 1 }} source={source} />
+        <Box at={[0,0,step-2*pad,height]} style={{ opacity: trading && !working ? 0.55 : 1 }} source={source} />
       </View>;
     })}
     <Box at={[left,staff ? 265 : 277.5,384,5]} source={art.track} />
@@ -223,7 +229,7 @@ function Energy({ p, error }: { p: ReturnType<typeof preview>; error?: string | 
 
 export function HoursEditor({ save, close }: { save: Save; close(): void }) {
   const { schedule, error, busy } = useGame();
-  const [assets, assetError] = useAssets(hoursAssets);
+  const artReady = useArtwork(hoursAssets);
   const allowed = operatingHours(save);
   const [range, setRange] = useState<Range>(() => ({
     open: Math.max(allowed.open, Math.ceil(save.schedule.open)),
@@ -240,7 +246,7 @@ export function HoursEditor({ save, close }: { save: Save; close(): void }) {
     if (range[key] !== at) setRange({ ...range, [key]: at });
   }
   const disabled = busy || p.blocked || (range.open === save.schedule.open && range.close === save.schedule.close);
-  if (!assets && !assetError) return null;
+  if (!artReady) return null;
   return <SalesWindow title="영업시간 설정" save={save} close={close} busy={busy}>
     {s => <View testID="hours-editor" pointerEvents="box-none" style={rect([0,0,844,390],s)}>
       <Box at={[38,52,439,333]} source={a.list_panel} />

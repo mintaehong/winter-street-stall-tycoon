@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, Text, View, type ViewStyle } from 'react-native';
+import { Image } from '../components/GameImage';
+import { Modal, Pressable, Text, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
 

@@ -1,5 +1,6 @@
 ﻿import { useState, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Image } from './GameImage';
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { art } from './reportArt';
 
 export const ink = '#512B19', muted = '#805335', red = '#A73225', green = '#38642D', cream = '#FFF0C9';
@@ -10,7 +11,7 @@ export const tone = (n?: number) => !n ? ink : n < 0 ? red : green;
 export function Label({ children, size = 15, color = ink, center, regular, heading, label }:
   { children: ReactNode; size?: number; color?: string; center?: boolean; regular?: boolean; heading?: boolean; label?: string }) {
   return <Text accessibilityRole={heading ? 'header' : undefined} accessibilityLabel={label}
-    style={{ fontFamily: regular ? 'LedgerRegular' : 'LedgerBold', fontSize: size, color, textAlign: center ? 'center' : 'left' }}>{children}</Text>;
+    style={{ fontFamily: regular ? 'MarketRegular' : 'MarketBold', fontSize: size, color, textAlign: center ? 'center' : 'left' }}>{children}</Text>;
 }
 
 export function Picture({ source, size = 32 }: { source: number; size?: number }) {

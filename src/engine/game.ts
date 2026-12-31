@@ -14,10 +14,10 @@ import { closePromotion, referenceSubtotal, todayPromotion } from './bundlePromo
 import { initialFame, influx, scoreDay, qualityCredit } from './fame';
 import { fameEnabled } from '../config/fame';
 import { stallAt, baseStorageKg } from '../config/stalls';
-import { balance, growthCaps, zeroGrowthCounts, ingredientKeys, type Flavor, type Ingredient, type Stats } from '../config/balance';
-import { basicRecipes, batterFor, fillingFor, productRecipes, recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
-import { careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
-  recipeState, recordRecipe, titleEffect } from './progression';
+import { packSize, rawPotato, balance, growthCaps, zeroGrowthCounts, ingredientKeys, type Flavor, type Ingredient, type Stats } from '../config/balance';
+import { isRoast, rawFor, toppingFor, basicRecipes, batterFor, fillingFor, productRecipes, recipeIds, recipes, defaultRecipes, progression, recipeDefinition, recipeMaterials, titleTargets } from '../config/progression';
+import { freePortions, materialsFor, careerState, ingredientAllowed, menuIssue, operatingHours, pendingMastery, pieceCount, recipeCounts,
+  grantRecipes, recipeState, recordRecipe, titleEffect } from './progression';
 import { awardInitialLimits, hours, initialQuality, newVisitorMultiplier, normalizeInitialLimits, returnChance,
   satisfactionBonus, sideTime, validCharacter } from './character';
 import { operatingYear, settlementPhase, totalOperatingDays } from './calendar';
@@ -40,6 +40,7 @@ export function newGame(character: Character, storedLimits?: Stats, productId: F
   const { initialStock } = fish;
   const flower = productId === 'gukhwappang';
   const { equipment, cash } = startingBudget(productId, character.stats.capital);
+  if (cash < 0) return null;
   const basic = basicRecipes(productId);
   const { owner, shop, stats } = character;
   return checkFoodProgress({
@@ -52,7 +53,8 @@ export function newGame(character: Character, storedLimits?: Stats, productId: F
     growthLimits: { ...growthCaps }, growthCounts: { ...zeroGrowthCounts },
     currentStats: { ...stats }, product: foods[productId].name, productId, day: 1, year: 1, phase: 'prep', weather: 'clear',
     cash,
-    ingredients: { batter: flower ? 0 : initialStock, ...(flower ? { flowerBatter: initialStock } : {}), beans: initialStock, cream: 0 },
+    ingredients: productId === 'roastedSweetPotato' ? { batter: 0, beans: 0, cream: 0, roastChestnut: initialStock }
+      : { batter: flower ? 0 : initialStock, ...(flower ? { flowerBatter: initialStock } : {}), beans: initialStock, cream: 0 },
     schedule: { ...hours(stats.stamina), unitPrices: { beans: fish.unitPrices.beans, cream: fish.unitPrices.cream } },
     totalRevenue: 0, totalSold: 0, history: [], survivedDays: 0, runTitles: [], growth: { since: 1, recipes: {}, titles: {} },
     recipes: { unlocked: basic, active: [...basic], metrics: {}, events: [] },
@@ -67,14 +69,16 @@ export function buyIngredients(save: Save, ingredient: Ingredient): Save {
 export function ingredientOrderCost(save: Save, order: IngredientOrder) {
   const prices = ingredientPrices(save);
   return Math.round(ingredientKeys.reduce((total, ingredient) =>
-    total + (order[ingredient] ?? 0) * fish.purchaseLot * prices[ingredient], 0) * (1 - titleEffect(save, 'comebackCapital')));
+    total + (order[ingredient] ?? 0) * packSize(ingredient) * prices[ingredient], 0) * (1 - titleEffect(save, 'comebackCapital')));
 }
 
-export const packageKg = (id: Ingredient) => id === 'flowerBatter' ? balance.flower.batterKg : id === 'batter' ? 5 : id === 'beans' ? 3 : 1;
+export const packageKg = (id: Ingredient) =>
+  rawPotato(id) || id === 'roastIce' ? 2 : id === 'roastBrulee' ? .5 :
+  id === 'flowerBatter' ? balance.flower.batterKg : id === 'batter' ? 5 : id === 'beans' ? 3 : 1;
 
 export function storage(save: Save, order: IngredientOrder = {}) {
-  // Compare in kg ? portions per package to avoid fractional boundary errors.
-  const used = ingredientKeys.reduce((sum, id) => sum + packageKg(id) * (save.ingredients[id] ?? 0), 0);
+  // Use a common scale for 10- and 50-portion packages to avoid fractional boundary errors.
+  const used = ingredientKeys.reduce((sum, id) => sum + packageKg(id) * (save.ingredients[id] ?? 0) * (fish.purchaseLot / packSize(id)), 0);
   const ordered = ingredientKeys.reduce((sum, id) => sum + packageKg(id) * (order[id] ?? 0), 0);
   const max = baseStorageKg * stallAt(save.stallLevel).storageMultiplier;
   const remaining = (max - ordered) * fish.purchaseLot - used;
@@ -96,7 +100,7 @@ export function buyIngredientOrder(save: Save, order: IngredientOrder, ad = fals
   let cumulative = 0;
   let paid = 0;
   for (const ingredient of ingredientKeys) {
-    const quantity = (order[ingredient] ?? 0) * fish.purchaseLot;
+    const quantity = (order[ingredient] ?? 0) * packSize(ingredient);
     if (quantity === 0) continue;
     const usableThrough = save.day + fish.shelfLifeDays[ingredient] - 1;
     cumulative += quantity * prices[ingredient];
@@ -244,7 +248,7 @@ export function orderPrice(schedule: Schedule, order: { items: FlavorMap<number>
   const bundles = getBundles(schedule);
   const orderBundle = order.bundleOrder === false ? undefined : bundles.find(bundle => bundleKey(bundle) === bundleKey(items));
   const rate = orderBundle?.pricePercent ??
-    (bundles.length === 0 && items.beans > 0 && items.cream > 0 ? 100 - (schedule.mixedDiscount ?? 0) : 100);
+    (bundles.length === 0 && !recipeIds.some(id => isRoast(id) && items[id]) && items.beans > 0 && items.cream > 0 ? 100 - (schedule.mixedDiscount ?? 0) : 100);
   return Math.round(orderSubtotal(schedule, items) * rate / 100);
 }
 
@@ -255,16 +259,19 @@ function usesSelectedMenu(save: Save, active: Flavor[]) {
 
 function regularMarket(save: Save, includeLegacyPromotion: boolean, type?: CustomerType) {
   const active = recipeState(save).active;
-  if (hasFlowerMenu(save)) {
+  if (pieceOrders(save)) {
     const prices = getUnitPrices(save.schedule);
     const share = balance.flowerOrders[type ?? 'resident'].flowerShare;
-    const mixed = active.some(id => recipes[id].product === 'fish');
+    const weightsByFood = active.some(isRoast) ? balance.roastOrders[type ?? 'resident']
+      : { fish: 1 - share, gukhwappang: share, roastedSweetPotato: 0 };
+    const products = [...new Set(active.map(id => recipes[id].product))];
+    const total = products.reduce((n, product) => n + weightsByFood[product], 0);
     const offers: Shift['orderOffers'] = [];
     let lift = 0;
-    for (const product of ['fish', 'gukhwappang']) {
+    for (const product of products) {
       const ids = active.filter(id => recipes[id].product === product);
       if (!ids.length) continue;
-      const portion = mixed ? (product === 'fish' ? 1 - share : share) : 1;
+      const portion = weightsByFood[product] / total;
       const weights = ids.map(id => recipes[id].demand * (type ? recipeDefinition(id).preferences?.[type] ?? 1 : 1));
       const base = weights.reduce((sum, value) => sum + value, 0);
       ids.forEach((id, index) => {
@@ -314,7 +321,9 @@ export function bundleOrderWeight(bundle: Bundle, type: keyof typeof fish.mixedB
   const count = pieceCount(bundle);
   if (count < rules.minPieces || count < requestedPieces) return 0;
   const quantityWeight = count > requestedPieces ? rules.quantityWeight.excess : rules.quantityWeight.suitable;
-  const preferences = recipeIds.filter(id => (bundle[id] ?? 0) > 0).map(id => recipeDefinition(id).preferences?.[type] ?? 1);
+  // BAL-007 weights are relative to other potatoes, not multipliers for a registered bundle.
+  const preferences = recipeIds.filter(id => (bundle[id] ?? 0) > 0)
+    .map(id => isRoast(id) ? rules.preferenceWeight.normal : recipeDefinition(id).preferences?.[type] ?? 1);
   const preference = preferences.length ? preferences.reduce((sum, value) => sum + value, 0) / preferences.length
     : rules.preferenceWeight.normal;
   return rules.registeredBaseWeight * discountWeight * quantityWeight * preference * rules.synergyWeight.normal * rules.trendWeight.normal;
@@ -351,7 +360,7 @@ export function bundleChoicePreview(save: Save, bundles: Bundle[], draft: Bundle
   const base = orderMarkets(market(100));
   const current = orderMarkets(market(draft.pricePercent));
   return customer.types.flatMap(({ id, name }) => {
-    const sizes = orderSizes(id, hasFlowerMenu(save));
+    const sizes = orderSizes(id, pieceOrders(save), recipeState(save).active.some(isRoast));
     return [...new Set(sizes.map(size => size.pieces))].map(pieces => {
       const select = (source: Shift['orderOffersByType']) => source[id][sizes.findIndex(size => size.pieces === pieces)]!
         .find(offer => offer.fixed && bundleKey(offer.items) === key)?.chance ?? 0;
@@ -360,13 +369,14 @@ export function bundleChoicePreview(save: Save, bundles: Bundle[], draft: Bundle
   });
 }
 
-function hasFlowerMenu(save: Save) {
-  return recipeState(save).active.some(id => recipes[id].product === 'gukhwappang');
+function pieceOrders(save: Save) {
+  return recipeState(save).active.some(id => recipes[id].product !== 'fish');
 }
 
-function orderSizes(type: CustomerType, flower: boolean) {
+function orderSizes(type: CustomerType, perPiece: boolean, roast = false) {
+  if (roast) return balance.roastOrders[type].chances.map((chance, i) => ({ pieces: i + 1, chance }));
   const rule = balance.flowerOrders[type];
-  return flower ? rule.quantities.map((pieces, i) => ({ pieces, chance: rule.chances[i]! }))
+  return perPiece ? rule.quantities.map((pieces, i) => ({ pieces, chance: rule.chances[i]! }))
     : customer.orderUnits.map(units => ({ pieces: units * fish.orderUnit, chance: 1 / customer.orderUnits.length }));
 }
 
@@ -375,7 +385,7 @@ function orderMarkets(save: Save, bundles = availableBundles(save)) {
   for (const type of customer.types) {
     const { offers } = regularMarket(save, true, type.id);
     const trend = save.event;
-    const sizes = orderSizes(type.id, hasFlowerMenu(save));
+    const sizes = orderSizes(type.id, pieceOrders(save), recipeState(save).active.some(isRoast));
     markets[type.id] = sizes.map(({ pieces }) => {
       const market = orderMarket(bundles, offers, type.id, pieces);
       if (trend?.kind !== 'trend' || !recipeState(save).active.includes(trend.flavor)) return market;
@@ -437,12 +447,12 @@ export function forecastShift(save: Save, compareBundles = false) {
   const active = recipeState(save).active;
   const expected = { quantity: 0, counts: recipeCounts(active, () => 0, 0), revenue: 0, discount: 0, bundleChance: 0, mixedChance: 0 };
   const feasible = { counts: recipeCounts(active, () => 0, 0), revenue: 0, discount: 0 };
-  const flower = hasFlowerMenu(save);
+  const perPiece = pieceOrders(save);
   for (const { id } of customer.types) {
     markets[id].forEach((offers, index) => {
-      const size = orderSizes(id, flower)[index]!;
-      const units = flower ? size.pieces : size.pieces / fish.orderUnit;
-      if (flower) {
+      const size = orderSizes(id, perPiece, active.some(isRoast))[index]!;
+      const units = perPiece ? size.pieces : size.pieces / fish.orderUnit;
+      if (perPiece) {
         const regular = offers.filter(o => !o.fixed);
         const regularChance = regular.reduce((sum, o) => sum + o.chance, 0);
         const single = regular.reduce((sum, o) => sum + (o.chance / regularChance) ** units, 0);
@@ -498,7 +508,8 @@ export function forecastShift(save: Save, compareBundles = false) {
       }
       return result;
     };
-    const soldByFlavor = wholePortions(feasible.counts, orders, save.ingredients.batter + (save.ingredients.flowerBatter ?? 0));
+    const soldByFlavor = wholePortions(feasible.counts, orders, save.ingredients.batter + (save.ingredients.flowerBatter ?? 0) +
+      ingredientKeys.filter(rawPotato).reduce((sum, key) => sum + (save.ingredients[key] ?? 0), 0));
     const quantity = pieceCount(soldByFlavor);
     const materials = bundleMaterials(soldByFlavor);
     const ingredientCost = Math.round(ingredientKeys.reduce((sum, id) =>
@@ -589,7 +600,8 @@ function buildShift(save: Save, random: () => number, rest = false): Shift {
     slots: slotLayout(save.equipment).map(ids => ({ ...empty(), ...ids })),
     food: recipeCounts(recipeState(save).active, id => save.finishedReserve?.[id] ?? [], []),
     foodCosts: recipeCounts(recipeState(save).active, id => (save.finishedReserve?.[id] ?? []).map(() => 0), []),
-    ...(hasFlowerMenu(save) ? { flowerOrders: true } : {}),
+    ...(recipeState(save).active.some(isRoast) ? { roastOrders: true } : {}),
+    ...(recipeState(save).active.some(id => recipes[id].product === 'gukhwappang') ? { flowerOrders: true } : {}),
     finishedReserve: save.finishedReserve, orderOffers: offers, orderOffersByType,
     ...(hasMixed ? { mixedSales: { bundles: 0, revenue: 0, discount: 0,
       rate: singleBundle ? 100 - singleBundle.pricePercent : save.schedule.mixedDiscount ?? 0,
@@ -612,21 +624,29 @@ export function cookTiming(skill: number, graceBonus = 0, flower = false) {
   return { ready, ideal, burn: ideal + rule.burnAfterGraceMs };
 }
 
+export function roastTiming(skill: number, graceBonus = 0) {
+  const rule = balance.roast;
+  const ready = rule.ready - (skill - 1) * rule.speedPerStat;
+  const ideal = ready + (rule.graceMs + (skill - 1) * rule.gracePerStat) * (1 + graceBonus);
+  return { ready, ideal, burn: ideal + rule.burnAfterGraceMs };
+}
+
 export function slotStatus(slot: Slot, elapsed: number, skill: number, graceBonus = 0) {
   if (slot.phase !== 'cook' && slot.phase !== 'flipped') return slot.phase;
-  const { ready, burn } = cookTiming(skill, graceBonus, slot.flower);
+  const { ready, burn } = slot.drawer ? roastTiming(skill, graceBonus) : cookTiming(skill, graceBonus, slot.flower);
   if (elapsed >= slot.since + burn) return 'burnt';
   if (elapsed < slot.since + ready) return slot.phase;
   return slot.phase === 'cook' ? 'turn' : 'ready';
 }
 
-function productQuality(slot: { since: number; quality: number; flower?: boolean }, elapsed: number, skill: number, early = false, graceBonus = 0) {
-  const late = Math.max(0, elapsed - slot.since - cookTiming(skill, graceBonus, slot.flower).ideal);
+function productQuality(slot: { since: number; quality: number; drawer?: boolean; flower?: boolean }, elapsed: number, skill: number, early = false, graceBonus = 0) {
+  const late = Math.max(0, elapsed - slot.since - (slot.drawer ? roastTiming(skill, graceBonus) : cookTiming(skill, graceBonus, slot.flower)).ideal);
   const penalty = early ? fish.earlyTapQualityPenalty : late / 1000 * fish.delayPenaltyPerSecond;
   return Math.max(0, Math.min(fish.maximumQuality, slot.quality) - penalty);
 }
 
-export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+export type SlotInput = Ingredient | 'roast' | 'collect' | 'discard';
+export function operateSlot(save: Save, shift: Shift, target: number | Slot, ingredient: SlotInput = 'batter'): Shift {
   if (shift.energy?.rest) return shift;
   const slot = typeof target === 'number' ? shift.slots[target] : target;
   if (shift.workers?.some(w => w.equipmentId === slot?.equipmentId && ownsSlot(w, shift.elapsed, typeof target === 'number' ? target : shift.slots.indexOf(target), slot?.phase === 'empty'))) return shift;
@@ -634,7 +654,7 @@ export function operateSlot(save: Save, shift: Shift, target: number | Slot, ing
   return next === shift ? shift : spend(next, 'manufacture');
 }
 
-function operate(save: Save, shift: Shift, target: number | Slot, ingredient: Ingredient = 'batter'): Shift {
+function operate(save: Save, shift: Shift, target: number | Slot, ingredient: SlotInput = 'batter'): Shift {
   // UI passes the rendered slot. A repeated event cannot operate on its replacement.
   const index = typeof target === 'number' ? target : shift.slots.indexOf(target);
   const slot = shift.slots[index];
@@ -644,32 +664,58 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
   const status = slotStatus(slot, shift.elapsed, skill, grace);
   const replace = (next: Slot, change: Partial<Shift> = {}): Shift => ({
     ...shift, ...change, slots: shift.slots.map((value, i) => i === index
-      ? { ...next, ownerOnly: next.phase !== 'empty' && (slot.phase === 'empty' || slot.ownerOnly === true), slotId: slot.slotId, equipmentId: slot.equipmentId, flower: slot.flower }
+      ? { ...next, ownerOnly: next.phase !== 'empty' && (slot.phase === 'empty' || slot.ownerOnly === true), slotId: slot.slotId, equipmentId: slot.equipmentId, flower: slot.flower, drawer: slot.drawer }
       : value),
   });
-  const useIngredient = (ingredient: Ingredient, next: Slot): Shift => {
+  const consume = (ingredient: Ingredient) => {
     const [oldest, ...remaining] = shift.ingredientLots[ingredient] ?? [];
     const cost = oldest ? Math.round(oldest.value / oldest.quantity) : fish.ingredients[ingredient];
     const lots = oldest && oldest.quantity > 1
       ? [{ ...oldest, quantity: oldest.quantity - 1, value: oldest.value - cost }, ...remaining] : remaining;
-    return replace({ ...next, cost: (slot.cost ?? 0) + cost }, {
+    return { cost, change: {
       stats: { ...shift.stats, ingredientCost: shift.stats.ingredientCost + cost },
       ingredients: { ...shift.ingredients, [ingredient]: (shift.ingredients[ingredient] ?? 0) - 1 },
       ingredientLots: { ...shift.ingredientLots, [ingredient]: lots },
-    });
+    } };
   };
+  const useIngredient = (ingredient: Ingredient, next: Slot): Shift => {
+    const { cost, change } = consume(ingredient);
+    return replace({ ...next, cost: (slot.cost ?? 0) + cost }, change);
+  };
+  if (slot.drawer) {
+    const batch = slot.batch ?? [];
+    if (ingredient === 'roast') {
+      if (slot.phase !== 'filled' || !batch.length) return shift;
+      return replace({ ...slot, phase: 'flipped', since: shift.elapsed, startedAt: shift.elapsed, quality: initialQuality(skill) });
+    }
+    if (ingredient === 'discard' || ingredient === 'collect') {
+      if (status !== (ingredient === 'discard' ? 'burnt' : 'ready')) return shift;
+    } else {
+      if ((slot.phase !== 'empty' && slot.phase !== 'filled') || batch.length >= balance.roast.capacity ||
+          ingredient === 'batter' || ingredient === 'flowerBatter' || !isRoast(ingredient) ||
+          !recipeState(save).active.includes(ingredient)) return shift;
+      const raw = rawFor(ingredient), topping = toppingFor(ingredient);
+      if (!shift.ingredients[raw]) return shift;
+      if (topping && !freePortions(shift, topping)) return shift;
+      const { cost, change } = consume(raw);
+      const units = [...batch, { flavor: ingredient, cost }];
+      return replace({ phase: 'filled', ...units[0]!, batch: units }, change);
+    }
+  } else if (ingredient === 'roast' || ingredient === 'collect' || ingredient === 'discard') return shift;
   const batter = slot.flower ? 'flowerBatter' : 'batter';
   if (slot.phase === 'empty' && ingredient === batter && (shift.ingredients[batter] ?? 0) > 0) {
     return useIngredient(batter, { phase: 'batter' });
   }
-  if (slot.phase === 'batter' && ingredient !== 'batter' && ingredient !== 'flowerBatter') {
-    if (batterFor(ingredient) !== batter || !recipeState(save).active.includes(ingredient)) return shift;
+  if (slot.phase === 'batter' && ingredient !== 'collect' && ingredient !== 'discard' && ingredient !== 'batter' && ingredient !== 'flowerBatter') {
+    if (isRoast(ingredient) || batterFor(ingredient) !== batter || !recipeState(save).active.includes(ingredient)) return shift;
     const filling = fillingFor(ingredient);
-    if ((shift.ingredients[filling] ?? 0) <= 0) return shift;
+    if (!freePortions(shift, filling)) return shift;
     return useIngredient(filling, { phase: 'filled', flavor: ingredient });
   }
   if (slot.phase === 'filled' && ingredient === batter) return replace({ phase: 'cook', flavor: slot.flavor, cost: slot.cost,
     startedAt: shift.elapsed, since: shift.elapsed, quality: initialQuality(skill) });
+  const remaining = slot.batch?.slice(1);
+  const afterOne: Slot = remaining?.length ? { ...slot, ...remaining[0]!, batch: remaining } : empty();
   const fail = (kind: 'burnt' | 'poorQuality', next: Slot) => {
     const refund = Math.floor((slot.cost ?? 0) * titleEffect(save, 'failure'));
     return replace(next, { cash: shift.cash + refund, stats: { ...shift.stats,
@@ -678,7 +724,10 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
       recipeMetrics: 'flavor' in slot ? recordRecipe(shift.recipeMetrics, slot.flavor,
         { failed: 1, ingredientCost: (slot.cost ?? 0) - refund }) : shift.recipeMetrics });
   };
-  if (status === 'burnt') return fail('burnt', empty());
+  if (status === 'burnt') {
+    const next = fail('burnt', afterOne);
+    return remaining?.length ? operate(save, next, index, 'discard') : next;
+  }
   if (slot.phase === 'cook' || slot.phase === 'flipped') {
     const early = status === slot.phase;
     const quality = productQuality(slot, shift.elapsed, skill, early, grace);
@@ -686,15 +735,20 @@ function operate(save: Save, shift: Shift, target: number | Slot, ingredient: In
     const feedback = early ? { kind: 'early' as const, until } : undefined;
     if (slot.phase === 'cook') return replace({ ...slot, phase: 'flipped', since: shift.elapsed, quality, feedback });
     if (quality < fish.minimumSaleQuality) {
-      return fail('poorQuality', { phase: 'empty', feedback: { kind: 'poorQuality', until } });
+      return fail('poorQuality', { ...afterOne, feedback: { kind: 'poorQuality', until } });
     }
-    return replace({ phase: 'empty', feedback }, {
-      stats: { ...shift.stats, ...(slot.flower && slot.ownerOnly ? { flowerMade: (shift.stats.flowerMade ?? 0) + 1 } : {}),
+    const topping = slot.drawer ? toppingFor(slot.flavor) : undefined;
+    if (topping && !shift.ingredients[topping]) return shift;
+    const extra = topping && consume(topping);
+    const cost = (slot.cost ?? 0) + (extra?.cost ?? 0);
+    return replace({ ...afterOne, feedback }, {
+      ...extra?.change,
+      stats: { ...(extra?.change.stats ?? shift.stats), ...(slot.flower && slot.ownerOnly ? { flowerMade: (shift.stats.flowerMade ?? 0) + 1 } : {}),
         ownerMade: (shift.stats.ownerMade ?? 0) + Number(!!slot.ownerOnly) },
-      recipeMetrics: recordRecipe(shift.recipeMetrics, slot.flavor, { made: 1, best: Number(quality >= progression.bestQuality), ingredientCost: slot.cost ?? 0 }),
+      recipeMetrics: recordRecipe(shift.recipeMetrics, slot.flavor, { made: 1, best: Number(quality >= progression.bestQuality), ingredientCost: cost }),
       food: { ...shift.food, [slot.flavor]: [...(shift.food[slot.flavor] ?? []), quality] },
       foodCosts: { ...(shift.foodCosts ?? recipeCounts([], () => [], [])),
-        [slot.flavor]: [...(shift.foodCosts?.[slot.flavor] ?? []), slot.cost ?? 0] },
+        [slot.flavor]: [...(shift.foodCosts?.[slot.flavor] ?? []), cost] },
     });
   }
   return shift;
@@ -706,11 +760,11 @@ function expectedPayment(shift: Shift, schedule: Schedule, returning?: CustomerT
   let total = 0;
   for (const type of types) {
     const markets = shift.orderOffersByType[type.id];
-    const flower = shift.flowerOrders === true;
-    const sizes = orderSizes(type.id, flower);
+    const perPiece = !!(shift.flowerOrders || shift.roastOrders);
+    const sizes = orderSizes(type.id, perPiece, shift.roastOrders);
     markets.forEach((offers, i) => {
       for (const offer of offers) {
-        const units = offer.fixed ? 1 : sizes[i]!.pieces / (flower ? 1 : fish.orderUnit);
+        const units = offer.fixed ? 1 : sizes[i]!.pieces / (perPiece ? 1 : fish.orderUnit);
         const items = recipeCounts(recipeIds, id => (offer.items[id] ?? 0) * units, 0);
         total += sizes[i]!.chance * offer.chance * orderPrice(schedule, { items, bundleOrder: offer.fixed });
       }
@@ -732,7 +786,7 @@ function recordMiss(save: Save, shift: Shift, order: Customer, traffic: Traffic)
     let count = (order.items[id] ?? 0) - (shift.food[id]?.length ?? 0);
     if (count <= 0) continue;
     let cooking = 0;
-    for (const slot of shift.slots) {
+    for (const slot of individualSlots(shift.slots)) {
       if (!('flavor' in slot) || slot.flavor !== id) continue;
       const status = slotStatus(slot, order.deadline, skill, grace);
       if (status === 'ready' && 'quality' in slot) {
@@ -742,7 +796,7 @@ function recordMiss(save: Save, shift: Shift, order: Customer, traffic: Traffic)
     if (count <= 0) continue;
     missing = true;
     const required = Math.max(0, count - cooking);
-    for (const key of [batterFor(id), fillingFor(id)])
+    for (const key of materialsFor([id]))
       requiredMaterials[key] = (requiredMaterials[key] ?? 0) + required;
   }
   for (const slot of shift.slots) {
@@ -778,7 +832,7 @@ function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => n
   if (shift.workers.every(w => w.launch > elapsed && (!w.events.length || elapsed < (w.endMs ?? Infinity)) && w.events.every(e => e.at > elapsed)))
     return advanceCustomers(save, shift, elapsed, random);
   const workers = shift.workers.map(w => ({ ...w, events: [...w.events] }));
-  const timing = (id: Flavor) => cookTiming(save.currentStats.cooking, titleEffect(save, 'goldenHands'), batterFor(id) === 'flowerBatter');
+  const timing = (id: Flavor) => isRoast(id) ? roastTiming(save.currentStats.cooking, titleEffect(save, 'goldenHands')) : cookTiming(save.currentStats.cooking, titleEffect(save, 'goldenHands'), batterFor(id) === 'flowerBatter');
   const active = recipeState(save).active;
   while (true) {
     const at = Math.min(...workers.flatMap(w => [w.launch, ...w.events.map(e => e.at)]));
@@ -790,9 +844,11 @@ function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => n
         const { index } = event;
         w.events = w.events.filter(e => e !== event);
         if (attendance(w, at) !== '근무 중') continue;
-        const failed = current.slots[index]?.phase === 'cook' &&
-          slotStatus(current.slots[index]!, at, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt';
-        current = operate(save, current, index);
+        const failed = slotStatus(current.slots[index]!, at, save.currentStats.cooking, titleEffect(save, 'goldenHands')) === 'burnt';
+        const roast = current.slots[index]?.drawer;
+        const before = current;
+        current = operate(save, current, index, roast ? failed ? 'discard' : 'collect' : 'batter');
+        if (current === before) { w.status = '재료 부족'; continue; }
         if (current.slots[index]?.phase === 'flipped') w.events.push({ index, at: at + ready });
         else if (failed) { w.failed++; w.status = '제조 실패'; }
         else { w.made++; w.status = '제조 완료'; w.collected = { index, at }; }
@@ -800,19 +856,28 @@ function advanceClock(save: Save, shift: Shift, elapsed: number, random: () => n
     }
     for (const w of workers) {
       if (w.launch !== at) continue;
-      const flower = batterFor(w.menu) === 'flowerBatter';
+      const flower = recipes[w.menu].product === 'gukhwappang';
       const { ready, burn } = timing(w.menu);
-      w.launch += flower ? balance.flower.staffPeriod : staffPeriod;
+      w.launch += isRoast(w.menu) ? balance.roast.staffPeriod : flower ? balance.flower.staffPeriod : staffPeriod;
       if (attendance(w, at) !== '근무 중') continue;
       const menus = assignedMenus(w).filter(id => active.includes(id));
       w.status = w.events.length ? '제조 중' : '제조 대기';
       if (!menus.length) { w.status = '판매 제외'; continue; }
-      if (at + burn >= shift.duration) continue;
+      if (at + (isRoast(w.menu) ? ready : burn) >= shift.duration) continue;
       const { menu: f, missing } = staffDemand(current, menus);
       if (missing) w.status = '재료 부족';
       if (!f) continue;
       const index = current.slots.findIndex(s => s.equipmentId === w.equipmentId && s.phase === 'empty');
       if (index < 0) continue;
+      if (isRoast(f)) {
+        const loaded = operate(save, current, index, f);
+        if (loaded === current) { w.status = '재료 부족'; continue; }
+        current = operate(save, loaded, index, 'roast');
+        current.slots[index] = { ...current.slots[index]!, ownerOnly: false };
+        w.events.push({ index, at: at + (random() < balance.roast.failure ? burn : ready) });
+        w.status = '제조 중';
+        continue;
+      }
       // Commit the three inputs together so a missing filling never consumes batter.
       const filled = operate(save, operate(save, current, index, batterFor(f)), index, f);
       if (filled.slots[index]?.phase !== 'filled') { w.status = '재료 부족'; continue; }
@@ -862,16 +927,16 @@ function advanceCustomers(save: Save, shift: Shift, elapsed: number, random: () 
         : customer.types.find(entry => entry.id === returnType)!;
       const markets = shift.orderOffersByType[type.id];
       let draw = markets[0]!.length > 1 ? random() : 0;
-      const flower = shift.flowerOrders === true;
-      const sizes = orderSizes(type.id, flower);
+      const perPiece = !!(shift.flowerOrders || shift.roastOrders);
+      const sizes = orderSizes(type.id, perPiece, shift.roastOrders);
       let roll = random();
-      const size = flower ? sizes.findIndex(s => (roll -= s.chance) < 0) : Math.floor(roll * sizes.length);
+      const size = perPiece ? sizes.findIndex(s => (roll -= s.chance) < 0) : Math.floor(roll * sizes.length);
       const offers = markets[size] ?? markets.at(-1)!;
       const offer = offers.find(option => (draw -= option.chance) < 0) ?? offers.at(-1)!;
       const pieces = (sizes[size] ?? sizes.at(-1)!).pieces;
-      const units = offer.fixed || flower ? 1 : pieces / fish.orderUnit;
+      const units = offer.fixed || perPiece ? 1 : pieces / fish.orderUnit;
       const items = recipeCounts(recipeIds.filter(id => (offer.items[id] ?? 0) > 0), id => (offer.items[id] ?? 0) * units, 0);
-      if (flower && !offer.fixed) {
+      if (perPiece && !offer.fixed) {
         const regular = offers.filter(o => !o.fixed);
         const total = regular.reduce((sum, o) => sum + o.chance, 0);
         for (let n = 1; n < pieces; n++) {
@@ -970,6 +1035,11 @@ function processSale(save: Save, shift: Shift, id: number): Shift {
   };
 }
 
+// One shared heat clock, one cost and outcome per remaining unit.
+function individualSlots(slots: Slot[]): Slot[] {
+  return slots.flatMap<Slot>(slot => slot.batch?.map(unit => ({ ...slot, ...unit })) ?? [slot]);
+}
+
 export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, save.day, shift.openingUpkeep, shift.openingWages), grant = 0, random = Math.random): Save {
   if ((shift.runId && save.runId && shift.runId !== save.runId) || shift.influx.day !== save.day || save.phase !== 'prep' || save.endReason || save.day > totalOperatingDays || save.history.some(r => r.day === save.day)) return save;
   const { burnt, poorQuality, ...shiftStats } = shift.stats;
@@ -979,7 +1049,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   let refund = 0;
   let shiftMetrics = shift.recipeMetrics;
   const discarded = new Map(active.map(id => [id, shift.food[id]?.length ?? 0]));
-  for (const slot of shift.slots) {
+  for (const slot of individualSlots(shift.slots)) {
     const status = slotStatus(slot, shift.elapsed, save.currentStats.cooking, grace);
     const failed = status === 'burnt' || (status === 'ready' && 'quality' in slot &&
       productQuality(slot, shift.elapsed, save.currentStats.cooking, false, grace) < fish.minimumSaleQuality);
@@ -1005,6 +1075,11 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
       wasteBreakdown.unfinished++;
       if ('flavor' in slot) shiftMetrics = recordRecipe(shiftMetrics, slot.flavor, { ingredientCost: slot.cost ?? 0 });
     }
+  }
+  const roastIds = productRecipes('roastedSweetPotato');
+  if (active.some(isRoast)) {
+    shiftStats.roastFailed = roastIds.reduce((n, id) => n + (shiftMetrics?.[id]?.failed ?? 0), 0);
+    shiftStats.roastUnsold = roastIds.reduce((n, id) => n + (discarded.get(id) ?? 0), 0);
   }
   const stats = {
     ...shiftStats, traffic: shiftStats.traffic && { ...shiftStats.traffic, closing: shift.customers.length }, ingredientCost: shiftStats.ingredientCost - refund, lost: shiftStats.lost + shift.customers.length,
@@ -1053,7 +1128,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const career = { ...previous, hadLowCash: previous.hadLowCash || cash < titleTargets.lowCash,
     maxDays: previous.maxDays,
     failures: previous.failures + wasteBreakdown.burnt + wasteBreakdown.poorQuality
-      - productRecipes('gukhwappang').reduce((sum, id) => sum + (shiftMetrics?.[id]?.failed ?? 0), 0),
+      - (shiftStats.roastFailed ?? 0) - productRecipes('gukhwappang').reduce((sum, id) => sum + (shiftMetrics?.[id]?.failed ?? 0), 0),
     bestMade: previous.bestMade + productRecipes("fish").reduce((sum, id) => sum + (shiftMetrics?.[id]?.best ?? 0), 0),
   };
   const recipeProgress = recipeState(save);
@@ -1095,7 +1170,7 @@ export function settle(save: Save, shift: Shift, expenses = dailyExpenses(save, 
   const unlocks = pendingMastery(next);
   const withFood = recordFoodSettlement(save, next, result);
   return unlocks.length ? { ...withFood, history: [...save.history, { ...result, unlockedRecipes: unlocks }],
-    recipes: { ...recipeProgress, metrics, unlocked: [...recipeProgress.unlocked, ...unlocks] } } : withFood;
+    recipes: grantRecipes({ ...recipeProgress, metrics }, unlocks) } : withFood;
 }
 
 export function nextDay(save: Save, random = Math.random): Save {

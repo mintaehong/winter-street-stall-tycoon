@@ -8,3 +8,4 @@ const packs: Partial<Record<Ingredient, number>> = {
 };
 export const pack = (id: Ingredient) => packs[id] ?? packageImage(id);
 export const nameOf = (id: Ingredient) => id === 'batter' ? '붕어빵 반죽' : id === 'flowerBatter' ? '국화빵 반죽' : recipes[id].ingredient;
+export const bagCount = (count: number) => count + '봉';

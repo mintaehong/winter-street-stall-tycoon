@@ -1,5 +1,4 @@
 export const staffArt = {
-  fish_cheese: require('../../assets/pocha/preparation/staff/fish_cheese.png'),
   shift_off: require('../../assets/pocha/preparation/staff/shift_off.png'),
   shift_on: require('../../assets/pocha/preparation/staff/shift_on.png'),
   chevron: require('../../assets/pocha/preparation/staff/chevron.png'),

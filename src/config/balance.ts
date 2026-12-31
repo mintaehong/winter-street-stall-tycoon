@@ -7,7 +7,7 @@ export const statLabels = {
 export type Stat = keyof typeof statLabels;
 export type Stats = Record<Stat, number>;
 export const statKeys = Object.keys(statLabels) as Stat[];
-import { batterFor, recipeIds, recipes, type RecipeId } from './progression';
+import { rawFor, isRoast, batterFor, recipeIds, recipes, type RecipeId } from './progression';
 
 const recipeRecord = <T>(value: (id: RecipeId) => T) =>
   Object.fromEntries(recipeIds.map(id => [id, value(id)])) as Record<RecipeId, T>;
@@ -28,7 +28,7 @@ export const balance = {
   clock: { defaultOpen: 10, defaultClose: 21, gameMinutes: 660, realMs: 330_000 },
   fish: {
     ingredients: { batter: batterCost, flowerBatter: flowerBatterCost,
-      ...recipeRecord(id => recipes[id].cost - (batterFor(id) === 'batter' ? batterCost : flowerBatterCost)) },
+      ...recipeRecord(id => isRoast(id) ? recipes[id].cost - (rawFor(id) === id ? 0 : recipes[rawFor(id)].cost) : recipes[id].cost - (batterFor(id) === 'batter' ? batterCost : flowerBatterCost)) },
     slotCount: 6, initialStock: 24, purchaseLot: 50,
     shelfLifeDays: { flowerBatter: 3, batter: 3, ...recipeRecord(id => recipes[id].shelfLife) },
     flavors: recipeRecord(id => recipes[id].short), creamOrderChance: 0.4,
@@ -53,6 +53,13 @@ export const balance = {
     earlyTapQualityPenalty: 8, minimumSaleQuality: 80, feedbackMs: 900,
   },
   flower: { batterKg: 2.5, sideMs: 2800, minimumSideMs: 1000, speedPerStat: 100, graceMs: 1200, gracePerStat: 150, burnAfterGraceMs: 3000, staffPeriod: 8433, failure: 0.08, hiddenFailureLimit: 0.05 },
+  roast: { ready: 30000, speedPerStat: 500, graceMs: 4000, gracePerStat: 200, burnAfterGraceMs: 6000,
+    staffPeriod: 16867, failure: .08, capacity: 3, pack: 10, maxUnsold: 2, bruleeSales: 500 },
+  roastOrders: {
+    student: { chances: [.60,.40,0], fish: 30, gukhwappang: 45, roastedSweetPotato: 25 },
+    resident: { chances: [.30,.55,.15], fish: 35, gukhwappang: 35, roastedSweetPotato: 30 },
+    office: { chances: [.45,.45,.10], fish: 39, gukhwappang: 26, roastedSweetPotato: 35 },
+  },
   flowerOrders: {
     student: { quantities: [3, 4, 5], chances: [0.3, 0.5, 0.2], flowerShare: 0.6 },
     resident: { quantities: [4, 5, 6], chances: [0.2, 0.5, 0.3], flowerShare: 0.5 },
@@ -84,7 +91,9 @@ export const balance = {
 
 export type Flavor = RecipeId;
 export type Ingredient = 'flowerBatter' | 'batter' | Flavor;
-export const ingredientKeys: readonly Ingredient[] = ['batter', 'flowerBatter', ...recipeIds.filter(id => id !== 'flowerBeans' && id !== 'flowerCream')];
+export const rawPotato = (id: Ingredient) => id !== 'batter' && id !== 'flowerBatter' && isRoast(id) && rawFor(id) === id;
+export const packSize = (id: Ingredient) => rawPotato(id) ? balance.roast.pack : balance.fish.purchaseLot;
+export const ingredientKeys: readonly Ingredient[] = ['batter', 'flowerBatter', ...recipeIds.filter(id => id !== 'flowerBeans' && id !== 'flowerCream' && id !== 'roastCheese')];
 export const ingredientLabels = { batter: '반죽', flowerBatter: '국화빵 반죽', ...recipeRecord(id => ['beans', 'cream'].includes(id) ? recipes[id].short : recipes[id].ingredient) };
 export const recipeCost = (flavor: Flavor) => recipes[flavor].cost;
 export const unitCost = recipeCost('beans');

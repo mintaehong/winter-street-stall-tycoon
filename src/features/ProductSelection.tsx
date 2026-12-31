@@ -1,4 +1,5 @@
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from '../components/GameImage';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { landscapeArt as art } from '../components/landscapeArt';
 import { won } from '../components/ui';
@@ -14,6 +15,11 @@ const conditionArt = {
   eomuk: art.prep_icon_visitors, hotteok: art.prep_icon_cash, roastedSweetPotato: art.prep_icon_calendar,
 };
 const profiles = {
+  roastedSweetPotato: {
+    type: '일괄 구이형', summary: '서랍마다 따로 구워요.',
+    intro: '뜨끈한 군고구마!\n밤고구마와 호박고구마로 시작해요.',
+    traits: ['서랍 4개에 3개씩 담을 수 있어요.', '굽기를 누르면 뒤집을 필요가 없어요.', '다 익으면 한 개씩 꺼내세요.'],
+  },
   fish: {
     type: '균형형', summary: '운영이 안정적이에요.',
     intro: '겨울 길거리 장사의 대표 메뉴!\n누구나 좋아하는 국민 간식이에요.',
@@ -60,6 +66,7 @@ export function ProductSelection({ selected, capital, progress = initialFoodProg
   const canStart = canSelectFood(selected, progress);
   const profile = canStart ? profiles[selected] : undefined;
   const budget = canStart ? startingBudget(selected, capital) : undefined;
+  const insufficient = budget && budget.cash < 0;
   const costs = budget && [
     { label: '조리기구 가격', icon: art.icon_equipment, amount: budget.equipment.price },
     { label: '초기 재료 비용', icon: art.icon_ingredient_cost, amount: budget.ingredientCost },
@@ -171,12 +178,12 @@ export function ProductSelection({ selected, capital, progress = initialFoodProg
               }]}>• {line}</Text>)}
             </View>
           </>}
-          {error && <Text accessibilityRole="alert" style={[s.text, { color: '#a82515', fontSize: 12 * scale }]}>{error}</Text>}
+          {(error || insufficient) && <Text accessibilityRole="alert" style={[s.text, { color: '#a82515', fontSize: 12 * scale }]}>{error || '초기 자본이 부족해요. 자본을 올려 주세요.'}</Text>}
         </ScrollView>
-        <Pressable accessibilityRole="button" disabled={busy || !canStart} onPress={onStart} hitSlop={4}
+        <Pressable accessibilityRole="button" disabled={busy || !canStart || insufficient} onPress={onStart} hitSlop={4}
           style={({ pressed }) => [s.row, { position: 'absolute', left: 16 * unit, top: startTop,
             ...startSize, justifyContent: 'center', gap: 8 * unit }, pressed && s.pressed]}>
-          {frame(busy || !canStart ? art.title_button_disabled : art.title_button_primary, startSize)}
+          {frame(busy || !canStart || insufficient ? art.title_button_disabled : art.title_button_primary, startSize)}
           {icon(art.icon_play, 26 * scale)}
           <Text style={[s.light, { fontSize: compact ? 20 : 24 * scale }]}>시작하기</Text>
         </Pressable>

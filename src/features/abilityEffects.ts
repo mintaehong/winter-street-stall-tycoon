@@ -8,12 +8,12 @@ import { developedStat } from '../engine/selfDevelopment';
 import type { Save } from '../types/game';
 
 export const effectSummaries: Record<Stat, string> = {
-  looks: '외모와 운은 일반 손님 유입 배율에 함께 반영됩니다.',
-  capital: '캐릭터 생성 시 초기 자본금에만 적용됩니다.',
-  luck: '일반 손님 유입과 이벤트 발생 시 긍정 이벤트의 선택 가중치에 영향을 줍니다.',
-  personality: '구매 만족도를 보정하고 재방문 후보의 확정 확률에 영향을 줍니다.',
-  cooking: '굽는 시간과 적정 시간 여유, 제조 시작 품질, 판매 메뉴 상한에 영향을 줍니다.',
-  stamina: '최대 체력, 영업 중 시간당 소모량, 휴식 중 시간당 회복량에 영향을 줍니다.',
+  looks: '새로운 손님이 더 많이 찾아와요.\n외모와 운이 함께 적용된 효과예요.',
+  capital: '새 가게를 만들 때\n초기 자본금을 결정해요.',
+  luck: '가중치는 이벤트 발생 확률과 달라요.\n외모와 운이 함께 적용된 효과예요.',
+  personality: '손님의 구매 만족도를 높이고\n재방문 후보가 다시 올 확률을 높여요.',
+  cooking: '굽기 시간과 여유 시간, 초기 품질,\n판매 메뉴 수에 영향을 줘요.',
+  stamina: '최대 체력과 영업 중 소모량,\n휴식 중 회복량에 영향을 줘요.',
 };
 
 const number = (value: number, digits = 2) => value.toLocaleString('ko-KR', { maximumFractionDigits: digits });
@@ -24,17 +24,20 @@ const rate = (value: number) => points(value) + '/시간';
 
 type Metric = { label: string; value: string };
 
-export function abilityMetrics(save: Save, stat: Stat, value = save.currentStats[stat]): Metric[] {
+export function abilityMetrics(save: Save, stat: Stat, value = save.currentStats[stat], detail = false): Metric[] {
+  const traffic = detail ? '신규 손님 유입률' : '기본 유입';
+  const factor = detail ? percentChange : multiplier;
+  const time = detail ? detailSeconds : seconds;
   const { looks, luck } = save.currentStats;
   switch (stat) {
-    case 'looks': return [{ label: '기본 유입', value: multiplier(newVisitorMultiplier(value, luck)) }];
+    case 'looks': return [{ label: traffic, value: factor(newVisitorMultiplier(value, luck)) }];
     case 'capital': {
       const initial = (save.career?.initialStats ?? save.character.stats).capital;
       return [{ label: '생성 시 초기 자본금', value: number(startingCapital(initial), 0) + '원' }];
     }
     case 'luck': return [
-      { label: '기본 유입', value: multiplier(newVisitorMultiplier(looks, value)) },
-      { label: '긍정 이벤트 가중치', value: multiplier(positiveEventWeight(save, value)) },
+      { label: traffic, value: factor(newVisitorMultiplier(looks, value)) },
+      { label: '긍정 이벤트 가중치', value: factor(positiveEventWeight(save, value)) },
     ];
     case 'personality': {
       const bonus = satisfactionBonus(value);
@@ -46,8 +49,8 @@ export function abilityMetrics(save: Save, stat: Stat, value = save.currentStats
     case 'cooking': {
       const { ready, ideal } = cookTiming(value, titleEffect(save, 'goldenHands'));
       return [
-        { label: '한 면 굽기', value: seconds(ready) },
-        { label: '적정 시간 여유', value: seconds(ideal - ready) },
+        { label: '한 면 굽기', value: time(ready) },
+        { label: '적정 시간 여유', value: time(ideal - ready) },
         { label: '초기 품질', value: points(initialQuality(value)) },
         { label: '판매 메뉴', value: sellingLimit(save, value) + '종' },
       ];
@@ -61,6 +64,20 @@ export function abilityMetrics(save: Save, stat: Stat, value = save.currentStats
       ];
     }
   }
+}
+
+export function percentChange(multiplier: number) {
+  const change = Math.round((multiplier - 1) * 1000) / 10;
+  return (change > 0 ? '+' : '') + number(change || 0, 1) + '%';
+}
+
+export function detailSeconds(ms: number) {
+  return (ms % 100 ? '약 ' : '') + number(ms / 1000, 1) + '초';
+}
+
+// The self-development preview retains its existing units and precision.
+export function detailMetrics(save: Save, stat: Stat): Metric[] {
+  return abilityMetrics(save, stat, save.currentStats[stat], true);
 }
 
 export function primaryEffectPreview(save: Save, stat: Stat) {

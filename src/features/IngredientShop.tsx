@@ -1,16 +1,19 @@
+import { PhoneFocus } from '../components/PhoneSkin';
 import { useContext, useState } from 'react';
-import { Asset, useAssets } from 'expo-asset';
-import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useArtwork, preloadArtwork } from '../hooks/useArtwork';
+import { Image, ImageScreen } from '../components/GameImage';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { materialArt as a } from '../components/materialArt';
 import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, green, pale, red, row } from '../components/MaterialLayout';
-import { nameOf, pack } from '../components/materialProduct';
+import { bagCount, nameOf, pack } from '../components/materialProduct';
 import { recipeIcons } from '../components/recipeNavigation';
-import { recipeArt, recipePackAssets } from '../components/recipeArt';
+import { productArt } from '../components/productArt';
+import { recipePackAssets } from '../components/recipeArt';
 import { won } from '../components/ui';
-import { balance, ingredientKeys, ingredientLabels, type Ingredient } from '../config/balance';
+import { packSize, balance, ingredientKeys, ingredientLabels, type Ingredient } from '../config/balance';
 import { foods } from '../config/foods';
-import { batterFor, fillingFor, recipes, type RecipeId } from '../config/progression';
+import { recipeMaterials, fillingFor, recipes, type RecipeId } from '../config/progression';
 import { packageKg, storage, ingredientOrderCost, ingredientPrices, ingredientWeek, stockLots } from '../engine/game';
 import { materialsFor, recipeState } from '../engine/progression';
 import { delayed } from '../engine/events';
@@ -20,42 +23,42 @@ import type { IngredientLot, IngredientOrder, Save } from '../types/game';
 import { MaterialDiscount, type MaterialQuote } from './MaterialDiscount';
 import { CrisisButton } from './Rewards';
 
-const artwork = [...Object.values(a), recipeIcons.beans, recipeIcons.cream, ...recipePackAssets];
+const artwork = [...Object.values(a), recipeIcons.beans, recipeIcons.cream, ...recipePackAssets, ...Object.values(productArt)];
 export function preloadIngredientShop() {
-  return Asset.loadAsync(artwork);
+  return preloadArtwork(artwork);
 }
 
 const dishes: Partial<Record<RecipeId, number>> = {
   beans: a.fish_bean, cream: a.fish_custard, flowerBeans: a.flower_bean, flowerCream: a.flower_custard,
 };
 const filters = ['all', 'fish', 'gukhwappang', 'roastedSweetPotato'] as const;
-const { purchaseLot, shelfLifeDays, orderUnit } = balance.fish;
+const { shelfLifeDays, orderUnit } = balance.fish;
 const kg = (value: number) => Number(value.toFixed(2)) + 'kg';
 const emptyOrder = (): IngredientOrder => ({});
 const tabs = ['재료 주문', '보유 재고'] as const;
 const separator = { borderBottomWidth: 1, borderColor: '#dba766' };
 
-export function IngredientShop({ save, onClose }: { save: Save; onClose: () => void }) {
-  const [assets, assetError] = useAssets(artwork);
+export function IngredientShop({ save, onClose, focus }: { save: Save; focus?: Ingredient; onClose: () => void }) {
+  const artReady = useArtwork(artwork);
   const [scale, setScale] = useState(0);
-  if (!assets && !assetError) return null;
+  if (!artReady) return null;
   return <Modal supportedOrientations={['landscape-left', 'landscape-right']} animationType="fade"
     onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-    <SafeAreaProvider style={{ backgroundColor: '#203f65' }}>
+    <ImageScreen layoutReady={scale > 0}><SafeAreaProvider style={{ backgroundColor: '#203f65' }}>
       <Image source={a.winter_street} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%', position: 'absolute' }} />
       <SafeAreaView style={{ flex: 1 }}>
         <View style={[center, { flex: 1 }]} accessibilityViewIsModal onLayout={({ nativeEvent: { layout } }) =>
           setScale(Math.min(layout.width/769, layout.height/390))}>
           {scale > 0 && <MaterialScale.Provider value={scale}>
-            <Shop save={save} onClose={onClose} />
+            <Shop focus={focus} save={save} onClose={onClose} />
           </MaterialScale.Provider>}
         </View>
       </SafeAreaView>
-    </SafeAreaProvider>
+    </SafeAreaProvider></ImageScreen>
   </Modal>;
 }
 
-function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
+function Shop({ save, onClose, focus }: { save: Save; focus?: Ingredient; onClose: () => void }) {
   const s = useContext(MaterialScale);
   const [quote,setQuote] = useState<MaterialQuote>();
   const { busy, error, checkout } = useGame();
@@ -77,7 +80,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
   };
   // Keep each batter with its fillings, listing shared ingredients only once.
   const selectedKeys = matching(filter);
-  const visible = [...new Set([...ids.flatMap(id => [batterFor(id), fillingFor(id)]), ...keys])]
+  const visible = [...new Set([...ids.flatMap(id => materialsFor([id])), ...keys])]
     .filter(id => selectedKeys.includes(id));
   const short = materialsFor(active).filter(id => count(id) < orderUnit);
   const lots = stockLots(save);
@@ -110,7 +113,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
     setQuote(undefined);
     if (paid) {
       setCart(emptyOrder());
-      setReceipt(orderCount + '봉 · ' + won(save.cash - useGame.getState().save!.cash) + ' 결제 완료');
+      setReceipt(bagCount(orderCount) + ' · ' + won(save.cash - useGame.getState().save!.cash) + ' 결제 완료');
     }
   }
 
@@ -177,8 +180,9 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
       </Control>;
     })}
     <Box at={[45,131,464,246]} style={{ backgroundColor: '#ffeacd', borderRadius: 8*s, borderWidth: s, borderColor: '#db9d5d' }} />
-    <MaterialList key={tab + filter} at={[46,132,462,244]} bar={8}>
+    <MaterialList key={tab + filter} at={[46,132,462,244]} bar={8} initialY={focus && shopping && filter === 'all' ? visible.indexOf(focus)*61 : 0}>
       {visible.map((id, index) => {
+        const purchaseLot = packSize(id);
         const held = count(id);
         const qty = cart[id] ?? 0;
         const previous = save.previousMarketPrices?.[id];
@@ -219,6 +223,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
               source={increase ? a.quantity_plus_disabled : a.quantity_plus} onPress={() => adjust(id,1)} />
           </> : <Expiry deadlines={deadlines} day={save.day} missing={missing} expanded={expanded}
             toggle={() => setDetail(expanded ? undefined : id)} />}
+          {shopping && filter === 'all' && focus === id && <PhoneFocus />}
         </View>;
       })}
     </MaterialList>
@@ -227,7 +232,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
       borderTopLeftRadius: 12*s, borderTopRightRadius: 12*s }}>
       <Picture source={shopping ? a.icon_cart : a.icon_prep_inventory} w={32} h={26} />
       <Label size={18}>{shopping ? '장바구니' : '재고 현황'}</Label>
-      {shopping && <Label style={styles.right}>총 {orderCount}봉</Label>}
+      {shopping && <Label style={styles.right}>총 {bagCount(orderCount)}</Label>}
     </Box>
     <Capacity space={space} shopping={shopping} />
     {shopping ? <>
@@ -239,7 +244,7 @@ function Shop({ save, onClose }: { save: Save; onClose: () => void }) {
         {ordered.map(id => <View key={id} style={{ ...row, ...separator, height: 32*s, gap: 4*s }}>
           <Picture source={pack(id)} w={24} h={22} />
           <Label size={12} style={{ width: 103*s }}>{nameOf(id)}</Label>
-          <Label size={12}>{cart[id]}봉</Label>
+          <Label size={12}>{bagCount(cart[id] ?? 0)}</Label>
           <Label style={styles.right}>{won(ingredientOrderCost(save,{ [id]: cart[id] }))}</Label>
         </View>)}
       </MaterialList>
@@ -344,12 +349,12 @@ function Inventory({ save, short, active }: { save: Save; short: Ingredient[]; a
   const hasSupport = canExtend(save);
   const large = active.length <= 2;
   const [expanded, setExpanded] = useState('');
-  // Each menu takes one portion of batter and one filling. Never add menu maxima.
+  // A shared raw variety may also be sold plain, without any topping.
   const shared = materialsFor(active).flatMap(id => {
-    const related = active.filter(r => batterFor(r) === id || fillingFor(r) === id);
+    const related = active.filter(r => !!recipeMaterials(r)[id]);
     if (related.length < 2) return [];
     const others = materialsFor(related).filter(other => other !== id);
-    const limit = Math.min(count(id), others.reduce((sum, other) => sum + count(other), 0));
+    const limit = related.some(r => materialsFor([r]).length === 1) ? count(id) : Math.min(count(id), others.reduce((sum, other) => sum + count(other), 0));
     return [{ id, limit, menus: related.length, filling: fillingFor(related[0]!) === id }];
   }).sort((a,b) => Number(b.limit > 0)-Number(a.limit > 0) || Number(b.filling)-Number(a.filling) || a.menus-b.menus);
   const messages = [
@@ -361,9 +366,9 @@ function Inventory({ save, short, active }: { save: Save; short: Ingredient[]; a
   const noticeHeight = messages.length > 1 || expanded ? 54 : hasSupport ? 42 : 32;
   const noticeTop = 293 - noticeHeight/2;
   const recipesView = active.map(id => {
-    const qty = Math.min(count(batterFor(id)), count(fillingFor(id)));
+    const qty = Math.min(...materialsFor([id]).map(count));
     const icon = large && (id === 'beans' || id === 'cream')
-      ? recipeIcons[id] : dishes[id] ?? recipeArt(id)?.finished ?? pack(fillingFor(id));
+      ? recipeIcons[id] : dishes[id] ?? productArt[id];
     return <View key={id} style={{ width: 118*s, height: (large ? 74 : 37)*s, ...center, flexDirection: large ? 'column' : 'row' }}>
       {!large && <Box at={[0,0,118,37]} source={a.recipe_card} />}
       <Picture source={icon} w={large ? 83 : 42} h={large ? 51 : 30} />

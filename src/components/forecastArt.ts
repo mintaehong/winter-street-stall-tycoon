@@ -1,11 +1,28 @@
+import { materialArt } from './materialArt';
+import { overviewArt } from './overviewArt';
+import { statArt } from './statArt';
+import { phoneArt } from './phoneArt';
+import { journalArt, yesterdayArt } from './yesterdayArt';
+import { landscapeArt } from './landscapeArt';
+
+const { winter_street, material_sign, status_panel, close, button_order, icon_cart } = materialArt;
+const { icon_prep_calendar, icon_prep_cash, icon_self_development, icon_prep_profit, icon_forecast,
+  icon_prep_visitors, icon_sales_menu, icon_prep_energy, icon_prep_inventory, icon_prep_warning } = overviewArt;
+
 export const forecastArt = {
-  chart_bar_normal: require('../../assets/pocha/preparation/forecast/ui_forecast_chart_bar_normal.png'),
-  chart_bar_peak: require('../../assets/pocha/preparation/forecast/ui_forecast_chart_bar_peak.png'),
-  chart_frame: require('../../assets/pocha/preparation/forecast/ui_forecast_chart_frame.png'),
-  customer_frame: require('../../assets/pocha/preparation/forecast/ui_forecast_customer_frame.png'),
-  material_order_button: require('../../assets/pocha/preparation/forecast/ui_forecast_material_order_button.png'),
-  material_warning: require('../../assets/pocha/preparation/forecast/ui_forecast_material_warning.png'),
-  menu_row: require('../../assets/pocha/preparation/forecast/ui_forecast_menu_row.png'),
-  production_frame: require('../../assets/pocha/preparation/forecast/ui_forecast_production_frame.png'),
-  title: require('../../assets/pocha/preparation/forecast/ui_forecast_title.png'),
+  winter_street, material_sign, status_panel, close, button_order, icon_cart,
+  icon_prep_calendar, icon_prep_cash, icon_self_development, icon_prep_profit, icon_forecast,
+  icon_prep_visitors, icon_sales_menu, icon_prep_energy, icon_prep_inventory, icon_prep_warning,
+  info: statArt.info, msg: phoneArt.msg,
+  icon_success: require('../../assets/pocha/ingredients/icon_success.png'),
+  owner_female_thinking: require('../../assets/pocha/preparation/forecast/owner_female_thinking.png'),
+  owner_female_tired: require('../../assets/pocha/preparation/forecast/owner_female_tired.png'),
+  owner_male_tired: require('../../assets/pocha/preparation/forecast/owner_male_tired.png'),
+  owner_male_thinking: require('../../assets/pocha/preparation/forecast/owner_male_thinking.png'),
+  owner_male_joy: yesterdayArt.owner, owner_male_worried: journalArt.owner_worried,
+  owner_female_joy: journalArt.owner_female_joy, owner_female_worried: journalArt.owner_female_worried,
+};
+export const forecastWeather = {
+  clear: overviewArt.icon_prep_weather_clear, lightSnow: statArt.icon_light_snow,
+  blizzard: landscapeArt.prep_icon_weather_blizzard,
 };

@@ -20,7 +20,7 @@ export type Traffic = {
   peak: number; personMs: number; fullMs: number; serviceMs: number; missedEstimate: number;
 };
 export type DayStats = {
-  flowerMade?: number; flowerFailed?: number; ownerMade?: number; ownerFailed?: number;
+  roastFailed?: number; roastUnsold?: number; flowerMade?: number; flowerFailed?: number; ownerMade?: number; ownerFailed?: number;
   qualityCount?: number; qualitySum?: number;
   traffic?: Traffic;
   revenue: number; sold: number; ingredientCost: number; waste: number;
@@ -101,8 +101,9 @@ export type Save = {
   development?: import('../engine/selfDevelopment').Development;
   initialLimits?: Stats;
   initialLimitAwards?: Partial<Record<Stat, number>>;
+  initialLimitBeforeAward?: Partial<Record<Stat, number>>;
   growthLimits?: Stats; growthCounts?: Stats;
-  version: 1; character: Character; currentStats: Stats; product: '붕어빵' | '국화빵';
+  version: 1; character: Character; currentStats: Stats; product: '붕어빵' | '국화빵' | '군고구마';
   productId?: import('../config/foods').FoodId;
   day: number; year: number; cash: number; ingredients: Ingredients; schedule: Schedule;
   totalRevenue: number; totalSold: number; history: Result[]; phase: 'prep' | 'settlement' | 'yearComplete' | 'runComplete';
@@ -125,15 +126,15 @@ export type Save = {
   finishedReserve?: FlavorMap<number[]>;
 };
 export type RecipeMetrics = { made: number; sold: number; best: number; failed: number; revenue: number; ingredientCost: number };
-export type RecipeProgress = { unlocked: Flavor[]; active: Flavor[]; metrics: Partial<Record<Flavor, RecipeMetrics>>;
+export type RecipeProgress = { pending?: { id: Flavor; ad?: boolean }[]; unlocked: Flavor[]; active: Flavor[]; metrics: Partial<Record<Flavor, RecipeMetrics>>;
   events: Extract<Unlock, { kind: 'event' }>['event'][]; menuConfigured?: boolean };
 export type Career = { initialStats: Stats; bestMade: number; failures: number; maxDays: number; hadLowCash: boolean };
-export type TitleCollection = Partial<Record<TitleId, { date: string; year: number; day: number }>>;
+export type TitleCollection = Partial<Record<TitleId, { unread?: boolean; date: string; year: number; day: number }>>;
 export type Slot = (
   | { phase: 'empty' | 'batter' | 'burnt' }
   | { phase: 'filled'; flavor: Flavor }
   | { phase: 'cook' | 'flipped'; flavor: Flavor; since: number; quality: number }
-) & { flower?: boolean; ownerOnly?: boolean; equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
+) & { drawer?: boolean; batch?: { flavor: Flavor; cost: number }[]; flower?: boolean; ownerOnly?: boolean; equipmentId?: string; slotId?: string; startedAt?: number; feedback?: { kind: 'early' | 'poorQuality'; until: number }; cost?: number };
 export type Customer = {
   influencer?: boolean;
   id: number; type: CustomerType; quantity: number; items: FlavorMap<number>;
@@ -151,7 +152,7 @@ export type Shift = {
   ingredientLots: IngredientLots;
   food: FlavorMap<number[]>;
   foodCosts?: FlavorMap<number[]>;
-  flowerOrders?: boolean;
+  roastOrders?: boolean; flowerOrders?: boolean;
   soldIngredientCost?: number; orderOffers: { items: FlavorMap<number>; chance: number; fixed: boolean }[];
   orderOffersByType: Record<CustomerType, Shift['orderOffers'][]>;
   completed?: (Customer & { paid: number; referenceTotal?: number; bundleDiscount?: number; at: number; outcome: 'sold' | 'timeout' })[];

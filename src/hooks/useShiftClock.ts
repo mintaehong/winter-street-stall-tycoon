@@ -2,8 +2,9 @@ import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useGame } from '../stores/game';
 
-export function useShiftClock() {
-  const running = useGame(state => state.shift !== null && !state.paused && !state.busy);
+export function useShiftClock(screenReady: boolean) {
+  const running = useGame(state => screenReady && state.shift !== null && !state.paused && !state.busy &&
+    !state.save?.foodProgress?.pending.length && !state.save?.recipes?.pending?.length);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {

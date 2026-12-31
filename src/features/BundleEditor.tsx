@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { useAssets } from 'expo-asset';
+import { useArtwork } from '../hooks/useArtwork';
 import { Pressable, TextInput, View } from 'react-native';
 import { Box, Control, Label, MaterialList, MaterialScale, Picture, center, green, pale, red, row } from '../components/MaterialLayout';
 import { SalesWindow, salesAssets } from '../components/SalesWindow';
@@ -79,7 +79,7 @@ function BundleCard({ bundle, index, save, edit, busy }: {
 
 export function BundleEditor({ save, close }: { save: Save; close(): void }) {
   const { schedule, busy } = useGame();
-  const [assets, error] = useAssets(bundleAssets);
+  const artReady = useArtwork(bundleAssets);
   const [index, setIndex] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const bundles = getBundles(save.schedule);
@@ -97,7 +97,7 @@ export function BundleEditor({ save, close }: { save: Save; close(): void }) {
     if (await schedule({ ...save.schedule, bundles: next, bundle: undefined, mixedDiscount: 0 })) leave();
     else setFailed(true);
   };
-  if (!assets && !error) return null;
+  if (!artReady) return null;
   return <SalesWindow save={save} close={leave} busy={busy} title={index === null ? '묶음 판매 관리' : original ? '묶음 수정' : '묶음 만들기'}>
     {s => index !== null ? <Composition {...{ save, index, original, busy, failed, commit, leave }} /> : <>
       <Art source={a.list_panel} box={[38,52,768,333]} scale={s} caps={[1467,999,60,20]} overlap={.4} />

@@ -1,3 +1,4 @@
+import { SettlementGrowth } from '../src/features/StatGrowth';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Book } from '../src/features/Report';
 import { BackHandler } from 'react-native';
@@ -5,22 +6,38 @@ import { useEffect, useState } from 'react';
 import { Button, Note, Screen } from '../src/components/ui';
 import { Prep } from '../src/features/Prep';
 import { Service } from '../src/features/Service';
-import { Settlement } from '../src/features/Settlement';
+import { ImageScreen, useScreenReady } from '../src/components/GameImage';
+import { ScreenLoading } from '../src/components/ScreenLoading';
+import { useArtwork, preloadArtwork } from '../src/hooks/useArtwork';
+import { prepImages, serviceImages } from '../src/components/screenArtwork';
+import { Settlement, settlementImages } from '../src/features/Settlement';
 import { FoodUnlockNotice } from '../src/features/FoodUnlockNotice';
 import { TitleAwards } from '../src/features/TitleAwards';
 import { useShiftClock } from '../src/hooks/useShiftClock';
 import { useGame } from '../src/stores/game';
 
 export default function Game() {
-  return <><GameContent /><FoodUnlockNotice /></>;
+  const inPrep = useGame(state => !state.shift && state.save?.phase === 'prep');
+  return <><GameContent />{!inPrep && <FoodUnlockNotice />}</>;
+}
+
+function ShiftClock() {
+  useShiftClock(useScreenReady());
+  return null;
 }
 
 function GameContent() {
   const router = useRouter();
+  const change = useGame(s=>s.changes[0]);
   const params = useLocalSearchParams<{ result?: string }>();
   const [page, setPage] = useState<{ day: number; view: 'daily' | 'annual' | 'final' }>();
   const { save, shift, error, loaded, nextSeason, next, busy } = useGame();
-  useShiftClock();
+  const images = shift ? serviceImages : save?.phase === 'prep' ? prepImages : settlementImages;
+  const artReady = useArtwork(images);
+  useEffect(() => {
+    if (artReady && save) void preloadArtwork(images === settlementImages ? prepImages : settlementImages);
+  }, [artReady, images, !!save]);
+
   useEffect(() => {
     if (!shift) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => true);
@@ -32,14 +49,15 @@ function GameContent() {
     <Button secondary onPress={() => router.dismissTo('/')}>타이틀</Button>
   </Screen>;
 
-  if (shift) return <Screen play>
+  if (!artReady) return <ScreenLoading />;
+  if (shift) return <ImageScreen key="service"><ShiftClock /><Screen play>
     <Service save={save} shift={shift} />
     {error && <Note error>{error}</Note>}
-  </Screen>;
+  </Screen></ImageScreen>;
 
   const lastResult = save.history.at(-1);
   const result = lastResult?.day === save.day ? lastResult : undefined;
-  if (save.phase === 'prep') return <><Prep save={save} onTitle={() => router.dismissTo('/')} /><TitleAwards /></>;
+  if (save.phase === 'prep') return <><ImageScreen key="prep"><Prep save={save} onTitle={() => router.dismissTo('/')} /></ImageScreen><TitleAwards /></>;
   const bankrupt = save.endReason === 'bankrupt';
   const ended = save.phase === 'runComplete';
   const boundary = ended || save.phase === 'yearComplete';
@@ -62,7 +80,7 @@ function GameContent() {
     <Button disabled={busy} onPress={proceed}>{label}</Button>
   </Screen>;
   return <>
-    <Settlement result={result} save={save} title={title} proceed={proceed} label={label} busy={busy} error={error} />
-    <TitleAwards />
+    <ImageScreen key="settlement"><Settlement result={result} save={save} title={title} proceed={proceed} label={label} busy={busy} error={error} /></ImageScreen>
+    {change ? <SettlementGrowth key={change.stat} change={change} /> : <TitleAwards />}
   </>;
 }

@@ -1,6 +1,7 @@
 import { fameEnabled } from '../config/fame';
 import { balance, ingredientKeys, type Ingredient, type Flavor } from '../config/balance';
-import { flowerGrill, equipmentTypes } from '../config/equipment';
+import { packSize } from '../config/balance';
+import { roaster, flowerGrill, equipmentTypes } from '../config/equipment';
 import { attendanceRewards, discounted, discountRates, itemIds, items, policy, type Item, type Target } from '../config/items';
 import { recipes } from '../config/progression';
 import { stalls, type StallLevel } from '../config/stalls';
@@ -133,7 +134,7 @@ export function offer(save: Save, target: Target, price: number) {
   const cost = discounted(price, target);
   if (!(save.phase === 'prep' && price > 0 && cost <= save.cash)) return;
   const rolls = save.support?.offers;
-  if (target === 'expansion' || (target === 'equipment' && price === flowerGrill.price) || save.cash - price < dailyExpenses(save).total ||
+  if (target === 'expansion' || (target === 'equipment' && (price === flowerGrill.price || price === roaster.price)) || save.cash - price < dailyExpenses(save).total ||
       (rolls?.day === save.day && rolls.flags[target])) return cost;
 }
 
@@ -191,7 +192,7 @@ export function crisisReward(save: Save, shift: Shift | undefined, action: Crisi
     ingredientLots = extendLots(lots, save.day, true)!;
   } else {
     if (!id || !shortages(save, shift).includes(id)) return;
-    const quantity = policy.supplyPacks * balance.fish.purchaseLot;
+    const quantity = policy.supplyPacks * packSize(id);
     ingredients[id] = (ingredients[id] ?? 0) + quantity;
     const batch = { quantity, value: 0, usableThrough: save.day + balance.fish.shelfLifeDays[id] - 1 };
     ingredientLots = { ...lots, [id]: [...(lots[id] ?? []), batch].sort((a,b) => a.usableThrough - b.usableThrough) };

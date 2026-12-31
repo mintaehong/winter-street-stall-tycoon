@@ -1,14 +1,17 @@
-﻿import { BankruptEnding } from './BankruptEnding';
+﻿import { AnnualRecords } from './AnnualRecords';
+import { BankruptEnding } from './BankruptEnding';
 import { useState } from 'react';
 import { stageAt } from '../engine/fame';
 import { fameEnabled } from '../config/fame';
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, ImageScreen } from '../components/GameImage';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { won } from '../components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFonts } from 'expo-font';
 import { art } from '../components/reportArt';
+import { ScreenLoading } from '../components/ScreenLoading';
+import { useArtwork } from '../hooks/useArtwork';
 import { titleArt } from '../components/titleArt';
-import { recipeArt } from '../components/recipeArt';
+import { productArt } from '../components/productArt';
 import { Action, Fold, Label, Label as Note, Paper, Picture, Plate, cream, ink, line, muted, red, spread, tone } from '../components/Ledger';
 import { winterDay } from '../engine/calendar';
 import { defaultOwner } from '../engine/character';
@@ -98,7 +101,7 @@ function Details({ save, year, r, initialSection = -1 }: { save: Save; year?: nu
           {index === 2 && <>
             <Note>묶음 결제액은 상품별 정상가 비중으로 나눕니다. 속재료를 넣기 전 폐기는 전체 수량에만 포함됩니다.</Note>
             {r.products.filter(p => p.sold || p.made || p.discarded || p.revenue).map(p => <View key={p.id}>
-              <View style={line}><Picture source={recipeArt(p.id)?.finished ?? (p.id === 'beans' ? art.food_red_bean : art.food_custard)} />
+              <View style={line}><Picture source={productArt[p.id]} />
                 <Note>{recipes[p.id].name}</Note></View>
               <Lines rows={[[ '판매', p.sold, '개'], ['매출', p.revenue], ['제조 성공', p.made, '개'],
                 ['폐기 (실패 포함)', p.discarded, '개'], ['실패', p.failed, '개']]} />
@@ -201,49 +204,12 @@ function Annual({ save, r, history }: { save: Save; r: Summary; history: () => v
   </>;
 }
 
-function History({ save, year, r }: { save: Save; year: number; r: Summary }) {
-  const previous = year > 1 ? report(save, year - 1) : undefined;
-  const max = Math.max(r.revenue ?? 0, previous?.revenue ?? 0, 1);
-  const current = save.phase === 'prep' && year === save.year;
-  return <>
-    <View style={{ paddingTop: 22, paddingBottom: 6 }}>
-      <Label center heading size={17}>{year}년 차 {current ? '경영 현황' : '경영 기록'} · {r.days}일</Label>
-    </View>
-    <Paper style={{ ...panel, minHeight: 110 }}>
-      <View style={line}><Picture source={art.profit_icon} size={42} />
-        <View style={{ flex: 1 }}>
-          <Label size={13}>연간 순이익</Label><Label size={22} color={tone(r.profit)}>{amount(r.profit)}</Label>
-          <Label color={tone(r.profit)}>{r.profit === undefined ? '' : r.profit > 0 ? '▲ 흑자' : r.profit < 0 ? '▼ 적자' : '= 손익 균형'}</Label>
-        </View>
-      </View>
-      {previous ? <><Period previous={previous} current={r} /><Delta samePeriod={previous.days === r.days} current={r.profit} previous={previous.profit} /></> : <Label center size={13}>첫해 · 전년 비교 없음</Label>}
-    </Paper>
-    <Plate>상세 경영 기록</Plate>
-    <Paper style={panel}>
-      <View style={spread}><Label>연간 매출</Label><Label size={18}>{format(r.revenue)}</Label></View>
-      {previous && <>
-        {[r.revenue, previous.revenue].map((n, i) => <View key={i} style={line}>
-          <Label size={13}>{i ? '전년' : '올해'}</Label>
-          <View style={{ flex: 1 }}>{n === undefined ? <Label size={12}>{missing}</Label> :
-            <View style={{ height: 11, borderRadius: 6, backgroundColor: i ? '#ae8b69' : '#e49d37', width: `${100 * n / max}%` }} />}</View>
-        </View>)}
-        <Delta samePeriod={previous.days === r.days} current={r.revenue} previous={previous.revenue} />
-      </>}
-    </Paper>
-    <MetricPair>
-      <Metric icon={art.cash_icon} name="마감 자금" value={r.cash} />
-      <Metric icon={art.profit_icon} name="자금 변화" value={r.change} change />
-    </MetricPair>
-    <Details save={save} year={year} r={r} />
-  </>;
-}
-
 function Ending({ save, r, history }: { save: Save; r: Summary; history: () => void }) {
   const [detail, setDetail] = useState(-1);
   const owner = save.character.owner === defaultOwner ? defaultOwner : save.character.owner + ' 사장님';
   const icons = [
     ...(r.titles ?? []).slice(0, 3).map(id => titleArt[id]),
-    ...(r.recipes ?? []).slice(0, 3).map(id => recipeArt(id)?.finished ?? (id === 'beans' ? art.food_red_bean : art.food_custard)),
+    ...(r.recipes ?? []).slice(0, 3).map(id => productArt[id]),
   ];
   return <>
     <Plate>최종 경영 장부</Plate>
@@ -286,87 +252,71 @@ type BookProps = {
   save: Save; mode: 'annual' | 'final' | 'records'; back: () => void;
   proceed?: () => void; title?: () => void; busy?: boolean; error?: string | null;
 };
-const fonts = {
-  LedgerRegular: require('../../assets/pocha/common/fonts/NanumSquareRoundR.ttf'),
-  LedgerBold: require('../../assets/pocha/common/fonts/NanumSquareRoundB.ttf'),
-};
+
+const noImages: number[] = [];
+const reportImages = Object.values(art);
 
 export function Book({ save, mode, back, proceed, title, busy, error }: BookProps) {
-  const [loaded, fontError] = useFonts(fonts);
   const completed = Math.floor((save.survivedDays ?? 0) / balance.run.daysPerYear);
+
   const [selected, select] = useState<number | undefined>(mode === 'records' ? save.year : undefined);
   const history = selected !== undefined;
+  const artReady = useArtwork(history ? noImages : reportImages);
   const ending = !history && mode === 'final';
   const bankrupt = save.endReason === 'bankrupt';
   const year = selected ?? save.year;
   const r = report(save, ending ? undefined : year);
   const width = Math.min(390, useWindowDimensions().width * 0.42);
+  if (!artReady) return <ScreenLoading />;
   const scale = width / 390;
   const hero = (ending ? 287 : 137) * scale;
   const bg = !ending ? art.bg_year_end_report : art.bg_ending_survived;
   const header = !ending ? art.year_end_report_header : art.ending_survived_header;
   const close = () => history && mode !== 'records' ? select(undefined) : back();
+  if (history) return <AnnualRecords {...{ save, year, r, select, close }} />;
   const action = ending ? '새로운 게임' : save.phase === 'runComplete' ? '최종 생존 결과 보기' : '다음 해 시작';
-  if (!loaded && !fontError) return <View style={{ flex: 1, backgroundColor: '#201622' }} />;
-  if (ending && bankrupt) return <BankruptEnding {...{ save, r, proceed, title, busy, error }} />;
+  if (ending && bankrupt) return <ImageScreen><BankruptEnding {...{ save, r, proceed, title, busy, error }} /></ImageScreen>;
   const banner = <View style={{ height: hero }}>
           <Image source={header} resizeMode="contain" style={{ position: 'absolute', width: '100%', height: (ending ? 105 : 125) * scale, top: (ending ? 16 : 9) * scale }} />
           {!ending && <View style={{ position: 'absolute', top: 22 * scale, left: '38%', right: '31%' }}>
-            <Text numberOfLines={1} style={{ textAlign: 'center', fontFamily: 'LedgerBold', color: ink, fontSize: 14 * scale }}>{save.character.shop}</Text>
+            <Text numberOfLines={1} style={{ textAlign: 'center', fontFamily: 'MarketBold', color: ink, fontSize: 14 * scale }}>{save.character.shop}</Text>
           </View>}
           <View style={{ marginTop: (ending ? 46 : 56) * scale, gap: (ending ? 6 : 16) * scale }}>
-            <Label heading center color={cream} size={(history ? 23 : 27) * scale}
-              label={ending ? '5년간의 겨울 장사를 마쳤습니다!' : history ? '연차별 경영 기록' : year + '년 차 연말 정산'}>
-              {ending ? '5년 생존 성공!' : history ? '연차별 경영 기록' : '연말 정산'}
+            <Label heading center color={cream} size={27 * scale}
+              label={ending ? '5년간의 겨울 장사를 마쳤습니다!' : year + '년 차 연말 정산'}>
+              {ending ? '5년 생존 성공!' : '연말 정산'}
             </Label>
             <Label center size={13} color={cream}>{ending ? '5년간의 겨울 장사를 마쳤습니다!' :
-              history ? '겨울 장부를 확인해요' : year + '년차 겨울 영업 종료 · ' + r.days + '일'}</Label>
+              year + '년차 겨울 영업 종료 · ' + r.days + '일'}</Label>
           </View>
           {ending && <>
             <View style={{ position: 'absolute', bottom: 10, right: 10 }}><Picture source={art.ending_owner_happy} size={108 * scale} /></View>
             <View style={{ position: 'absolute', bottom: 5, left: 12 }}><Picture source={art.survived_icon} size={68 * scale} /></View>
           </>}
         </View>;
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#201622', flexDirection: 'row' }}>
+  return <ImageScreen><SafeAreaView style={{ flex: 1, backgroundColor: '#201622', flexDirection: 'row' }}>
     <View style={{ width: '42%', alignItems: 'center', overflow: 'hidden' }}>
       <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ alignItems: 'center' }}>
       <Image source={bg} style={{ position: 'absolute', width: '100%', height: 840 * scale }} resizeMode="cover" />
       <View style={{ width }}>{banner}</View>
-      {history && <View style={{ ...line, width: '100%', paddingHorizontal: 4, paddingVertical: 4, backgroundColor: '#271821bb' }}>
-        {Array.from({ length: balance.run.years }, (_, i) => {
-          const active = year === i + 1 && year <= completed;
-          const locked = i >= completed;
-          return <Pressable key={i} disabled={locked} accessibilityState={{ disabled: locked, selected: active }}
-            accessibilityRole="button" accessibilityLabel={i + 1 + '년차'} onPress={() => select(i + 1)}
-            style={{ flex: 1, height: 44, justifyContent: 'center', opacity: locked ? 0.65 : 1 }}>
-            <Image resizeMode="contain" style={{ position: 'absolute', width: '100%', height: '100%' }} source={active ? art.year_select_tab_active :
-              locked ? art.year_select_tab_inactive : art.year_select_tab_available} />
-            <View style={{ paddingTop: 9 }}><Label center size={13}>{i + 1}년차</Label></View>
-            {locked && <View style={{ position: 'absolute', right: 1, top: 1 }}><Picture source={art.lock_icon} size={14} /></View>}
-          </Pressable>;
-        })}
-      </View>}
       </ScrollView>
       {error && <Label center color={cream}>{error}</Label>}
       <View style={{ ...line, height: 74, alignItems: 'stretch', paddingVertical: 5, width: '100%', paddingHorizontal: 5, backgroundColor: '#341f16dd' }}>
-        <Action title={history ? '이전 화면으로' : action} disabled={busy} onPress={history ? close : proceed!} />
+        <Action title={action} disabled={busy} onPress={proceed!} />
         {ending && title && <Action title="타이틀로" secondary onPress={title} />}
       </View>
     </View>
-      <ScrollView key={history ? year : mode} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+      <ScrollView key={mode} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
         <Paper kind="year_end_report_frame" style={{ paddingHorizontal: 13, paddingBottom: 34, gap: 3, minHeight: (ending ? 470 : 575) * scale }}>
-          {history ? <History save={save} year={year} r={r} /> : ending ?
+          {ending ?
             <Ending save={save} r={r} history={() => select(completed)} /> :
             <Annual save={save} r={r} history={() => select(completed)} />}
           {save.character.shop.length > 7 && !ending && <Label center size={14}>{save.character.shop}</Label>}
           {!r.complete && <Label center size={13}>일부 일일 기록이 없어 확인 가능한 항목만 표시합니다.</Label>}
-          {history && mode === 'records' && year !== save.year && <Pressable accessibilityRole="button" onPress={() => select(save.year)} style={{ padding: 14 }}>
-            <Label center>이번 겨울 현황 보기</Label>
-          </Pressable>}
-          {!history && <Pressable accessibilityRole="button" onPress={back} style={{ padding: 12 }}>
+          <Pressable accessibilityRole="button" onPress={back} style={{ padding: 12 }}>
             <Label center size={14}>하루 정산 다시 보기</Label>
-          </Pressable>}
+          </Pressable>
         </Paper>
       </ScrollView>
-  </SafeAreaView>;
+  </SafeAreaView></ImageScreen>;
 }

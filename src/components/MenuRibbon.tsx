@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image } from './GameImage';
+import { StyleSheet, Text, View } from 'react-native';
 import { landscapeArt } from './landscapeArt';
 
 export function MenuRibbon({ title, height, children }: {

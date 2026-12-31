@@ -408,6 +408,9 @@
 | `reports/ending_owner_happy.png` | DEV-004 | `dev004/ending_owner_happy.png` |
 | `reports/food_custard.png` | DEV-004 | `dev004/food_custard.png` |
 | `reports/food_red_bean.png` | DEV-004 | `dev004/food_red_bean.png` |
+| `reports/records/rank_medal_bronze.png` | ART-002.22 | `ART-002.22_Business_Records_Assets/01_Rank_Medals/rank_medal_bronze.png` |
+| `reports/records/rank_medal_gold.png` | ART-002.22 | `ART-002.22_Business_Records_Assets/01_Rank_Medals/rank_medal_gold.png` |
+| `reports/records/rank_medal_silver.png` | ART-002.22 | `ART-002.22_Business_Records_Assets/01_Rank_Medals/rank_medal_silver.png` |
 | `reports/title_first_customer.png` | DEV-004 | `dev004/title_first_customer.png` |
 | `reports/title_golden_hands.png` | DEV-004 | `dev004/title_golden_hands.png` |
 | `reports/title_snowy_business.png` | DEV-004 | `dev004/title_snowy_business.png` |
@@ -463,6 +466,12 @@
 | `service/orders/patience_track.png` | UI-006 | `ui006/patience_track.png` |
 | `service/orders/queue_arrow.png` | UI-006 | `ui006/queue_arrow.png` |
 | `service/orders/queue_board.png` | UI-006 | `ui006/queue_board.png` |
+| `service/roaster/svc_basket.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_basket.png` |
+| `service/roaster/svc_drawer.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_drawer.png` |
+| `service/roaster/svc_potato_burnt.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_potato_burnt.png` |
+| `service/roaster/svc_potato_done.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_potato_done.png` |
+| `service/roaster/svc_potato_raw.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_potato_raw.png` |
+| `service/roaster/svc_roaster.png` | DEV-021 | `DEV-021_Sweet_Potato_Handoff/Assets/svc_roaster.png` |
 | `service/stall/stall_structure_asset_sheet.png` | UI-006 | `ui006/stall_structure_asset_sheet.png` |
 | `title/accent.png` | UI-006 | `ui006/title_accent.png` |
 | `title/alley.png` | UI-006 | `ui006/title_alley.png` |
@@ -736,7 +745,7 @@
 | 납품 폴더 | 적용 경로 (assets/pocha 기준) |
 | --- | --- |
 | menu/*.png (11종) | preparation/sales_menu/menu/ |
-| food/*.png (6종) | preparation/sales_menu/food/ (sweet_potato_chestnut.png는 군고구마 구현 전까지 보관) |
+| food/*.png (6종) | preparation/sales_menu/food/ (sweet_potato_chestnut.png는 DEV-021 군고구마 단면과 공용) |
 | shared/quantity_plus.png | ingredients/material/order/ |
 | shared/icon_prep_calendar.png, shared/icon_prep_cash.png | preparation/overview/ |
 | shared/ 나머지 13종 | ingredients/material/common/ |
@@ -829,3 +838,357 @@
 ## ART-002.12.1 아이템 타이포그래피
 
 [네이버 나눔스퀘어라운드 배포본](https://hangeul.naver.com/hangeul_static/webfont/zips/nanum-square-round.zip)의 NanumSquareRoundEB.ttf를 assets/pocha/common/fonts/NanumSquareRoundEB.ttf에 추가했다. 기존 OFL.md가 적용된다. app/_layout.tsx에서 ItemExtraBold로 등록하고 아이템·출석·재료 주문 확인에만 사용한다. Bold는 기존 MarketBold를 재사용한다.
+
+## 붕어빵 완성 음식 이미지 5종 보완
+
+원본 `Bungeoppang_5_missing_flavors/food/`의 PNG를 리사이즈 없이 `assets/pocha/preparation/sales_menu/food/`에 저장했다. 기존 파일명 규칙에 맞춰 `@3x`만 제거했다.
+
+| 맛 | 원본 | 적용 파일 |
+|---|---|---|
+| 피자 | `fish_pizza@3x.png` | `fish_pizza.png` |
+| 고구마 | `fish_sweet_potato@3x.png` | `fish_sweet_potato.png` |
+| 크림치즈 | `fish_cream_cheese@3x.png` | `fish_cream_cheese.png` |
+| 인절미 | `fish_injeolmi@3x.png` | `fish_injeolmi.png` |
+| 두바이 초콜릿 | `fish_dubai_chocolate@3x.png` | `fish_dubai_chocolate.png` |
+
+`src/components/productArt.ts`에서 같은 폴더의 기존 팥·슈크림·초코 및 `assets/pocha/preparation/staff/fish_cheese.png`와 함께 관리한다. 영업 중 틀에 표시하는 조리 단계와 속재료는 기존 `recipeArt.ts` 매핑을 유지한다.
+
+## ART-002.14 레시피 도감과 획득 알림
+
+원본은 수정된 `ART-002.14_Recipe_Collection_Assets.zip`이다. 앱에 추가한 PNG는 원본의 `@3x` 접미사만 제거했다. 그림 연결은 `src/components/collectionArt.ts`, 프레임과 버튼은 `src/components/CollectionLayout.tsx`에서 관리한다.
+
+| ZIP 원본 | 적용 경로 |
+|---|---|
+| `new/*.png` 15종 | `assets/pocha/recipes/collection/` |
+| `shared/`의 eomuk, hotteok, flower_chestnut, flower_mugwort, flower_black_sesame | `assets/pocha/recipes/collection/` |
+| `shared/`의 배경, 간판, 상태·목록·상세 패널, 탭, 필터, 스크롤, 주문 및 닫기 | `assets/pocha/ingredients/material/common/` |
+| `shared/`의 icon_prep_calendar, icon_prep_cash, icon_prep_fame, icon_forecast | `assets/pocha/preparation/overview/`의 같은 용도 아이콘 |
+| `shared/`의 카드·체크, 잠금, 결제, 게이지, 국화빵 틀 | `assets/pocha/preparation/shop_management/` |
+| `shared/`의 hours_summary, 원가·판매가·마진 | `assets/pocha/preparation/business_hours/shared/`, `assets/pocha/preparation/sales_price/` |
+| `shared/`의 알림 점, 팝업, 달성 체크와 ART-002.12 빨간 리본 | `assets/pocha/preparation/items/`의 ui, dialog, attendance |
+| `shared/`의 책, 약한 눈, 붕어빵, 기본 국화빵, 군고구마 | `assets/pocha/preparation/sales_menu/` 및 `assets/pocha/preparation/staff/fish_cheese.png` |
+
+타코야끼는 `assets/pocha/new_game/product_takoyaki.png`, 나머지 국화빵 맛은 `assets/pocha/food/gukhwappang/`을 사용한다. 참조 화면과 시트는 번들에 포함하지 않는다.
+
+## ART-002.15 칭호 도감
+
+원본은 `ART-002.15_Title_Collection_Assets`이다. `new/`의 9종은 배율 접미사를 제거하고 `assets/pocha/achievements/collection/`에 등록했다. `titles/`의 11종과 정적 잠금은 `assets/pocha/achievements/icons/`의 ART-006 원본을 사용한다. 연결은 `src/components/titleArt.ts`에서 관리한다.
+
+| shared/ 재사용 항목 | assets/pocha/ 기준 적용 경로 |
+| --- | --- |
+| 배경, 상태판, 간판, 닫기, 양쪽 패널, 필터, 스크롤, 장착·해제 버튼 | `ingredients/material/common/` (해제는 button_secondary) |
+| 달력·현금·왕관·방문객, 날씨·책 | `preparation/overview/`, `preparation/sales_menu/menu/` |
+| 카드, 선택 체크, 잠금, 진행도 | `preparation/shop_management/` |
+| 장착 정보, 효과 요약, 번개 | `preparation/business_hours/` (equipped_strip은 hours_header) |
+| 확인 체크, 신규 알림, 팝업 프레임, 빨간 리본 | `preparation/items/` |
+| 선택 테두리, 보유·히든·달성·효과 배지, 황금 리본·별, 반짝임, 방사광 | `recipes/collection/` (effect_panel은 badge_equipment) |
+
+## ART-002.16 어제의 장사
+
+원본은 `ART-002.16_Yesterday_Business_Assets`의 개발용 PNG 71종이다. `result/` 20종, `rest/` 3종, `sales/` 7종은 이름에서 배율 접미사만 제외해 `assets/pocha/preparation/yesterday/` 아래 같은 하위 경로에 두고 `src/components/yesterdayArt.ts`에서 연결한다. 승인 화면과 시트는 번들에 포함하지 않는다.
+
+| shared/ 재사용 항목 | assets/pocha/ 기준 적용 경로 |
+| --- | --- |
+| 겨울 배경, 간판, 날짜·자금 판, 닫기, 장부, 정렬 필터, 스크롤, 확인, 바구니 | `ingredients/material/common/`, `ingredients/material/order/icon_cart.png` |
+| 달력, 현금, 유명세, 노점, 상자, 경고, 방문객, 주문, 묶음, 가격표, 체력 | `preparation/overview/` |
+| 요약, 완료율 트랙, 달성 체크, 대화창, 빨간 리본 | `preparation/business_hours/shared/`, `preparation/shop_management/shop/`, `preparation/items/` |
+| 장부, 음식 4종, 화살표 | `preparation/sales_menu/`, `preparation/staff/fish_cheese.png`, `recipes/collection/tab_arrow.png` |
+| 매출, 재료비, 생활비, 급여, 입소문, 돌아간 손님 | `preparation/sales_price/`, `common/items/item_emergency_support.png`, `common/items/item_sns_ad.png`, `reports/daily/icon_daily_settlement_missed_customers.png` |
+| 사장님 초상 | `preparation/yesterday/character_yesterday_advice.png`, `new_game/setup_character_female.png` 원본의 상반신 영역 |
+
+다른 메뉴는 `recipePictures`에서 음식별 원화를 조회한다. 여성 손익분기에는 기존 기본 초상을 사용한다.
+
+추가 납품 `ART-002.16_Female_Owner_4PNG_v3`의 `owner_female_joy@3x.png`, `owner_female_worried@3x.png`, `owner_female_rest@3x.png`는 `assets/pocha/preparation/yesterday/result/`에, `winter_room_female@3x.png`는 `assets/pocha/preparation/yesterday/rest/`에 배율 접미사만 제거해 등록했다.
+
+## ART-002.17 능력치 상세
+
+원본 `ART-002.17_Stat_Detail_Assets/` · 연결 `src/components/statArt.ts`
+
+| 원본 | 적용 경로 |
+|---|---|
+| `activities/activity_cooking@3x.png` | `assets/pocha/preparation/stats/activity_cooking.png` |
+| `activities/activity_exercise@3x.png` | `assets/pocha/preparation/stats/activity_exercise.png` |
+| `activities/activity_part_time@3x.png` | `assets/pocha/preparation/stats/activity_part_time.png` |
+| `activities/activity_salon@3x.png` | `assets/pocha/preparation/stats/activity_salon.png` |
+| `activities/activity_service@3x.png` | `assets/pocha/preparation/stats/activity_service.png` |
+| `activities/activity_wish@3x.png` | `assets/pocha/preparation/stats/activity_wish.png` |
+| `large/max_appearance@3x.png` | `assets/pocha/preparation/stats/max_appearance.png` |
+| `large/max_capital@3x.png` | `assets/pocha/preparation/stats/max_capital.png` |
+| `large/max_luck@3x.png` | `assets/pocha/preparation/stats/max_luck.png` |
+| `large/max_manufacturing@3x.png` | `assets/pocha/preparation/stats/max_manufacturing.png` |
+| `large/max_personality@3x.png` | `assets/pocha/preparation/stats/max_personality.png` |
+| `large/max_stamina@3x.png` | `assets/pocha/preparation/stats/max_stamina.png` |
+| `shared/button_order@3x.png` | `assets/pocha/ingredients/material/common/button_order.png` |
+| `shared/close@3x.png` | `assets/pocha/ingredients/material/common/close.png` |
+| `shared/dialog_frame@3x.png` | `assets/pocha/preparation/items/dialog/dialog_frame.png` |
+| `shared/gold_laurel@3x.png` | `assets/pocha/achievements/collection/gold_laurel.png` |
+| `shared/gold_ribbon@3x.png` | `assets/pocha/recipes/collection/gold_ribbon.png` |
+| `shared/gold_star@3x.png` | `assets/pocha/recipes/collection/gold_star.png` |
+| `shared/hours_summary@3x.png` | `assets/pocha/preparation/business_hours/shared/hours_summary.png` |
+| `shared/icon_light_snow@3x.png` | `assets/pocha/preparation/sales_menu/menu/icon_light_snow.png` |
+| `shared/icon_prep_calendar@3x.png` | `assets/pocha/preparation/stats/icon_prep_calendar.png` |
+| `shared/icon_prep_cash@3x.png` | `assets/pocha/preparation/stats/icon_prep_cash.png` |
+| `shared/icon_prep_visitors@3x.png` | `assets/pocha/preparation/stats/icon_prep_visitors.png` |
+| `shared/icon_stat_appearance@3x.png` | `assets/pocha/new_game/icon_stat_appearance.png` |
+| `shared/icon_stat_capital@3x.png` | `assets/pocha/new_game/icon_stat_capital.png` |
+| `shared/icon_stat_luck@3x.png` | `assets/pocha/new_game/icon_stat_luck.png` |
+| `shared/icon_stat_manufacturing@3x.png` | `assets/pocha/new_game/icon_stat_manufacturing.png` |
+| `shared/icon_stat_personality@3x.png` | `assets/pocha/new_game/icon_stat_personality.png` |
+| `shared/icon_stat_stamina@3x.png` | `assets/pocha/new_game/icon_stat_stamina.png` |
+| `shared/info@3x.png` | `assets/pocha/preparation/bundle/ui/icon_info.png` |
+| `shared/list_panel@3x.png` | `assets/pocha/ingredients/material/common/list_panel.png` |
+| `shared/material_sign@3x.png` | `assets/pocha/ingredients/material/common/material_sign.png` |
+| `shared/red_ribbon@3x.png` | `assets/pocha/preparation/items/dialog/title_ribbon.png` |
+| `shared/sparkle@3x.png` | `assets/pocha/recipes/collection/sparkle.png` |
+| `shared/status_panel@3x.png` | `assets/pocha/ingredients/material/common/status_panel.png` |
+| `shared/sunburst@3x.png` | `assets/pocha/recipes/collection/sunburst.png` |
+| `shared/tab_arrow@3x.png` | `assets/pocha/recipes/collection/tab_arrow.png` |
+| `shared/winter_street@3x.png` | `assets/pocha/ingredients/material/common/winter_street.png` |
+| `ui/cap_earned@3x.png` | `assets/pocha/preparation/stats/cap_earned.png` |
+| `ui/cap_status@3x.png` | `assets/pocha/preparation/stats/cap_status.png` |
+| `ui/chance@3x.png` | `assets/pocha/preparation/stats/chance.png` |
+| `ui/chance_step@3x.png` | `assets/pocha/preparation/stats/chance_step.png` |
+| `ui/conditions@3x.png` | `assets/pocha/preparation/stats/conditions.png` |
+| `ui/effect_panel@3x.png` | `assets/pocha/preparation/stats/effect_panel.png` |
+| `ui/entry@3x.png` | `assets/pocha/preparation/stats/entry.png` |
+| `ui/guaranteed@3x.png` | `assets/pocha/preparation/stats/guaranteed.png` |
+| `ui/infinity@3x.png` | `assets/pocha/preparation/stats/infinity.png` |
+| `ui/max_badge@3x.png` | `assets/pocha/preparation/stats/max_badge.png` |
+| `ui/max_outline@3x.png` | `assets/pocha/preparation/stats/max_outline.png` |
+| `ui/natural_header@3x.png` | `assets/pocha/preparation/stats/natural_header.png` |
+| `ui/satisfaction@3x.png` | `assets/pocha/preparation/stats/satisfaction.png` |
+| `ui/stat_panel@3x.png` | `assets/pocha/preparation/stats/stat_panel.png` |
+| `ui/step_appearance@3x.png` | `assets/pocha/preparation/stats/step_appearance.png` |
+| `ui/step_capital@3x.png` | `assets/pocha/preparation/stats/step_capital.png` |
+| `ui/step_empty@3x.png` | `assets/pocha/preparation/stats/step_empty.png` |
+| `ui/step_luck@3x.png` | `assets/pocha/preparation/stats/step_luck.png` |
+| `ui/step_manufacturing@3x.png` | `assets/pocha/preparation/stats/step_manufacturing.png` |
+| `ui/step_max@3x.png` | `assets/pocha/preparation/stats/step_max.png` |
+| `ui/step_personality@3x.png` | `assets/pocha/preparation/stats/step_personality.png` |
+| `ui/step_stamina@3x.png` | `assets/pocha/preparation/stats/step_stamina.png` |
+| `ui/table_heading@3x.png` | `assets/pocha/preparation/stats/table_heading.png` |
+| `ui/today@3x.png` | `assets/pocha/preparation/stats/today.png` |
+| `ui/today_tag@3x.png` | `assets/pocha/preparation/stats/today_tag.png` |
+| `ui/training_panel@3x.png` | `assets/pocha/preparation/stats/training_panel.png` |
+| `shared/stall@3x.png` | `assets/pocha/preparation/stats/stall.png` |
+
+## ART-002.18 자기계발
+
+`ART-002.18_SelfDevelopment_Assets`의 UI 5종과 활동 원화 12종은 `developmentArt.ts`에서 연결한다. 공통 44종은 SHA-256이 같은 기존 파일을 사용한다. 대사와 UI 문구는 `09_text`에서 `src/config/developmentDialogue.json`, `src/config/developmentText.json`으로 옮기고 규칙 수치를 치환한다.
+
+| 원본 | 적용 경로 |
+|---|---|
+| `01_new/growth_ring@3x.png` | `assets/pocha/preparation/self_development/growth_ring.png` |
+| `01_new/result_panel@3x.png` | `assets/pocha/preparation/self_development/result_panel.png` |
+| `01_new/summary_panel@3x.png` | `assets/pocha/preparation/self_development/summary_panel.png` |
+| `01_new/cap_preview@3x.png` | `assets/pocha/preparation/self_development/cap_preview.png` |
+| `01_new/shortfall_inset@3x.png` | `assets/pocha/preparation/self_development/shortfall_inset.png` |
+| `02_illustrations/salon_male@3x.png` | `assets/pocha/preparation/self_development/salon_male.png` |
+| `02_illustrations/salon_female@3x.png` | `assets/pocha/preparation/self_development/salon_female.png` |
+| `02_illustrations/part_time_male@3x.png` | `assets/pocha/preparation/self_development/part_time_male.png` |
+| `02_illustrations/part_time_female@3x.png` | `assets/pocha/preparation/self_development/part_time_female.png` |
+| `02_illustrations/wish_male@3x.png` | `assets/pocha/preparation/self_development/wish_male.png` |
+| `02_illustrations/wish_female@3x.png` | `assets/pocha/preparation/self_development/wish_female.png` |
+| `02_illustrations/service_male@3x.png` | `assets/pocha/preparation/self_development/service_male.png` |
+| `02_illustrations/service_female@3x.png` | `assets/pocha/preparation/self_development/service_female.png` |
+| `02_illustrations/cooking_male@3x.png` | `assets/pocha/preparation/self_development/cooking_male.png` |
+| `02_illustrations/cooking_female@3x.png` | `assets/pocha/preparation/self_development/cooking_female.png` |
+| `02_illustrations/exercise_male@3x.png` | `assets/pocha/preparation/self_development/exercise_male.png` |
+| `02_illustrations/exercise_female@3x.png` | `assets/pocha/preparation/self_development/exercise_female.png` |
+| `04_reuse/shared/winter_street@3x.png` | `assets/pocha/ingredients/material/common/winter_street.png` |
+| `04_reuse/shared/status_panel@3x.png` | `assets/pocha/ingredients/material/common/status_panel.png` |
+| `04_reuse/shared/icon_prep_calendar@3x.png` | `assets/pocha/preparation/stats/icon_prep_calendar.png` |
+| `04_reuse/shared/icon_light_snow@3x.png` | `assets/pocha/preparation/sales_menu/menu/icon_light_snow.png` |
+| `04_reuse/shared/icon_prep_cash@3x.png` | `assets/pocha/preparation/stats/icon_prep_cash.png` |
+| `04_reuse/shared/material_sign@3x.png` | `assets/pocha/ingredients/material/common/material_sign.png` |
+| `04_reuse/shared/close@3x.png` | `assets/pocha/ingredients/material/common/close.png` |
+| `04_reuse/shared/list_panel@3x.png` | `assets/pocha/ingredients/material/common/list_panel.png` |
+| `04_reuse/shared/sparkle@3x.png` | `assets/pocha/recipes/collection/sparkle.png` |
+| `04_reuse/shared/dialog_frame@3x.png` | `assets/pocha/preparation/items/dialog/dialog_frame.png` |
+| `04_reuse/shared/red_ribbon@3x.png` | `assets/pocha/preparation/items/dialog/title_ribbon.png` |
+| `04_reuse/shared/button_order@3x.png` | `assets/pocha/ingredients/material/common/button_order.png` |
+| `04_reuse/shared/hours_summary@3x.png` | `assets/pocha/preparation/business_hours/shared/hours_summary.png` |
+| `04_reuse/shared/gold_ribbon@3x.png` | `assets/pocha/recipes/collection/gold_ribbon.png` |
+| `04_reuse/shared/gold_star@3x.png` | `assets/pocha/recipes/collection/gold_star.png` |
+| `04_reuse/shared/gold_laurel@3x.png` | `assets/pocha/achievements/collection/gold_laurel.png` |
+| `04_reuse/shared/sunburst@3x.png` | `assets/pocha/recipes/collection/sunburst.png` |
+| `04_reuse/shared/soft_glow@3x.png` | `assets/pocha/achievements/collection/soft_glow.png` |
+| `04_reuse/shared/info@3x.png` | `assets/pocha/preparation/bundle/ui/icon_info.png` |
+| `04_reuse/ui/max_badge@3x.png` | `assets/pocha/preparation/stats/max_badge.png` |
+| `04_reuse/ui/guaranteed@3x.png` | `assets/pocha/preparation/stats/guaranteed.png` |
+| `04_reuse/ui/step_empty@3x.png` | `assets/pocha/preparation/stats/step_empty.png` |
+| `04_reuse/ui/step_max@3x.png` | `assets/pocha/preparation/stats/step_max.png` |
+| `04_reuse/ui/infinity@3x.png` | `assets/pocha/preparation/stats/infinity.png` |
+| `04_reuse/large/max_appearance@3x.png` | `assets/pocha/preparation/stats/max_appearance.png` |
+| `04_reuse/activities/activity_salon@3x.png` | `assets/pocha/preparation/stats/activity_salon.png` |
+| `04_reuse/ui/step_appearance@3x.png` | `assets/pocha/preparation/stats/step_appearance.png` |
+| `04_reuse/large/max_capital@3x.png` | `assets/pocha/preparation/stats/max_capital.png` |
+| `04_reuse/activities/activity_part_time@3x.png` | `assets/pocha/preparation/stats/activity_part_time.png` |
+| `04_reuse/ui/step_capital@3x.png` | `assets/pocha/preparation/stats/step_capital.png` |
+| `04_reuse/large/max_luck@3x.png` | `assets/pocha/preparation/stats/max_luck.png` |
+| `04_reuse/activities/activity_wish@3x.png` | `assets/pocha/preparation/stats/activity_wish.png` |
+| `04_reuse/ui/step_luck@3x.png` | `assets/pocha/preparation/stats/step_luck.png` |
+| `04_reuse/large/max_personality@3x.png` | `assets/pocha/preparation/stats/max_personality.png` |
+| `04_reuse/activities/activity_service@3x.png` | `assets/pocha/preparation/stats/activity_service.png` |
+| `04_reuse/ui/step_personality@3x.png` | `assets/pocha/preparation/stats/step_personality.png` |
+| `04_reuse/large/max_manufacturing@3x.png` | `assets/pocha/preparation/stats/max_manufacturing.png` |
+| `04_reuse/activities/activity_cooking@3x.png` | `assets/pocha/preparation/stats/activity_cooking.png` |
+| `04_reuse/ui/step_manufacturing@3x.png` | `assets/pocha/preparation/stats/step_manufacturing.png` |
+| `04_reuse/large/max_stamina@3x.png` | `assets/pocha/preparation/stats/max_stamina.png` |
+| `04_reuse/activities/activity_exercise@3x.png` | `assets/pocha/preparation/stats/activity_exercise.png` |
+| `04_reuse/ui/step_stamina@3x.png` | `assets/pocha/preparation/stats/step_stamina.png` |
+| `04_reuse/shared/icon_self_development@3x.png` | `assets/pocha/preparation/overview/icon_self_development.png` |
+| `04_reuse/shared/button_order_disabled@3x.png` | `assets/pocha/ingredients/material/common/button_order_disabled.png` |
+
+
+## ART-002.19 스마트폰
+
+원본 ART-002.19_Smartphone_Assets 기준. 같은 해시의 기존 파일은 재사용한다. 영업 대기열에는 service_pending만 사용하며 service_earned와 service_missed는 결과 슬롯이 없어 보관한다. 기존 event_influencer_icon은 사용을 종료한다.
+
+| 원본 | 적용 경로 |
+|---|---|
+| 01_UI_Common/basket.png | assets/pocha/phone/ui/basket.png |
+| 01_UI_Common/button_order.png | assets/pocha/ingredients/material/common/button_order.png |
+| 01_UI_Common/close.png | assets/pocha/ingredients/material/common/close.png |
+| 01_UI_Common/detail.png | assets/pocha/phone/ui/detail.png |
+| 01_UI_Common/header.png | assets/pocha/phone/ui/header.png |
+| 01_UI_Common/icon_prep_calendar.png | assets/pocha/preparation/overview/icon_prep_calendar.png |
+| 01_UI_Common/icon_prep_inventory.png | assets/pocha/preparation/overview/icon_prep_inventory.png |
+| 01_UI_Common/icon_sales_menu.png | assets/pocha/preparation/overview/icon_sales_menu.png |
+| 01_UI_Common/list_card.png | assets/pocha/phone/ui/list_card.png |
+| 01_UI_Common/list_sel.png | assets/pocha/phone/ui/list_sel.png |
+| 01_UI_Common/msg.png | assets/pocha/phone/ui/msg.png |
+| 01_UI_Common/phone_frame.png | assets/pocha/phone/ui/phone_frame.png |
+| 01_UI_Common/rule.png | assets/pocha/phone/ui/rule.png |
+| 01_UI_Common/screen.png | assets/pocha/phone/ui/screen.png |
+| 01_UI_Common/scroll_thumb.png | assets/pocha/ingredients/material/common/scroll_thumb.png |
+| 01_UI_Common/scroll_track.png | assets/pocha/ingredients/material/common/scroll_track.png |
+| 01_UI_Common/status_mask.png | assets/pocha/phone/ui/status_mask.png |
+| 01_UI_Common/supplier_note.png | assets/pocha/phone/ui/supplier_note.png |
+| 01_UI_Common/tab_idle.png | assets/pocha/phone/ui/tab_idle.png |
+| 01_UI_Common/tab_selected.png | assets/pocha/phone/ui/tab_selected.png |
+| 01_UI_Common/today.png | assets/pocha/phone/ui/today.png |
+| 01_UI_Common/unread_badge.png | assets/pocha/phone/ui/unread_badge.png |
+| 01_UI_Common/unread_dot.png | assets/pocha/phone/ui/unread_dot.png |
+| 02_Event_Icons/bungeoppang_cheese_cut.png | assets/pocha/food/bungeoppang/bungeoppang_cheese_cut.png |
+| 02_Event_Icons/bungeoppang_cream_cheese_cut.png | assets/pocha/food/bungeoppang/bungeoppang_cream_cheese_cut.png |
+| 02_Event_Icons/bungeoppang_dubai_chocolate_cut.png | assets/pocha/food/bungeoppang/bungeoppang_dubai_chocolate_cut.png |
+| 02_Event_Icons/bungeoppang_injeolmi_cut.png | assets/pocha/food/bungeoppang/bungeoppang_injeolmi_cut.png |
+| 02_Event_Icons/bungeoppang_pizza_cut.png | assets/pocha/food/bungeoppang/bungeoppang_pizza_cut.png |
+| 02_Event_Icons/bungeoppang_sweet_potato_cut.png | assets/pocha/food/bungeoppang/bungeoppang_sweet_potato_cut.png |
+| 02_Event_Icons/fame.png | assets/pocha/preparation/overview/icon_prep_fame.png |
+| 02_Event_Icons/fish_chocolate.png | assets/pocha/preparation/sales_menu/food/fish_chocolate.png |
+| 02_Event_Icons/fish_custard.png | assets/pocha/preparation/sales_menu/food/fish_custard.png |
+| 02_Event_Icons/fish_red_bean.png | assets/pocha/preparation/sales_menu/food/fish_red_bean.png |
+| 02_Event_Icons/flower_custard.png | assets/pocha/preparation/sales_menu/food/flower_custard.png |
+| 02_Event_Icons/flower_red_bean.png | assets/pocha/preparation/sales_menu/food/flower_red_bean.png |
+| 02_Event_Icons/pack_custard.png | assets/pocha/ingredients/material/food/pack_custard.png |
+| 02_Event_Icons/pack_fish_batter.png | assets/pocha/ingredients/material/food/pack_fish_batter.png |
+| 02_Event_Icons/pack_flower_batter.png | assets/pocha/ingredients/material/food/pack_flower_batter.png |
+| 02_Event_Icons/pack_red_bean.png | assets/pocha/ingredients/material/food/pack_red_bean.png |
+| 02_Event_Icons/reel.png | assets/pocha/phone/icons/reel.png |
+| 02_Event_Icons/review.png | assets/pocha/phone/icons/review.png |
+| 02_Event_Icons/sweet_potato_chestnut.png | assets/pocha/preparation/sales_menu/food/sweet_potato_chestnut.png |
+| 02_Event_Icons/viral.png | assets/pocha/phone/event_viral_video_icon.png |
+| 03_SNS_Banners/boom.png | assets/pocha/phone/sns/boom.png |
+| 03_SNS_Banners/chocolate.png | assets/pocha/phone/sns/chocolate.png (ART-002.19F부터 보관만 함) |
+| 03_SNS_Banners/fame.png | assets/pocha/phone/sns/fame.png |
+| 03_SNS_Banners/flavor_stage.png | assets/pocha/phone/sns/flavor_stage.png (ART-002.19F부터 초코 포함 모든 특정 메뉴 공용, 판매 메뉴의 완성 음식 PNG 합성) |
+| 03_SNS_Banners/reels.png | assets/pocha/phone/sns/reels.png |
+| 03_SNS_Banners/review.png | assets/pocha/phone/sns/review.png |
+| 03_SNS_Banners/viral.png | assets/pocha/phone/sns/viral.png |
+| 04_Supplier_Banners/clock.png | assets/pocha/phone/supplier/clock.png |
+| 04_Supplier_Banners/discount_tag.png | assets/pocha/phone/supplier/discount_tag.png |
+| 04_Supplier_Banners/driver.png | assets/pocha/phone/supplier/driver.png |
+| 04_Supplier_Banners/price_rise.png | assets/pocha/phone/supplier/price_rise.png |
+| 04_Supplier_Banners/road.png | assets/pocha/phone/supplier/road.png |
+| 04_Supplier_Banners/staff_sale.png | assets/pocha/phone/supplier/staff_sale.png |
+| 04_Supplier_Banners/staff_surge.png | assets/pocha/phone/supplier/staff_surge.png |
+| 04_Supplier_Banners/truck.png | assets/pocha/phone/supplier/truck.png |
+| 04_Supplier_Banners/warehouse.png | assets/pocha/phone/supplier/warehouse.png |
+| 05_Influencer/profile.png | assets/pocha/phone/influencer/profile.png |
+| 05_Influencer/service_earned.png | assets/pocha/phone/influencer/service_earned.png |
+| 05_Influencer/service_missed.png | assets/pocha/phone/influencer/service_missed.png |
+| 05_Influencer/service_pending.png | assets/pocha/phone/influencer/service_pending.png |
+| 05_Influencer/visit_earned.png | assets/pocha/phone/influencer/visit_earned.png |
+| 05_Influencer/visit_missed.png | assets/pocha/phone/influencer/visit_missed.png |
+| 05_Influencer/visit_pending.png | assets/pocha/phone/influencer/visit_pending.png |
+| 06_Empty_State/owner_female.png | assets/pocha/phone/empty/owner_female.png |
+| 06_Empty_State/owner_male.png | assets/pocha/phone/empty/owner_male.png |
+| 07_Effects/check.png | assets/pocha/phone/effects/check.png |
+| 07_Effects/focus.png | assets/pocha/phone/effects/focus.png |
+| 07_Effects/panel_conditional.png | assets/pocha/phone/effects/panel_conditional.png |
+| 07_Effects/panel_gain.png | assets/pocha/phone/effects/panel_gain.png |
+| 07_Effects/panel_loss.png | assets/pocha/phone/effects/panel_loss.png |
+| 07_Effects/panel_past.png | assets/pocha/phone/effects/panel_past.png |
+
+## ART-002.20 오늘의 예상 영업
+
+원본은 `ART-002.20_Expected_Business_Assets`이며 적용 경로는 `assets/pocha/` 기준이다. 남사장님 고민 표정만 신규 등록했다. 기쁨 표정은 양쪽 투명 여백이 포함된 기존 원화를 사용한다. 재료 포장지는 `materialProduct.pack`으로 연결한다.
+
+| 전달 경로 | 적용 경로 |
+| --- | --- |
+| `01_New/owner_male_thinking.png` | `preparation/forecast/owner_male_thinking.png` |
+| `02_Reuse/owners/owner_male_joy.png` | `preparation/yesterday/character_yesterday_advice.png` |
+| `02_Reuse/owners/owner_male_worried.png` | `preparation/yesterday/result/owner_worried.png` |
+| `02_Reuse/owners/owner_female_joy.png` | `preparation/yesterday/result/owner_female_joy.png` |
+| `02_Reuse/owners/owner_female_worried.png` | `preparation/yesterday/result/owner_female_worried.png` |
+| `02_Reuse/common/winter_street.png` | `ingredients/material/common/winter_street.png` |
+| `02_Reuse/common/material_sign.png` | `ingredients/material/common/material_sign.png` |
+| `02_Reuse/common/status_panel.png` | `ingredients/material/common/status_panel.png` |
+| `02_Reuse/common/close.png` | `ingredients/material/common/close.png` |
+| `02_Reuse/common/button_order.png` | `ingredients/material/common/button_order.png` |
+| `02_Reuse/icons/icon_prep_calendar.png` | `preparation/overview/icon_prep_calendar.png` |
+| `02_Reuse/icons/icon_prep_cash.png` | `preparation/overview/icon_prep_cash.png` |
+| `02_Reuse/icons/icon_self_development.png` | `preparation/overview/icon_self_development.png` |
+| `02_Reuse/icons/icon_prep_profit.png` | `preparation/overview/icon_prep_profit.png` |
+| `02_Reuse/icons/icon_forecast.png` | `preparation/overview/icon_forecast.png` |
+| `02_Reuse/icons/icon_prep_visitors.png` | `preparation/overview/icon_prep_visitors.png` |
+| `02_Reuse/icons/icon_sales_menu.png` | `preparation/overview/icon_sales_menu.png` |
+| `02_Reuse/icons/icon_prep_energy.png` | `preparation/overview/icon_prep_energy.png` |
+| `02_Reuse/icons/icon_prep_inventory.png` | `preparation/overview/icon_prep_inventory.png` |
+| `02_Reuse/icons/icon_prep_warning.png` | `preparation/overview/icon_prep_warning.png` |
+| `02_Reuse/icons/icon_light_snow.png` | `preparation/sales_menu/menu/icon_light_snow.png` |
+| `02_Reuse/icons/info.png` | `preparation/bundle/ui/icon_info.png` |
+| `02_Reuse/icons/msg.png` | `phone/ui/msg.png` |
+| `02_Reuse/icons/icon_cart.png` | `ingredients/material/order/icon_cart.png` |
+| `02_Reuse/icons/icon_success.png` | `ingredients/icon_success.png` |
+| `02_Reuse/ingredients/pack_fish_batter.png` | `ingredients/material/food/pack_fish_batter.png` |
+| `02_Reuse/ingredients/pack_red_bean.png` | `ingredients/material/food/pack_red_bean.png` |
+
+### ART-002.20 사장님 추가 표정
+
+`ART-002.20_Owner_3PNG/`의 다음 원본을 `assets/pocha/preparation/forecast/`에 같은 이름으로 등록했다.
+
+| 원본 파일 | 사용 상태 |
+| --- | --- |
+| `owner_female_thinking.png` | 여사장님 재료 부족 |
+| `owner_female_tired.png` | 여사장님 체력 제한 |
+| `owner_male_tired.png` | 남사장님 체력 제한 |
+
+### ART-002.25 영업 카운터
+
+원본은 `ART-002.25I-1_Dev_Handoff/Sources/`에 있다. 적용 경로는 `assets/pocha/service/counter/`이며 `src/components/counterArt.ts`에서 연결한다.
+
+| 원본 | 적용 파일과 용도 |
+| --- | --- |
+| H1/01_New | svc_awning.png, svc_bin.png, svc_fish_well.png, svc_griddle.png, svc_shelf.png, svc_warmer.png |
+| H2/01_New | svc_batter_surface.png, svc_flip.png |
+| H1의 svc_fish_well.png, H2의 svc_fish_covered.png, hsrc/assets의 fish_dough.png와 fish_cooked.png | well_dough.png, well_covered.png, well_turn.png, well_ready.png에 고정 홈과 단계별 음식을 합성 |
+| exec-ff6c3b31-6e58-4746-b818-0dc553267d5a.png | alley.png에 골목 상단만 발췌, 예시 정보는 헤더로 가림 |
+| 크리미한 반죽이 담긴 황금빛 솥.png | ladle.png에 가이드의 국자 경로만 발췌 |
+| ART-002.25D-3_Sweet_Potato.png | wood.png에 좌상단 127×135 목재를 세 줄로 반복하고 색상 보정 |
+| shared/fish_dubai_chocolate@3x.png, shared/flower_chestnut@3x.png | 주문과 진열 모두 기존 assets/pocha/preparation/sales_menu/food/fish_dubai_chocolate.png, assets/pocha/recipes/collection/flower_chestnut.png 사용 |
+
+손님, 직원, 국화빵 제조 단계와 나머지 메뉴는 기존 pochaArt, staffArt, flowerArt, recipeArt, sellingMenuArt를 공유한다.
+
+## DEV-021 군고구마
+
+`DEV-021_Sweet_Potato_Handoff/Assets/sweet_potato_chestnut.png`는 기존 `preparation/sales_menu/food/sweet_potato_chestnut.png`와 동일해 재사용한다. `src/components/roasterArt.ts`에서 단면과 `service/roaster/`의 바구니·구이통·서랍·생것·완성·연소 6종을 연결한다.
+
+## ART-002.26C 오늘의 장사 마감
+
+`ART-002.26C_Daily_Closing_Handoff/reuse.csv` 기준으로 기존 forecastArt, journalArt, materialArt, menuArt, statArt, itemIcons와 recipePictures를 재사용한다. 다음 원본은 저장소의 기존 버전과 해시가 달라 `assets/pocha/reports/daily/`에서 마감 전용으로 연결한다.
+
+- ART-002.16_Yesterday_Business_Assets.zip의 `shared/departed@3x.png` → `departed.png`, `shared/icon_prep_fame@3x.png` → `fame.png`
+- ART-002.20_Expected_Business_Assets.zip의 `02_Reuse/owners/owner_male_joy.png` → `owner_male_joy.png`

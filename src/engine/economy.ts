@@ -9,7 +9,7 @@ import { balance } from '../config/balance';
 import type { DailyMandatoryExpenses, ExpensePayment, Save } from '../types/game';
 import { operatingYear, winterDay, totalOperatingDays } from './calendar';
 import { stalls, stallAt, type StallLevel } from '../config/stalls';
-import { recipeState, titleEffect } from './progression';
+import { grantRecipes, recipeState, titleEffect } from './progression';
 
 export function equipmentQuote(save: Save, type: keyof typeof equipmentTypes = grill.type) {
   const device = equipmentTypes[type];
@@ -31,7 +31,7 @@ export function installGrill(save: Save, request: ReturnType<typeof equipmentQuo
   const item = { id: 'grill-' + position, type: grill.type, foodId: grill.foodId, position, transaction, day: save.day, price };
   const state = recipeState(save);
   const recipes = save.equipment.some(e => e.foodId === grill.foodId) ? save.recipes
-    : { ...state, unlocked: [...state.unlocked, ...basicRecipes(grill.foodId)] };
+    : grantRecipes(state, basicRecipes(grill.foodId));
   return { ...save, recipes, cash: save.cash - item.price, equipment: [...save.equipment, item],
     prepSpending: { ...spending, investment: (spending?.investment ?? 0) + item.price,
       equipment: (spending?.equipment ?? 0) + item.price } };

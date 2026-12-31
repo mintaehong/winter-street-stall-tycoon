@@ -1,9 +1,9 @@
-import { recipeIds, recipes, batterFor, fillingFor } from '../config/progression';
+import { recipeIds, recipes, isRoast } from '../config/progression';
 import { balance } from '../config/balance';
 import { h1, staffEnabled, staffPeriod } from '../config/staff';
 import { stallAt } from '../config/stalls';
 import type { Employee, Shift, Save, Schedule, Worker } from '../types/game';
-import { recipeState } from './progression';
+import { freePortions, materialsFor, recipeState } from './progression';
 
 export function shiftDuration({ open, close }: Schedule) {
   const { clock } = balance;
@@ -69,9 +69,10 @@ export function staffDemand(shift: Shift, menus: Employee['menu'][]) {
   for (const id of menus) {
     const demand = shift.customers.reduce((n, c) => n + (c.items[id] ?? 0), 0);
     orders += demand;
-    const cooking = shift.slots.filter(s => 'flavor' in s && s.flavor === id).length;
+    const cooking = shift.slots.reduce((n, s) => n + (s.batch?.filter(unit => unit.flavor === id).length ??
+      Number('flavor' in s && s.flavor === id)), 0);
     if (demand <= cooking + (shift.food[id]?.length ?? 0)) continue;
-    if (shift.ingredients[batterFor(id)] && shift.ingredients[fillingFor(id)]) return { menu: id, orders, missing: false };
+    if (materialsFor([id]).every(key => freePortions(shift, key) > 0)) return { menu: id, orders, missing: false };
     missing = true;
   }
   return { orders, missing };
@@ -79,7 +80,7 @@ export function staffDemand(shift: Shift, menus: Employee['menu'][]) {
 
 export function validShiftHours(e: Employee) {
   return (e.name === undefined || typeof e.name === 'string') &&
-    (e.secondMenu === undefined || (e.secondMenu !== e.menu && recipeIds.includes(e.secondMenu) && recipes[e.secondMenu].product === recipes[e.menu]?.product)) &&
+    (e.secondMenu === undefined || (!isRoast(e.menu) && e.secondMenu !== e.menu && recipeIds.includes(e.secondMenu) && recipes[e.secondMenu].product === recipes[e.menu]?.product)) &&
     (e.outsideHours === undefined || typeof e.outsideHours === 'boolean') &&
     [e.shiftOpen, e.shiftClose].every(hour => hour === undefined || Number.isSafeInteger(hour)) &&
     (e.off === undefined || typeof e.off === 'boolean');
@@ -102,7 +103,7 @@ export function openStaff(save: Save): Worker[] {
     const offset = (close: number) => shiftDuration({ open: save.schedule.open, close });
     const startMs = offset(e.shiftOpen!);
     return { ...e, pay: wage(save, e), startMs, endMs: offset(e.shiftClose!),
-      launch: startMs + Math.round(index * (recipes[e.menu].product === "fish" ? staffPeriod : balance.flower.staffPeriod) / team.length),
+      launch: startMs + Math.round(index * (isRoast(e.menu) ? balance.roast.staffPeriod : recipes[e.menu].product === "fish" ? staffPeriod : balance.flower.staffPeriod) / team.length),
       status: '제조 대기', events: [], made: 0, failed: 0 };
   });
 }

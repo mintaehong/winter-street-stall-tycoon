@@ -1,6 +1,8 @@
 import { materialArt } from './materialArt';
 import { useContext } from 'react';
-import { Image, View } from 'react-native';
+import { Image } from './GameImage';
+import { View } from 'react-native';
+import { roasterArt } from './roasterArt';
 import type { equipmentTypes } from '../config/equipment';
 import { recipeState } from '../engine/progression';
 import type { Save } from '../types/game';
@@ -10,7 +12,7 @@ import { dishes } from './sellingMenuArt';
 import { shopArt as a } from './shopArt';
 
 export const equipmentImage = {
-  bungeoppang_grill: a.grill_fish, gukhwappang_grill: a.grill_flower,
+  sweet_potato_roaster: roasterArt.base, bungeoppang_grill: a.grill_fish, gukhwappang_grill: a.grill_flower,
 } satisfies Record<keyof typeof equipmentTypes, number>;
 
 export function Icon({ source, at }: { source: number; at: Rect }) {
@@ -38,8 +40,9 @@ export function ShopScene({ save, level = save.stallLevel, at, scale, showFullMe
   const wide = level > 1;
   const menu = recipeState(save).active;
   const [,,w,h] = at;
-  const layer = (source: number, x: number, y: number, width: number, height: number) =>
-    <Image accessible={false} source={source} fadeDuration={0} resizeMode="stretch"
+  const layer = (source: number, x: number, y: number, width: number, height: number,
+    resizeMode: 'stretch' | 'contain' = 'stretch') =>
+    <Image accessible={false} source={source} fadeDuration={0} resizeMode={resizeMode}
       style={rect([x*w,y*h,width*w,height*h],scale ?? context)} />;
   return <View pointerEvents="none" style={rect(at,scale ?? context)}>
     {layer(wide ? a.stall_lv2 : a.stall_lv1,0,0,1,1)}
@@ -59,7 +62,7 @@ export function ShopScene({ save, level = save.stallLevel, at, scale, showFullMe
           const width = compact ? 0.092 : 0.113;
           const height = compact ? 0.09 : 0.104+j*0.008;
           const left = x+0.004+j*(0.187-width)/(servings.length-1);
-          return <View key={j}>{layer(dishes[id],left,y-height-0.011,width,height)}</View>;
+          return <View key={j}>{layer(dishes[id],left,y-height-0.011,width,height,'contain')}</View>;
         })}
         {layer(a.steam,x+0.05,y-0.235,0.09,0.13)}
       </View>;

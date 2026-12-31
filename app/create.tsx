@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { ScreenLoading } from '../src/components/ScreenLoading';
+import { useArtwork, preloadArtwork } from '../src/hooks/useArtwork';
+import { createImages, foodImages, prepImages } from '../src/components/screenArtwork';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image, ImageScreen } from '../src/components/GameImage';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { femaleCharacterFit, landscapeArt as art } from '../src/components/landscapeArt';
 import { time, won } from '../src/components/ui';
@@ -31,6 +35,10 @@ export default function Create() {
   const [shop, setShop] = useState('');
   const [stats, setStats] = useState(defaultStats);
   const [selecting, setSelecting] = useState(false);
+  const artReady = useArtwork(selecting ? foodImages : createImages);
+  useEffect(() => {
+    if (artReady) void preloadArtwork(selecting ? prepImages : foodImages);
+  }, [artReady, selecting]);
   const [selected, setSelected] = useState<FoodId>(defaultFood);
   const { create, busy, error, save, shift } = useGame();
   const limits = save?.initialLimits ?? defaultInitialLimits;
@@ -71,9 +79,10 @@ export default function Create() {
     if (await create(character, selected)) router.dismissTo('/game');
   }
 
-  if (selecting) return <ProductSelection selected={selected} capital={stats.capital}
+  if (!artReady) return <ScreenLoading />;
+  if (selecting) return <ImageScreen key="food"><ProductSelection selected={selected} capital={stats.capital}
     progress={save ? carryFoodProgress(save, shift) : undefined} busy={busy} error={error}
-    onBack={() => setSelecting(false)} onSelect={setSelected} onStart={finish} />;
+    onBack={() => setSelecting(false)} onSelect={setSelected} onStart={finish} /></ImageScreen>;
 
   function step(key: Stat, direction: 1 | -1) {
     const plus = direction === 1;
@@ -97,7 +106,7 @@ export default function Create() {
     </Pressable>;
   }
 
-  return <View style={{ flex: 1 }}>
+  return <ImageScreen key="create"><View style={{ flex: 1 }}>
     <Image source={art.new_game_background} style={s.fill} resizeMode="cover" />
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, marginTop: inset.top, marginBottom: inset.bottom,
       marginLeft: inset.left, marginRight: inset.right }}>
@@ -190,7 +199,7 @@ export default function Create() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
-  </View>;
+  </View></ImageScreen>;
 }
 
 function Frame({ source }: { source: number }) {

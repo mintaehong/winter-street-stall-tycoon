@@ -29,7 +29,7 @@ export function forecastRemark(f: Outlook, schedule: Pick<Schedule, 'open' | 'cl
     const particle = (shortage.charCodeAt(shortage.length - 1) - 0xac00) % 28 ? '이' : '가';
     return shortage + particle + ' 부족하네. 장사 시작 전에 더 준비해야겠다.';
   }
-  if (f.profit < 0) return '이대로라면 적자겠네… 가격이랑 영업시간을 다시 살펴봐야겠다.';
+  if (f.profit < 0) return '이대로라면 오늘은 적자가 날 것 같아.';
   if (bonus > 0) return '어제 할인 행사가 효과가 있었나 봐! 손님맞이 준비를 해야겠다.';
   const peak = forecastPeak(f.periods, schedule);
   if (peak) return peak + '에 손님이 많이 오겠네. 미리 준비해 둬야지!';

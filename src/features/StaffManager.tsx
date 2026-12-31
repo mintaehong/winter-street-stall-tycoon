@@ -14,6 +14,7 @@ import { shopArt } from '../components/shopArt';
 import { portraits, staffArt as art } from '../components/staffArt';
 import { time, won } from '../components/ui';
 import type { Flavor } from '../config/balance';
+import { equipmentImage } from '../components/ShopScene';
 import { equipmentTypes, type Equipment } from '../config/equipment';
 import { recipes } from '../config/progression';
 import { stalls, stallAt } from '../config/stalls';
@@ -27,9 +28,8 @@ const roles = '직원은 조리를, 사장님은 판매를 맡아요.';
 const promise = '영업을 일찍 마쳐도 약속한 급여는 지급돼요.';
 const staffName = (save: Save, index: number) => save.employees?.[index]?.name || '직원 '+(index+1);
 const hours = (open: number, close: number, sep = '~') => time(open*60)+sep+time(close*60);
-const grill = (item: Equipment) => item.foodId === 'fish' ? shopArt.grill_fish : shopArt.grill_flower;
+const grill = (item: Equipment) => equipmentImage[item.type];
 const deviceName = (item: Equipment) => equipmentTypes[item.type].name+' '+item.position+'호';
-const dish = (id: Flavor) => id === 'cheese' ? art.fish_cheese : dishes[id];
 const assigned = (save: Save, e: Employee) =>
   assignedMenus(e).filter(id => availableMenus(save,e.equipmentId).includes(id));
 
@@ -38,7 +38,7 @@ function Photo({ at, source }: { at: Rect; source: number }) {
 }
 
 function MenuPhotos({ menus, shift }: { menus: Flavor[]; shift?: boolean }) {
-  return <>{menus.map((id,i) => <Photo key={id} source={dish(id)} at={shift
+  return <>{menus.map((id,i) => <Photo key={id} source={dishes[id]} at={shift
     ? menus.length === 1 ? [517,215,62,38] : [507+36*i,221,40,26]
     : menus.length === 1 ? [18,2,60,36] : [12+28*i,8,36,24]} />)}</>;
 }
@@ -123,12 +123,13 @@ function Assignment({ save, employee, index, apply, busy, close, error }: Editor
   const [device,setDevice] = useState(employee.equipmentId);
   const [menus,setMenus] = useState(() => assigned(save,employee));
   const options = availableMenus(save,device);
+  const limit = save.equipment.find(e => e.id === device)?.foodId === 'roastedSweetPotato' ? 1 : 2;
   const unchanged = device === employee.equipmentId && menus.length === assignedMenus(employee).length &&
     menus.every(id => assignedMenus(employee).includes(id));
   const owner = save.equipment.find(item => !save.employees?.some(e => e.equipmentId === item.id));
   function choose(id: Flavor) {
     if (menus.includes(id)) setMenus(menus.filter(m => m !== id));
-    else if (menus.length < 2) setMenus([...menus,id]);
+    else if (menus.length < limit) setMenus([...menus,id]);
   }
   function choice(item: Equipment | Flavor, i: number) {
     const equipment = typeof item !== 'string';
@@ -137,7 +138,7 @@ function Assignment({ save, employee, index, apply, busy, close, error }: Editor
     const selected = equipment ? item.id === device : menus.includes(item);
     const status = locked ? staffName(save,taken)+' 담당' : selected ? '선택 중' : item === owner ? '사장님 사용 중' : '배정 가능';
     const label = equipment ? deviceName(item) : recipes[item].name;
-    const disabled = busy || locked || (!equipment && !selected && menus.length === 2);
+    const disabled = busy || locked || (!equipment && !selected && menus.length === limit);
     return <Control key={equipment ? item.id : item} at={[(i%2)*182,Math.floor(i/2)*115,176,108]}
       source={selected ? shopArt.card_selected : shopArt.card} selected={selected} disabled={disabled}
       label={equipment ? label+' '+status : label} onPress={() => {
@@ -146,7 +147,7 @@ function Assignment({ save, employee, index, apply, busy, close, error }: Editor
         setMenus(menus.filter(id => availableMenus(save,item.id).includes(id)));
       }}>
       {selected && <Box at={[0,0,176,108]} source={art.choice_outline} />}
-      {equipment ? <Photo at={[34,8,108,47]} source={grill(item)} /> : <Photo at={[37,10,102,63]} source={dish(item)} />}
+      {equipment ? <Photo at={[34,8,108,47]} source={grill(item)} /> : <Photo at={[37,10,102,63]} source={dishes[item]} />}
       {locked && <Box at={[0,0,176,108]} source={art.choice_disabled_overlay} />}
       {selected && <Box at={[7,7,20,20]} source={shopArt.selected_check} />}
       <Caption at={[6,equipment ? 57 : 77,164,24]} size={equipment ? 14.2 : 15} color={locked ? '#77675b' : undefined}>{label}</Caption>
@@ -160,7 +161,7 @@ function Assignment({ save, employee, index, apply, busy, close, error }: Editor
   return <>
     {[save.equipment,options].map((items,i) => <Box key={i} at={[42+383*i,51,377,273]} source={a.list_panel}>
       <Box at={[7,7,363,29]} source={hoursArt.hours_header} style={center}>
-        <Label size={15}>{i ? '담당 메뉴 '+menus.length+'/2종' : '담당 조리기구'}</Label>
+        <Label size={15}>{i ? '담당 메뉴 '+menus.length+'/'+limit+'종' : '담당 조리기구'}</Label>
       </Box>
       <MaterialList key={i ? device : 'devices'} at={[9,41,358,223]} bar={4}>
         <View style={{ height: Math.max(223,Math.ceil(items.length/2)*115-7)*s, ...center }}>
@@ -172,7 +173,7 @@ function Assignment({ save, employee, index, apply, busy, close, error }: Editor
     <Box at={[42,329,377,43]} source={a.status_panel} style={{ ...row,gap:7*s,paddingHorizontal:14*s }}>
       <Picture source={bundleArt.icon_info} w={17} />
       <Label size={12.4} plain>{error || (!menus.length && options.length ? '담당 메뉴를 선택해 주세요.' :
-        '직원 한 명은 조리기구 1대와 메뉴 2종까지 맡을 수 있어요.')}</Label>
+        '직원 한 명은 조리기구 1대와 메뉴 '+limit+'종까지 맡을 수 있어요.')}</Label>
     </Box>
     <Buttons {...{busy,close}} cancel={[425,329,116,43]} confirm={[546,328,256,45]} label="담당 업무 적용"
       disabled={!menus.length || unchanged} submit={() => apply({ ...employee,equipmentId:device,menu:menus[0]!,secondMenu:menus[1] })} />
@@ -251,7 +252,8 @@ export function StaffManager({ save, close }: { save: Save; close(): void }) {
           const locked = i >= capacity;
           const level = stalls.find(l => l.maxEmployees > i)?.level;
           const blocked = !canHire || i >= staffLimit(save);
-          const reason = free.length <= 1 || i >= staffLimit(save) ? '조리기구가 부족해요.' : '판매 메뉴를 편성해 주세요.';
+          const lacksEquipment = free.length <= 1 || i >= staffLimit(save);
+          const reason = lacksEquipment ? '조리기구가 부족해요.' : '판매 메뉴를 편성해 주세요.';
           return <Box key={i} at={at} source={locked ? art.hire_locked : blocked ? art.hire_blocked : art.hire_open}>
             {locked ? <>
               <Photo at={[107,59,46,46]} source={shopArt.lock} />
@@ -260,7 +262,10 @@ export function StaffManager({ save, close }: { save: Save; close(): void }) {
             </> : <>
               {blocked ? <Photo at={[109,62,42,42]} source={overviewArt.icon_prep_warning} />
                 : <Box at={[91,43,76,76]} source={art.hire_plus} />}
-              <Caption at={[10,120,240,34]} size={blocked ? 15 : 21} weight="extra">{blocked ? reason : '새 직원 고용'}</Caption>
+              <Caption at={lacksEquipment ? [10,108,240,28] : [10,120,240,34]} size={blocked ? 15 : 21} weight="extra">{blocked ? reason : '새 직원 고용'}</Caption>
+              {lacksEquipment && <Caption at={[12,136,236,21]} size={12} weight="note" color="#795232">
+                조리기구를 추가하면 고용할 수 있어요.
+              </Caption>}
               <Control at={[50,164,161,46]} source={blocked ? a.button_order_disabled : a.button_order} label="고용하기"
                 disabled={busy || blocked} onPress={() => show('hire')}>
                 <Label size={20} style={itemType.extra} color={pale}>고용하기</Label>

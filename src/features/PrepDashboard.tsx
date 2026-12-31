@@ -1,6 +1,6 @@
 import { ShopScene } from '../components/ShopScene';
-import { bundleMaterials } from '../engine/game';
-import { ingredientKeys, ingredientLabels } from '../config/balance';
+import { forecastShortages } from './forecastDisplay';
+import { ingredientLabels } from '../config/balance';
 import { SelfDevelopment } from './SelfDevelopment';
 import { beginEnergy, preview } from '../engine/energy';
 import { Items } from './Items';
@@ -25,7 +25,8 @@ import { Art } from '../components/ScaledArt';
 import { recipes } from '../config/progression';
 import { foods, type FoodId } from '../config/foods';
 import { stallAt } from '../config/stalls';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from '../components/GameImage';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Heading, Note, promotionPercent, time, won } from '../components/ui';
 import { currentWeather, dailyExpenses, type forecastShift } from '../engine/game';
@@ -70,9 +71,8 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
   const demand = active.reduce((sum, id) => sum + (forecast.demandByFlavor[id] ?? 0), 0);
   const growth = influx(save);
   const next = stages.find(s => s.min > growth.score);
-  const needs = bundleMaterials(forecast.demandByFlavor);
-  const missing = ingredientKeys.filter(id => (needs[id] ?? 0) > (save.ingredients[id] ?? 0))
-    .map(id => ingredientLabels[id]);
+  const shortages = forecastShortages(save, forecast);
+  const missing = shortages.map(({ id }) => ingredientLabels[id]);
   const shortage = missing.length > 0 || forecast.sold < demand;
   const score = growth.score;
   const stage = stageAt(score);
@@ -257,7 +257,7 @@ export function PrepDashboard({ save, forecast, panel, select, close, onTitle, d
     </SafeAreaView>
     {panel === 'attributes' ? <StatDetails save={save} close={close} />
       : panel === 'items' ? <Items save={save} close={close} /> : panel === 'staff' && __DEV__ ? <StaffManager save={save} close={close} /> : panel === 'forecast' ? <TodayForecast save={save} forecast={forecast} demand={demand}
-      missing={missing} close={close} order={() => select('forecastOrder')} />
+      shortages={shortages} close={close} order={() => select('forecastOrder')} />
       : panel === 'rest' ? <RestDialog save={save} close={close} busy={busy} confirm={() => { close(); rest(); }} />
       : panel === 'forecastOrder' || panel === 'phone' ? details : panel === 'menu' ? <Settings save={save} close={close} onTitle={onTitle}
       manage={() => select('manager')} review={() => select('review')} /> : panel === 'manager' ? <StallManager save={save} close={close} /> : panel === 'ingredients' || panel === 'hours' || panel === 'prices' || panel === 'bundle' || panel === 'yesterday' || panel === 'selling' || panel === 'recipes' || panel === 'collection'
